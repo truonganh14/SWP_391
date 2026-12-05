@@ -1,9 +1,9 @@
 package com.dineaura.branch;
 
 import com.dineaura.common.ApiException;
+import com.dineaura.common.SubscriptionAccess;
 import org.bson.Document;
 import org.junit.jupiter.api.Test;
-import org.springframework.data.mongodb.core.MongoTemplate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -11,7 +11,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
 class BranchSubscriptionTest {
-    private final BranchSubscription subscriptions = new BranchSubscription(mock(MongoTemplate.class));
+    private final BranchSubscription subscriptions = new BranchSubscription(mock(SubscriptionAccess.class));
 
     @Test
     void aWholeNumberFromMongooseDefinesTheBoundary() {

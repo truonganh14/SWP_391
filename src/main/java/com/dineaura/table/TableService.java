@@ -1,0 +1,170 @@
+package com.dineaura.table;
+
+import com.dineaura.branch.BranchMutationLock;
+import com.dineaura.common.ApiException;
+import com.dineaura.common.BulkChange;
+import com.dineaura.common.tenant.RoomTableAccess;
+import com.dineaura.common.tenant.TenantContext;
+import com.dineaura.room.Room;
+import com.dineaura.room.RoomRepository;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.mongodb.core.query.Update;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class TableService {
+    private static final String RIGHT = "manage_table";
+    private final RoomTableAccess access;
+    private final RoomRepository rooms;
+    private final TableRepository tables;
+    private final TableSessions sessions;
+    private final BranchMutationLock mutations;
+
+    public List<TableResponse.RoomGroup> grouped(String branchId) {
+        TenantContext tenant = access.context(RIGHT);
+        var branches = access.branches(branchId);
+        var roomById = rooms.list(tenant, branches).stream().collect(Collectors.toMap(Room::getId, Function.identity()));
+        var visible = tables.list(tenant, branches, roomById.keySet()).stream()
+                .filter(table -> roomById.get(table.getRoomId()).getBranchId().equals(table.getBranchId())).toList();
+        var priorities = sessions.priorities(tenant.restaurantId(), visible);
+        return visible.stream().collect(Collectors.groupingBy(Table::getRoomId)).entrySet().stream().map(group -> {
+            var members = group.getValue().stream()
+                    .map(table -> TableResponse.from(table, priorities.getOrDefault(table.getId(), 0.0))).toList();
+            return new TableResponse.RoomGroup(group.getKey(), roomById.get(group.getKey()).getName(),
+                    members.size(), members);
+        }).toList();
+    }
+
+    public List<TableResponse> byRoom(String id) {
+        TenantContext tenant = access.context(RIGHT);
+        Room room = access.room(id);
+        return tables.list(tenant, List.of(room.getBranchId()), List.of(room.getId())).stream()
+                .map(TableResponse::from).toList();
+    }
+
+    public TableResponse create(TableRequest.Create request) {
+        TenantContext tenant = access.context(RIGHT);
+        try (var lease = mutations.acquire(tenant.restaurantId())) {
+            Room room = activeRoom(request.roomId());
+            if (request.branchId() != null && !access.branch(request.branchId()).getId().equals(room.getBranchId())) {
+                throw ApiException.conflict("ROOM_BRANCH_MISMATCH", "The room belongs to a different branch.");
+            }
+            Table table = new Table();
+            table.setRestaurantId(room.getRestaurantId());
+            table.setBranchId(room.getBranchId());
+            table.setRoomId(room.getId());
+            table.setName(request.name().strip());
+            table.setCapacity(request.capacity());
+            table.setIsSeed(false);
+            Table created = tables.insert(table);
+            rooms.reconcileTableCounts(tenant, room.getBranchId());
+            return TableResponse.from(created);
+        }
+    }
+
+    public TableResponse edit(String id, TableRequest.Edit request) {
+        TenantContext tenant = access.context(RIGHT);
+        try (var lease = mutations.acquire(tenant.restaurantId())) {
+            Table table = access.table(id);
+            Update changes = new Update();
+            if (request.name() != null) changes.set("name", request.name().strip());
+            if (request.capacity() != null) changes.set("capacity", request.capacity());
+            if (request.isActive() != null) changes.set("isActive", request.isActive());
+            if (request.roomId() != null) {
+                Room destination = activeRoom(request.roomId());
+                requireSameBranch(table, destination);
+                changes.set("roomId", destination.getId());
+            }
+            if (changes.getUpdateObject().isEmpty()) {
+                return TableResponse.from(table);
+            }
+            Table updated = tables.update(table, changes);
+            if (request.roomId() != null) {
+                rooms.reconcileTableCounts(tenant, table.getBranchId());
+            }
+            return TableResponse.from(updated);
+        }
+    }
+
+    public BulkChange move(TableRequest.ChangeRoom request) {
+        TenantContext tenant = access.context(RIGHT);
+        List<String> ids = RoomTableAccess.canonicalIds(request.tableIds(), "tableIds", false);
+        try (var lease = mutations.acquire(tenant.restaurantId())) {
+            Room destination = activeRoom(request.roomId());
+            ids.forEach(id -> requireSameBranch(access.table(id), destination));
+            BulkChange result = tables.move(destination, ids);
+            rooms.reconcileTableCounts(tenant, destination.getBranchId());
+            return result;
+        }
+    }
+
+    public TableResponse availability(TableRequest.Availability request) {
+        TenantContext tenant = access.context(RIGHT);
+        try (var lease = mutations.acquire(tenant.restaurantId())) {
+            Table table = access.table(request.tableId());
+            boolean available = request.isAvailable();
+            if (Boolean.valueOf(available).equals(table.getIsAvailable())) {
+                return TableResponse.from(table);
+            }
+            if (available) {
+                sessions.release(table);
+            } else {
+                activeRoom(table.getRoomId());
+                if (!Boolean.TRUE.equals(table.getIsActive())) {
+                    throw ApiException.conflict("TABLE_INACTIVE", "The table is inactive.");
+                }
+                sessions.reserve(table);
+            }
+            return TableResponse.from(tables.update(table, Update.update("isAvailable", available)));
+        }
+    }
+
+    public TableResponse status(String id, boolean active) {
+        TenantContext tenant = access.context(RIGHT);
+        try (var lease = mutations.acquire(tenant.restaurantId())) {
+            return TableResponse.from(tables.update(access.table(id), Update.update("isActive", active)));
+        }
+    }
+
+    public BulkChange deactivate(TableRequest.Bulk request) {
+        TenantContext tenant = access.context(RIGHT);
+        List<String> ids = RoomTableAccess.canonicalIds(request.tableIds(), "tableIds", true);
+        try (var lease = mutations.acquire(tenant.restaurantId())) {
+            var branches = ids.stream().map(access::table).map(Table::getBranchId).distinct().toList();
+            return tables.deactivate(tenant, branches, ids);
+        }
+    }
+
+    public TableResponse.Session priority(String id, TableRequest.Priority request) {
+        TenantContext tenant = access.context(RIGHT);
+        double priority = request.priority().doubleValue();
+        if (!Double.isFinite(priority)) {
+            throw ApiException.badRequest("INVALID_PRIORITY", "Priority must be a finite number.");
+        }
+        try (var lease = mutations.acquire(tenant.restaurantId())) {
+            return sessions.changePriority(access.table(id), priority);
+        }
+    }
+
+    private Room activeRoom(String id) {
+        Room room = access.room(id);
+        if (!Boolean.TRUE.equals(room.getIsActive())) {
+            throw ApiException.conflict("ROOM_INACTIVE", "The room is inactive.");
+        }
+        if (!Boolean.TRUE.equals(access.branch(room.getBranchId()).getIsActive())) {
+            throw ApiException.conflict("BRANCH_INACTIVE", "The branch is inactive.");
+        }
+        return room;
+    }
+
+    private static void requireSameBranch(Table table, Room room) {
+        if (!table.getBranchId().equals(room.getBranchId())) {
+            throw ApiException.conflict("ROOM_BRANCH_MISMATCH", "Tables can only move within their branch.");
+        }
+    }
+}

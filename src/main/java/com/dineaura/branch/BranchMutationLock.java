@@ -16,12 +16,12 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 
 @Component
 @RequiredArgsConstructor
-class BranchMutationLock {
+public class BranchMutationLock {
     private static final String COLLECTION = "branch_mutation_locks";
     private static final Duration WAIT = Duration.ofSeconds(3);
     private final MongoTemplate mongo;
 
-    Lease acquire(String restaurantId) {
+    public Lease acquire(String restaurantId) {
         ObjectId id = new ObjectId(restaurantId);
         ObjectId token = new ObjectId();
         long deadline = System.nanoTime() + WAIT.toNanos();
@@ -49,7 +49,7 @@ class BranchMutationLock {
         return ApiException.conflict("BRANCH_MUTATION_BUSY", "A branch change is in progress. Retry shortly.");
     }
 
-    interface Lease extends AutoCloseable {
+    public interface Lease extends AutoCloseable {
         @Override
         void close();
     }
