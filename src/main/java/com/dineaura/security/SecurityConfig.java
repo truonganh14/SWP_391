@@ -43,6 +43,8 @@ public class SecurityConfig {
                         // Route cong khai. Them duong dan moi vao day neu khong can dang nhap.
                         .requestMatchers("/", "/error", "/auth/**",
                                 "/v3/api-docs/**", "/swagger-ui/**", "/api-docs/**", "/api-docs").permitAll()
+                        // WF4: API khach tai ban. Route can phien ban do GuestAuthInterceptor kiem tra token guest.
+                        .requestMatchers("/api/customer/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e

@@ -36,7 +36,8 @@ public class JwtAuthFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         String header = request.getHeader("Authorization");
-        if (header == null || !header.startsWith("Bearer ")) {
+        // API khach dung token guest rieng (GuestAuthInterceptor), khong phai access token nhan vien.
+        if (header == null || !header.startsWith("Bearer ") || request.getRequestURI().startsWith("/api/customer/")) {
             chain.doFilter(request, response);
             return;
         }
