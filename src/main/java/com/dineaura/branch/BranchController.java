@@ -24,6 +24,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.lang.annotation.ElementType;
+import java.lang.annotation.Retention;
+import java.lang.annotation.RetentionPolicy;
+import java.lang.annotation.Target;
 import java.util.List;
 import java.util.Map;
 
@@ -43,10 +47,6 @@ import static org.springframework.http.MediaType.APPLICATION_JSON_VALUE;
                 description = "Role, tenant or plan does not permit the operation", content = @Content(schema = @Schema(implementation = BranchController.ErrorBody.class))),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
                 description = "Resource unavailable in the accessible scope", content = @Content(schema = @Schema(implementation = BranchController.ErrorBody.class))),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
-                description = "A state, subscription or concurrency conflict prevented the operation",
-                content = @Content(schema = @Schema(implementation = BranchController.ErrorBody.class), examples = @ExampleObject(
-                        value = "{\"code\":409,\"success\":false,\"message\":\"The subscription has expired.\",\"data\":null,\"errorCode\":\"SUBSCRIPTION_EXPIRED\"}"))),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "500",
                 description = "Unexpected server error", content = @Content(schema = @Schema(implementation = BranchController.ErrorBody.class))),
         @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
@@ -69,8 +69,17 @@ public class BranchController {
     private static final String BRANCH_WRITE_CONFLICT = "Duplicate name, state, subscription or concurrency conflict";
     private final BranchService branches;
 
+    @Target(ElementType.METHOD)
+    @Retention(RetentionPolicy.RUNTIME)
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+            description = "A state, subscription or concurrency conflict prevented the operation",
+            content = @Content(schema = @Schema(implementation = ErrorBody.class), examples = @ExampleObject(
+                    value = "{\"code\":409,\"success\":false,\"message\":\"The subscription has expired.\",\"data\":null,\"errorCode\":\"SUBSCRIPTION_EXPIRED\"}")))
+    private @interface BranchConflictResponse {}
+
     @GetMapping("/")
     @PreAuthorize(OWNED_OR_ASSIGNED)
+    @BranchConflictResponse
     @Operation(summary = "List branches", description = "Lists the owner's branches or the manager's assigned branches, including inactive branches.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Accessible branches",
             content = @Content(schema = @Schema(implementation = ListBody.class),
@@ -81,7 +90,8 @@ public class BranchController {
 
     @PostMapping(value = "/", consumes = APPLICATION_JSON_VALUE)
     @PreAuthorize(OWNER)
-    @Operation(summary = "Create branch", description = "Creates a branch in the authenticated owner's active restaurant if its subscription has a free slot.")
+    @Operation(summary = "Create branch", description = "Creates a branch in the authenticated owner's active restaurant if its subscription has a free slot. "
+            + "Names are trimmed and case-sensitive. Each name is unique within that restaurant, including soft-deleted branches.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Created branch",
             content = @Content(schema = @Schema(implementation = BranchBody.class),
                     examples = @ExampleObject(value = "{\"code\":201,\"success\":true,\"message\":\"Branch created successfully!\",\"data\":" + BRANCH_JSON + "}")))
@@ -101,6 +111,7 @@ public class BranchController {
 
     @PostMapping(value = "/managers", consumes = APPLICATION_JSON_VALUE)
     @PreAuthorize(OWNER)
+    @BranchConflictResponse
     @Operation(summary = "Assign branch manager", description = "Adds an active Manager from the same restaurant. A Manager can manage multiple branches.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Manager assigned",
             content = @Content(schema = @Schema(implementation = MessageBody.class),
@@ -112,6 +123,7 @@ public class BranchController {
 
     @GetMapping("/{id}")
     @PreAuthorize(OWNED_OR_ASSIGNED)
+    @BranchConflictResponse
     @Operation(summary = "Get branch details", description = "Returns one accessible branch, including inactive branches, with a public bank-account summary.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Branch details",
             content = @Content(schema = @Schema(implementation = BranchBody.class),
@@ -122,7 +134,8 @@ public class BranchController {
 
     @PutMapping(value = "/{id}", consumes = APPLICATION_JSON_VALUE)
     @PreAuthorize(OWNED_OR_ASSIGNED)
-    @Operation(summary = "Update branch", description = "Updates supplied operational fields. Only the owner can change bank-account details.")
+    @Operation(summary = "Update branch", description = "Updates supplied operational fields. Only the owner can change bank-account details. "
+            + "Omitting the name or supplying the current name keeps it. A new name follows the same restaurant-wide uniqueness rule as creation.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Updated branch",
             content = @Content(schema = @Schema(implementation = BranchBody.class),
                     examples = @ExampleObject(value = SUCCESS_JSON_PREFIX + BRANCH_JSON + "}")))
@@ -139,6 +152,7 @@ public class BranchController {
 
     @DeleteMapping("/{id}")
     @PreAuthorize(OWNER)
+    @BranchConflictResponse
     @Operation(summary = "Delete branch", description = "Soft-deletes an owned branch after checking for dependent records.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Branch soft-deleted",
             content = @Content(schema = @Schema(implementation = MessageBody.class),
@@ -150,6 +164,7 @@ public class BranchController {
 
     @PutMapping(value = "/{id}/status", consumes = APPLICATION_JSON_VALUE)
     @PreAuthorize(OWNER)
+    @BranchConflictResponse
     @Operation(summary = "Change branch activity", description = "Deactivates or reactivates an owned branch. A deactivated branch still counts toward the creation quota.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Branch status recorded",
             content = @Content(schema = @Schema(implementation = MessageBody.class),

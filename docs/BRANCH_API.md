@@ -51,6 +51,14 @@ POST áp dụng điều kiện đếm của Express. Chỉ bản ghi đồng th�
 
 MongoDB standalone dùng collection `branch_mutation_locks` để tuần tự hóa tạo, cập nhật có gửi tên, đổi trạng thái và xóa theo từng Restaurant giữa các instance Java. Với POST và PUT có tên, kiểm tra trùng và ghi dữ liệu nằm trong cùng phạm vi khóa. Nếu phải chờ quá ba giây do khóa bận, API trả `409 BRANCH_MUTATION_BUSY`. Khóa không hết hạn tự động để tránh hai instance đồng thời ghi khi một lệnh chạy lâu. Nếu tiến trình dừng giữa chừng, quản trị viên cần xác nhận thao tác giữ khóa đã thực sự kết thúc trước khi giải phóng đúng bản ghi khóa theo `_id` và `token`. Nếu ghi Branch thành công nhưng bộ đếm chưa đồng bộ, lần ghi thành công tiếp theo tính lại từ collection. Các luồng khác nếu ghi trực tiếp vào collection `branches` cần dùng cùng cơ chế phối hợp để bảo đảm tên duy nhất và duy trì hạn mức. FIX-02 giữ dữ liệu cũ và chưa tạo unique index. Bước đó cần kiểm kê và xử lý nhóm tên trùng trước. Các luồng tạo dữ liệu con cần phối hợp quyền ghi theo Branch khi được tích hợp.
 
+### Điều kiện bổ sung unique index
+
+Controller Express cũ kiểm tra tên khi tạo bằng cặp `(restaurantId, name)` trên toàn bộ chi nhánh của Restaurant, gồm cả chi nhánh đã xóa mềm. [Controller Express](https://github.com/dineaura/dineaura-be/blob/main/controllers/branch.controller.js)
+
+Unique index trên `(restaurantId, name)` cần bao gồm cả chi nhánh đã xóa mềm vì các bản ghi đó vẫn giữ tên. Partial index chỉ áp dụng cho chi nhánh chưa xóa sẽ bỏ sót xung đột giữa chi nhánh đang dùng và chi nhánh đã xóa. Trước khi triển khai index, cần kiểm tra index hiện có và nhóm trùng theo cặp khóa trong dữ liệu thực tế, bao gồm bản ghi đã xóa mềm và bản ghi thiếu trường. Việc xử lý các nhóm trùng cần được quyết định trước khi tạo index. Khi đưa index vào sử dụng, backend cần ánh xạ lỗi trùng từ index này sang `409 DUPLICATE_BRANCH`. [MongoDB Unique Indexes](https://www.mongodb.com/docs/manual/core/index-unique/)
+
+FIX-01 cần duy trì quyền sở hữu độc quyền trong suốt bước kiểm tra và ghi, kể cả khi một tiến trình bị chậm hoặc phải phục hồi sau sự cố. Cơ chế giải phóng khóa phải tiếp tục xác thực token của tiến trình giữ khóa.
+
 ## Ví dụ cho frontend
 
 Tạo chi nhánh bằng `POST /api/branches/`.

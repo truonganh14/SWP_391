@@ -338,7 +338,9 @@ class BranchIntegrationTest {
 
         assertThat(ok(send("PUT", route, a.owner(), nameChange("Danang")), 200).path("name").asText())
                 .isEqualTo("Danang");
-        error(send("PUT", route, a.owner(), nameChange("  Hanoi  ")), 409, "DUPLICATE_BRANCH");
+        var conflict = send("PUT", route, a.owner(), nameChange("  Hanoi  "));
+        error(conflict, 409, "DUPLICATE_BRANCH");
+        assertThat(JSON.readTree(conflict.body()).path("message").asText()).isEqualTo("A branch already has this name.");
         assertThat(mongo.findById(danang.getId(), Branch.class).getName()).isEqualTo("Danang");
         assertThat(ok(send("PUT", route, a.owner(), nameChange("  Hue  ")), 200).path("name").asText())
                 .isEqualTo("Hue");
@@ -448,6 +450,26 @@ class BranchIntegrationTest {
         }
         assertThat(mongo.count(query(where("restaurantId").is(a.id()).and("name").is("Hue")), Branch.class))
                 .isEqualTo(1);
+    }
+
+    @Test
+    void renameWaitsForTheRestaurantLeaseAndCanRetryAfterRelease() throws Exception {
+        Fixture a = fixture(4);
+        Branch current = branch(a, "Current", true);
+        String route = BASE + current.getId();
+        var mutations = app.getBean(BranchMutationLock.class);
+
+        try (var lease = mutations.acquire(a.id())) {
+            assertThat(ok(send("PUT", route, a.owner(), "{\"phone\":\"0909999999\"}"), 200).path("name").asText())
+                    .isEqualTo("Current");
+            error(send("PUT", route, a.owner(), nameChange("Hue")), 409, "BRANCH_MUTATION_BUSY");
+            assertThat(mongo.findById(current.getId(), Branch.class).getName()).isEqualTo("Current");
+            assertThat(mongo.getCollection("branch_mutation_locks").countDocuments(
+                    new Document("_id", new ObjectId(a.id())))).isEqualTo(1);
+        }
+
+        assertThat(ok(send("PUT", route, a.owner(), nameChange("Hue")), 200).path("name").asText())
+                .isEqualTo("Hue");
     }
 
     @Test
