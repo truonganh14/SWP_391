@@ -1,11 +1,5 @@
 package com.dineaura.realtime;
 
-import com.corundumstudio.socketio.AuthTokenResult;
-import com.corundumstudio.socketio.AuthorizationResult;
-import com.corundumstudio.socketio.Configuration;
-import com.corundumstudio.socketio.HandshakeData;
-import com.corundumstudio.socketio.SocketIOClient;
-import com.corundumstudio.socketio.SocketIOServer;
 import com.dineaura.common.ApiException;
 import com.dineaura.config.AppProperties;
 import com.dineaura.customer.GuestPrincipal;
@@ -15,9 +9,20 @@ import com.dineaura.customer.GuestTokenService;
 import com.dineaura.security.JwtService;
 import com.dineaura.user.User;
 import com.dineaura.user.UserRepository;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Claims;
+import io.socket.engineio.server.EngineIoServer;
+import io.socket.engineio.server.EngineIoServerOptions;
+import io.socket.engineio.server.EngineIoSocket;
+import io.socket.socketio.server.SocketIoNamespace;
+import io.socket.socketio.server.SocketIoServer;
+import io.socket.socketio.server.SocketIoSocket;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.SmartLifecycle;
+import org.json.JSONArray;
+import org.json.JSONObject;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
@@ -26,23 +31,28 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 /**
- * Server Socket.IO (netty-socketio, tuong thich socket.io-client v4).
+ * Server Socket.IO (socket.io-server-java, tuong thich socket.io-client v4) chay trong Tomcat,
+ * chung port voi API tai /socket.io/ - giong backend Express cu nen frontend chi can 1 URL.
+ * Long-polling di qua EngineIoServlet, websocket qua EngineIoWebSocketEndpoint (SocketConfig).
+ *
  * Client ket noi kem auth: { token } - access token nhan vien hoac guestToken cua khach.
+ * Token duoc kiem tra ngay khi goi CONNECT toi (truoc khi thu vien tra CONNECT): token sai thi
+ * server gui CONNECT_ERROR (client nhan "connect_error", khong bao gio "connect") roi dong ket noi.
  * Sau khi xac thuc, client tu dong vao cac phong theo role (xem SocketRooms).
  * Token het han thi server tu ngat ket noi.
  */
 @Slf4j
 @Component
-public class SocketServer implements SmartLifecycle {
-    private static final String EXPIRY_TASK_KEY = "expiryTask";
+public class SocketServer {
+    private static final String NAMESPACE = "/";
 
     private final SocketProperties props;
     private final List<Pattern> allowedOrigins;
@@ -50,103 +60,172 @@ public class SocketServer implements SmartLifecycle {
     private final GuestTokenService guestTokenService;
     private final UserRepository userRepository;
     private final GuestSessionRepository sessionRepository;
+    private final ObjectMapper objectMapper;
     private final ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "socket-expiry");
         t.setDaemon(true);
         return t;
     });
 
-    private SocketIOServer server;
-    private volatile boolean running;
+    /** Socket da xac thuc: socketId -> nguoi dung + hen gio ngat khi token het han. */
+    private final Map<String, Connection> connections = new ConcurrentHashMap<>();
+    /** Ket qua xac thuc goi CONNECT, theo id ket noi engine.io, cho toi khi socket "connection". */
+    private final Map<String, SocketPrincipal> authenticated = new ConcurrentHashMap<>();
+
+    private EngineIoServer engine;
+    private SocketIoNamespace namespace;
+
+    private record Connection(SocketPrincipal principal, ScheduledFuture<?> expiry) {
+    }
 
     public SocketServer(SocketProperties props, AppProperties appProps, JwtService jwtService,
                         GuestTokenService guestTokenService, UserRepository userRepository,
-                        GuestSessionRepository sessionRepository) {
+                        GuestSessionRepository sessionRepository, ObjectMapper objectMapper) {
         this.props = props;
         this.allowedOrigins = appProps.cors().allowedOrigins().stream().map(SocketServer::wildcard).toList();
         this.jwtService = jwtService;
         this.guestTokenService = guestTokenService;
         this.userRepository = userRepository;
         this.sessionRepository = sessionRepository;
+        this.objectMapper = objectMapper;
     }
 
     // ---------------------------------------------------------------- lifecycle
 
-    @Override
-    public void start() {
+    @PostConstruct
+    void start() {
         if (!props.isEnabled()) {
             log.info("Socket.IO disabled (app.socket.enabled=false)");
             return;
         }
-        Configuration cfg = new Configuration();
-        cfg.setHostname(props.hostOrDefault());
-        cfg.setPort(props.portOrDefault());
-        // origin = null: tra lai dung Origin cua request (sau khi da kiem tra o checkOrigin).
-        cfg.setAuthorizationListener(this::checkOrigin);
-        server = new SocketIOServer(cfg);
-        server.getNamespace("").addAuthTokenListener(this::authenticate);
-        server.addConnectListener(this::onConnect);
-        server.addDisconnectListener(this::onDisconnect);
-        registerClientEvents();
-        server.start();
-        running = true;
-        log.info("Socket.IO listening on {}:{}", props.hostOrDefault(), props.portOrDefault());
+        // CORS cua long-polling do Spring (SecurityConfig.corsSource) xu ly, tranh tra header 2 lan.
+        EngineIoServerOptions options = EngineIoServerOptions.newFromDefault().setCorsHandlingDisabled(true);
+        engine = new EngineIoServer(options);
+        // Dang ky TRUOC SocketIoServer: listener "data" cua minh chay truoc khi thu vien xu ly goi CONNECT.
+        engine.on("connection", args -> guard((EngineIoSocket) args[0]));
+        namespace = new SocketIoServer(engine).namespace(NAMESPACE);
+        namespace.on("connection", args -> onConnection((SocketIoSocket) args[0]));
+        log.info("Socket.IO listening on the API port at /socket.io/");
     }
 
-    @Override
-    public void stop() {
-        if (server != null) {
-            server.stop();
+    @PreDestroy
+    void stop() {
+        if (engine != null) {
+            engine.shutdown();
         }
         scheduler.shutdownNow();
-        running = false;
     }
 
-    @Override
-    public boolean isRunning() {
-        return running;
+    /** null khi socket bi tat (app.socket.enabled=false). */
+    EngineIoServer engine() {
+        return engine;
+    }
+
+    /** Kiem tra Origin cua yeu cau nang cap websocket (long-polling da co CORS cua Spring). */
+    boolean originAllowed(String origin) {
+        return origin == null || origin.isBlank()
+                || allowedOrigins.stream().anyMatch(p -> p.matcher(origin).matches());
     }
 
     // ---------------------------------------------------------------- emit
 
     /** Gui su kien toi tat ca client trong cac phong; client o nhieu phong chi nhan 1 lan. */
     void emitToRooms(String event, Object payload, Set<String> rooms) {
-        if (server == null) {
+        if (namespace == null || rooms.isEmpty()) {
             return;
         }
-        Set<SocketIOClient> clients = rooms.stream()
-                .flatMap(r -> server.getRoomOperations(r).getClients().stream())
-                .collect(Collectors.toSet());
-        Object[] args = payload == null ? new Object[0] : new Object[]{payload};
-        clients.forEach(c -> c.sendEvent(event, args));
+        Object[] args = payload == null ? new Object[0] : new Object[]{toJson(payload)};
+        namespace.broadcast(rooms.toArray(String[]::new), event, args);
     }
 
-    // ---------------------------------------------------------------- auth
-
-    private AuthorizationResult checkOrigin(HandshakeData data) {
-        String origin = data.getHttpHeaders().get("Origin");
-        if (origin == null || allowedOrigins.stream().anyMatch(p -> p.matcher(origin).matches())) {
-            return AuthorizationResult.SUCCESSFUL_AUTHORIZATION;
+    /** Doi payload sang org.json qua Jackson de JSON giong het response REST (_id, ngay ISO, null...). */
+    private Object toJson(Object payload) {
+        try {
+            String json = objectMapper.writeValueAsString(payload);
+            if (json.startsWith("{")) return new JSONObject(json);
+            if (json.startsWith("[")) return new JSONArray(json);
+            return JSONObject.stringToValue(json);
+        } catch (JsonProcessingException e) {
+            throw new IllegalArgumentException("Cannot serialize socket payload", e);
         }
-        log.debug("Socket rejected origin {}", origin);
-        return AuthorizationResult.FAILED_AUTHORIZATION;
     }
 
-    private AuthTokenResult authenticate(Object auth, SocketIOClient client) {
-        String token = auth instanceof Map<?, ?> m && m.get("token") instanceof String s ? s.trim() : null;
-        if (token == null || token.isEmpty()) {
-            return fail("Unauthorized");
+    // ---------------------------------------------------------------- connect + auth
+
+    /** Chan goi CONNECT (socket.io "0{auth}") de xac thuc truoc khi thu vien tra CONNECT cho client. */
+    private void guard(EngineIoSocket connection) {
+        connection.on("data", args -> {
+            if (args.length > 0 && args[0] instanceof String packet && packet.startsWith("0")) {
+                onConnectPacket(connection, packet);
+            }
+        });
+        connection.on("close", args -> authenticated.remove(connection.getId()));
+    }
+
+    private void onConnectPacket(EngineIoSocket connection, String packet) {
+        String rest = packet.substring(1);
+        String nsp = NAMESPACE;
+        if (rest.startsWith("/")) {
+            int comma = rest.indexOf(',');
+            nsp = comma < 0 ? rest : rest.substring(0, comma);
+            rest = comma < 0 ? "" : rest.substring(comma + 1);
+        }
+        if (!NAMESPACE.equals(nsp)) {
+            return; // namespace khac: thu vien tu tra loi "Invalid namespace"
         }
         try {
-            SocketPrincipal principal = isGuestToken(token) ? guest(token) : staff(token);
-            client.set(SocketPrincipal.CLIENT_KEY, principal);
-            joinRooms(client, principal);
-            return AuthTokenResult.AuthTokenResultSuccess;
+            String token = rest.startsWith("{") ? readToken(new JSONObject(rest)) : null;
+            if (token == null) {
+                throw ApiException.unauthorized("UNAUTHORIZED", "Unauthorized");
+            }
+            authenticated.put(connection.getId(), isGuestToken(token) ? guest(token) : staff(token));
         } catch (ApiException e) {
-            return fail(e.getMessage());
+            reject(connection, e.getMessage());
         } catch (RuntimeException e) {
             log.warn("Socket auth error", e);
-            return fail("Unauthorized");
+            reject(connection, "Unauthorized");
+        }
+    }
+
+    /**
+     * Giong middleware next(new Error(...)) cua socket.io Node: gui CONNECT_ERROR roi dong ket noi.
+     * Ket noi dong (khong con OPEN) nen thu vien khong gui CONNECT cho client nua.
+     */
+    private static void reject(EngineIoSocket connection, String message) {
+        String error = new JSONObject().put("message", message).toString();
+        connection.send(new io.socket.engineio.server.parser.Packet<>(
+                io.socket.engineio.server.parser.Packet.MESSAGE, "4" + error));
+        connection.close();
+    }
+
+    private void onConnection(SocketIoSocket socket) {
+        SocketPrincipal principal = authenticated.remove(socket.getClient().getConnection().getId());
+        if (principal == null) {
+            socket.disconnect(true); // khong qua buoc xac thuc (khong the xay ra voi namespace "/")
+            return;
+        }
+
+        joinRooms(socket, principal);
+        ScheduledFuture<?> expiry = null;
+        if (principal.expiresAt() != null) {
+            long delay = Math.max(0, Duration.between(Instant.now(), principal.expiresAt()).toMillis());
+            expiry = scheduler.schedule(() -> socket.disconnect(true), delay, TimeUnit.MILLISECONDS);
+        }
+        connections.put(socket.getId(), new Connection(principal, expiry));
+        socket.on("disconnect", args -> onDisconnect(socket));
+        registerClientEvents(socket);
+        log.debug("Socket {} connected as {}", principal.userId(), principal.isCustomer() ? "CUSTOMER" : principal.role());
+    }
+
+    private static String readToken(JSONObject auth) {
+        String token = auth.optString("token", "").trim();
+        return token.isEmpty() ? null : token;
+    }
+
+    private void onDisconnect(SocketIoSocket socket) {
+        Connection c = connections.remove(socket.getId());
+        if (c != null && c.expiry() != null) {
+            c.expiry().cancel(false);
         }
     }
 
@@ -179,67 +258,39 @@ public class SocketServer implements SmartLifecycle {
                 null, claims.getExpiration().toInstant());
     }
 
-    private static AuthTokenResult fail(String message) {
-        return new AuthTokenResult(false, Map.of("message", message));
-    }
-
-    // ---------------------------------------------------------------- connect
-
-    /**
-     * Luu y: netty-socketio goi connect listener ngay luc bat tay engine.io, TRUOC khi client gui
-     * auth token (goi CONNECT). Vi vay khong ngat ket noi o day; vao phong ngay khi xac thuc xong.
-     */
-    private void onConnect(SocketIOClient client) {
-        // Client chua xac thuc thi khong o phong nao nen khong nhan duoc su kien.
-    }
-
-    private void joinRooms(SocketIOClient client, SocketPrincipal p) {
-        client.joinRoom(SocketRooms.user(p.userId()));
+    private static void joinRooms(SocketIoSocket socket, SocketPrincipal p) {
+        socket.joinRoom(SocketRooms.user(p.userId()));
         if (p.isCustomer()) {
-            client.joinRoom(SocketRooms.session(p.sessionId()));
+            socket.joinRoom(SocketRooms.session(p.sessionId()));
         } else {
-            if (p.restaurantId() != null) client.joinRoom(SocketRooms.restaurantRole(p.role(), p.restaurantId()));
-            if (p.branchId() != null) client.joinRoom(SocketRooms.branchRole(p.role(), p.branchId()));
-        }
-        if (p.expiresAt() != null) {
-            long delay = Math.max(0, Duration.between(Instant.now(), p.expiresAt()).toMillis());
-            client.set(EXPIRY_TASK_KEY, scheduler.schedule(client::disconnect, delay, TimeUnit.MILLISECONDS));
-        }
-        log.debug("Socket {} connected as {}", p.userId(), p.isCustomer() ? "CUSTOMER" : p.role());
-    }
-
-    private void onDisconnect(SocketIOClient client) {
-        ScheduledFuture<?> task = client.get(EXPIRY_TASK_KEY);
-        if (task != null) {
-            task.cancel(false);
+            if (p.restaurantId() != null) socket.joinRoom(SocketRooms.restaurantRole(p.role(), p.restaurantId()));
+            if (p.branchId() != null) socket.joinRoom(SocketRooms.branchRole(p.role(), p.branchId()));
         }
     }
 
-    /** Khach them / sua mon trong gio -> bao cho cac khach khac cung ban (dong bo gio hang). */
-    @SuppressWarnings("rawtypes")
-    private void registerClientEvents() {
-        server.addEventListener(SocketEvents.ORDER_ITEM_CREATE, Map.class, (client, data, ack) ->
-                relayToSession(client, SocketEvents.ORDER_ITEM_CREATED, data,
-                        "tableId", "orderItemId", "quantity", "createdBy"));
-        server.addEventListener(SocketEvents.ORDER_ITEM_UPDATE, Map.class, (client, data, ack) ->
-                relayToSession(client, SocketEvents.ORDER_ITEM_UPDATED, data,
-                        "tableId", "orderItemId", "quantity", "updatedBy"));
+    // ---------------------------------------------------------------- client events
+
+    /** Khach them / sua mon trong gio -> bao cho cac khach khac cung ban (giu cho frontend cu). */
+    private void registerClientEvents(SocketIoSocket socket) {
+        socket.on(SocketEvents.ORDER_ITEM_CREATE, args -> relayToSession(socket, SocketEvents.ORDER_ITEM_CREATED,
+                args, "tableId", "orderItemId", "quantity", "createdBy"));
+        socket.on(SocketEvents.ORDER_ITEM_UPDATE, args -> relayToSession(socket, SocketEvents.ORDER_ITEM_UPDATED,
+                args, "tableId", "orderItemId", "quantity", "updatedBy"));
     }
 
-    private void relayToSession(SocketIOClient client, String event, Map<?, ?> data, String... fields) {
-        SocketPrincipal p = client.get(SocketPrincipal.CLIENT_KEY);
-        if (p == null || !p.isCustomer() || data == null) {
+    private void relayToSession(SocketIoSocket socket, String event, Object[] args, String... fields) {
+        Connection c = connections.get(socket.getId());
+        if (c == null || !c.principal().isCustomer() || args.length == 0 || !(args[0] instanceof JSONObject data)) {
             return;
         }
         Map<String, Object> payload = new LinkedHashMap<>();
         for (String f : fields) {
-            payload.put(f, data.get(f));
+            payload.put(f, data.isNull(f) ? null : data.get(f));
         }
-        emitToRooms(event, payload, Set.of(SocketRooms.session(p.sessionId())));
+        emitToRooms(event, payload, Set.of(SocketRooms.session(c.principal().sessionId())));
     }
 
     private static Pattern wildcard(String origin) {
         return Pattern.compile(Pattern.quote(origin.trim()).replace("*", "\\E.*\\Q"));
     }
-
 }

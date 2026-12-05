@@ -3,20 +3,12 @@ package com.dineaura.realtime;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
- * Cau hinh Socket.IO (prefix "app.socket"). Server socket chay port rieng (mac dinh 3801)
- * vi netty-socketio khong chay chung Tomcat cua Spring MVC.
+ * Cau hinh Socket.IO (prefix "app.socket"). Socket.IO chay chung Tomcat va chung port voi API
+ * tai duong dan /socket.io/ (giong backend Express cu), nen khong co cau hinh port rieng.
  */
 @ConfigurationProperties(prefix = "app.socket")
-public record SocketProperties(Boolean enabled, String host, Integer port) {
+public record SocketProperties(Boolean enabled) {
     public boolean isEnabled() {
         return enabled == null || enabled;
-    }
-
-    public String hostOrDefault() {
-        return host == null || host.isBlank() ? "0.0.0.0" : host;
-    }
-
-    public int portOrDefault() {
-        return port == null ? 3801 : port;
     }
 }

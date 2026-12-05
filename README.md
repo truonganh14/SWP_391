@@ -25,7 +25,7 @@ java -jar target\dineaura-be-1.0.0.jar
 
 - API: http://localhost:3800
 - Swagger UI: http://localhost:3800/api-docs
-- Socket.IO: http://localhost:3801 (port riêng, xem mục Realtime)
+- Socket.IO: http://localhost:3800 (chung port với API, đường dẫn `/socket.io/`)
 
 Biến môi trường xem trong [.env.example](.env.example). Khi deploy **bắt buộc** đổi `JWT_SECRET`.
 
@@ -98,8 +98,9 @@ Danh sách API backend cũ cần làm tiếp nằm trong `swagger-output.json` c
 
 ## Realtime (Socket.IO)
 
-- Server `netty-socketio` chạy **port riêng** `SOCKET_PORT` (mặc định 3801), tương thích `socket.io-client` v4.
-  Frontend cần trỏ socket tới `http://localhost:3801` (không còn chung port với API như backend Express).
+- Server `socket.io-server-java` chạy **trong Tomcat, chung port với API** tại `/socket.io/` (giống backend Express cũ),
+  tương thích `socket.io-client` v4. Frontend trỏ socket tới đúng URL API: `http://localhost:3800`.
+- Long-polling đi qua servlet `/socket.io/*`, websocket qua endpoint Jakarta WebSocket `/socket.io/` (`realtime/SocketConfig`).
 - Kết nối: `io(url, { auth: { token } })` với access token nhân viên hoặc `guestToken` của khách.
   Token sai / hết hạn -> `connect_error`; token hết hạn khi đang kết nối thì server tự ngắt.
 - Phòng (`realtime/SocketRooms`): `user:{id}`, `restaurant:{ROLE}:{restaurantId}`, `branch:{ROLE}:{branchId}`, `session:{sessionId}`.
@@ -113,7 +114,7 @@ React 19 + Vite + TypeScript, trang gọi món qua QR (WF4).
 
 ```bash
 cd customer-fe
-cp .env.example .env   # API 3800, Socket.IO 3801
+cp .env.example .env   # API + Socket.IO cung port 3800
 npm ci
 npm run dev            # http://localhost:5173
 ```

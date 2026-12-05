@@ -10,7 +10,6 @@ import java.time.Instant;
  */
 public record SocketPrincipal(String userId, Role role, String restaurantId, String branchId,
                               String sessionId, Instant expiresAt) {
-    public static final String CLIENT_KEY = "principal";
 
     public boolean isCustomer() {
         return role == null;

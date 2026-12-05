@@ -24,10 +24,8 @@ app:
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:3000}
   socket:
-    # Socket.IO chay port rieng (netty). Frontend ket noi toi http://<host>:3801
+    # Socket.IO chay chung port voi API tai /socket.io/ (giong backend Express cu).
     enabled: ${SOCKET_ENABLED:true}
-    host: ${SOCKET_HOST:0.0.0.0}
-    port: ${SOCKET_PORT:3801}
 
 springdoc:
   swagger-ui:
