@@ -42,9 +42,10 @@ Chạy kiểm thử tích hợp với một bản `mongod` cục bộ. Test tự
 
 ```powershell
 $env:DINEAURA_TEST_MONGOD = 'C:\path\to\mongod.exe'
-.\mvnw.cmd clean test
-.\mvnw.cmd clean package
+.\mvnw.cmd verify
 ```
+
+Nếu file `mongod` hoặc thư mục dữ liệu MongoDB nằm trong `target/`, dùng `verify` để tránh Maven `clean` xóa chúng.
 
 Frontend Next.js chỉ cần trỏ `NEXT_PUBLIC_API_URL=http://localhost:3800`.
 
