@@ -25,6 +25,10 @@ public class AuthController {
     private final AuthService authService;
 
     @Operation(summary = "Signup")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Account created")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Invalid input")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Email already registered")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "Database unavailable")
     @PostMapping("/signup")
     public ResponseEntity<Map<String, Object>> signup(@Valid @RequestBody SignupRequest req) {
         return ApiResponse.of(HttpStatus.CREATED, "Dang ky thanh cong.",
@@ -32,18 +36,30 @@ public class AuthController {
     }
 
     @Operation(summary = "Login")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Tokens issued")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Invalid input")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Incorrect password")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Account unavailable")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Account not found")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "Database unavailable")
     @PostMapping("/login")
     public ResponseEntity<Map<String, Object>> login(@Valid @RequestBody LoginRequest req) {
         return withTokensOnTop(authService.login(req.email(), req.password()), "Dang nhap thanh cong.");
     }
 
     @Operation(summary = "Refresh Access Token")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Tokens issued")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Invalid input")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Invalid refresh token")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Account unavailable")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "Database unavailable")
     @PostMapping("/refresh")
     public ResponseEntity<Map<String, Object>> refresh(@RequestBody RefreshRequest req) {
         return withTokensOnTop(authService.refresh(req.refreshToken()), "Success");
     }
 
     @Operation(summary = "Logout")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "204", description = "No content", content = @io.swagger.v3.oas.annotations.media.Content)
     @PostMapping("/logout")
     public ResponseEntity<Void> logout() {
         // Token stateless: client tu xoa token. Muon thu hoi token thi luu refresh token vao DB.

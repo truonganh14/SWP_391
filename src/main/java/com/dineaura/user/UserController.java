@@ -28,13 +28,24 @@ import java.util.Map;
 public class UserController {
     private final UserService userService;
 
-    @Operation(summary = "Get my profile")
+    @Operation(summary = "Get my profile", security = @io.swagger.v3.oas.annotations.security.SecurityRequirement(name = "bearerAuth"))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "User profile")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Authentication required")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Account unavailable")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Account not found")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "Database unavailable")
     @GetMapping("/me")
     public ResponseEntity<Map<String, Object>> me(@AuthenticationPrincipal AuthUser me) {
         return ApiResponse.ok(userService.getProfile(me.id()));
     }
 
-    @Operation(summary = "Update my profile")
+    @Operation(summary = "Update my profile", security = @io.swagger.v3.oas.annotations.security.SecurityRequirement(name = "bearerAuth"))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Updated profile")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Invalid input")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Authentication required")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Account unavailable")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Account not found")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "Database unavailable")
     @PutMapping("/me")
     public ResponseEntity<Map<String, Object>> updateMe(@AuthenticationPrincipal AuthUser me,
                                                         @Valid @RequestBody UpdateProfileRequest req) {

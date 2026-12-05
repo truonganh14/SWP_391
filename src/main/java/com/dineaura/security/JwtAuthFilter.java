@@ -5,18 +5,23 @@ import com.dineaura.common.ApiResponse;
 import com.dineaura.user.User;
 import com.dineaura.user.UserRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.mongodb.MongoException;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.util.matcher.AntPathRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
+import org.springframework.web.servlet.HandlerExceptionResolver;
 
 import java.io.IOException;
 import java.util.List;
@@ -26,11 +31,31 @@ import java.util.List;
  * restaurantId/branchId/role/trang thai luon moi nhat.
  */
 @Component
-@RequiredArgsConstructor
 public class JwtAuthFilter extends OncePerRequestFilter {
+    private static final OrRequestMatcher PUBLIC_ROUTES = new OrRequestMatcher(
+            new AntPathRequestMatcher("/"), new AntPathRequestMatcher("/error"),
+            new AntPathRequestMatcher("/auth/**"),
+            new AntPathRequestMatcher("/api-docs/**"), new AntPathRequestMatcher("/api-docs.yaml"),
+            new AntPathRequestMatcher("/swagger-ui/**"), new AntPathRequestMatcher("/swagger-ui.html"),
+            new AntPathRequestMatcher("/actuator/health/**"));
+
     private final JwtService jwtService;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
+    private final HandlerExceptionResolver exceptionResolver;
+
+    public JwtAuthFilter(JwtService jwtService, UserRepository userRepository, ObjectMapper objectMapper,
+                         @Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) {
+        this.jwtService = jwtService;
+        this.userRepository = userRepository;
+        this.objectMapper = objectMapper;
+        this.exceptionResolver = exceptionResolver;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(HttpServletRequest request) {
+        return PUBLIC_ROUTES.matches(request);
+    }
 
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -53,23 +78,17 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
             SecurityContextHolder.getContext().setAuthentication(auth);
         } catch (ApiException ex) {
-            if (isPublic(request)) {
-                // Route cong khai: bo qua token loi, xu ly nhu khach.
-                chain.doFilter(request, response);
-                return;
-            }
             response.setStatus(ex.getStatus().value());
             response.setContentType(MediaType.APPLICATION_JSON_VALUE);
             response.setCharacterEncoding("UTF-8");
             objectMapper.writeValue(response.getWriter(),
                     ApiResponse.error(ex.getStatus(), ex.getErrorCode(), ex.getMessage()));
             return;
+        } catch (DataAccessException | MongoException ex) {
+            exceptionResolver.resolveException(request, response, null, ex);
+            return;
         }
         chain.doFilter(request, response);
     }
 
-    private boolean isPublic(HttpServletRequest request) {
-        String path = request.getRequestURI();
-        return path.startsWith("/auth/");
-    }
 }

@@ -8,6 +8,7 @@ import com.dineaura.user.UserRepository;
 import com.dineaura.user.dto.UserResponse;
 import io.jsonwebtoken.Claims;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -26,6 +27,7 @@ public class AuthService {
     /** Dang ky tai khoan chu nha hang (OWNER). Base project: xac thuc luon, chua gui email. */
     public UserResponse signup(String rawEmail, String password, String name) {
         String email = rawEmail.trim().toLowerCase(Locale.ROOT);
+        userRepository.ensureIndexes();
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw ApiException.conflict("EMAIL_EXISTS", "Email da duoc su dung.");
         }
@@ -35,7 +37,11 @@ public class AuthService {
         user.setName(name == null || name.isBlank() ? email.substring(0, email.indexOf('@')) : name.trim());
         user.setRole(Role.OWNER);
         user.setIsVerified(true);
-        return UserResponse.from(userRepository.save(user));
+        try {
+            return UserResponse.from(userRepository.save(user));
+        } catch (DuplicateKeyException ex) {
+            throw ApiException.conflict("EMAIL_EXISTS", "Email da duoc su dung.");
+        }
     }
 
     /** Ma loi (errorCode) giong backend cu de trang dang nhap cua frontend hien dung thong bao. */

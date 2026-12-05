@@ -7,7 +7,7 @@ spring:
   data:
     mongodb:
       uri: ${MONGODB_URI:mongodb://localhost:27017/dineaura}
-      auto-index-creation: true
+      auto-index-creation: false
   jackson:
     serialization:
       write-dates-as-timestamps: false
@@ -17,15 +17,33 @@ spring:
 
 app:
   jwt:
-    # Bat buoc doi khi deploy (it nhat 32 ky tu).
-    secret: ${JWT_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
+    secret: ${JWT_SECRET:}
     access-token-ttl: ${JWT_ACCESS_TTL:PT24H}
     refresh-token-ttl: ${JWT_REFRESH_TTL:P30D}
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:3000}
 
 springdoc:
-  swagger-ui:
-    path: /api-docs
+  override-with-generic-response: false
   api-docs:
-    path: /v3/api-docs
+    path: /api-docs
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-components: always
+      show-details: never
+      probes:
+        enabled: true
+      group:
+        readiness:
+          include: readinessState,mongo
+
+logging:
+  level:
+    org.mongodb.driver: OFF
+    org.springframework.boot.actuate.data.mongo.MongoHealthIndicator: OFF

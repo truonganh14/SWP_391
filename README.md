@@ -24,9 +24,27 @@ java -jar target\dineaura-be-1.0.0.jar
 ```
 
 - API: http://localhost:3800
-- Swagger UI: http://localhost:3800/api-docs
+- Swagger UI: http://localhost:3800/swagger-ui/index.html
+- OpenAPI JSON: http://localhost:3800/api-docs
+- Health: http://localhost:3800/actuator/health
 
-Biến môi trường xem trong [.env.example](.env.example). Khi deploy **bắt buộc** đổi `JWT_SECRET`.
+Biến môi trường xem trong [.env.example](.env.example). Đặt `JWT_SECRET` khi deploy để các lần khởi động và các instance dùng cùng khóa. Nếu bỏ trống, ứng dụng tạo khóa tạm cho mỗi tiến trình.
+
+## MongoDB và kiểm thử phục hồi
+
+- URI mặc định là `mongodb://localhost:27017/dineaura`. Đặt `MONGODB_URI` để đổi URI hoặc ghi đè các tùy chọn driver.
+- Spring Boot quản lý một MongoClient và pool kết nối. Driver kiểm tra server mỗi 2 giây, chờ chọn server tối đa 3 giây, mở socket tối đa 2 giây, chờ đọc socket hoặc chờ pool tối đa 3 giây mỗi giai đoạn. Đây là các giới hạn riêng, có thể cộng dồn nếu thao tác phải thử lại.
+- Driver retry các thao tác đọc được hỗ trợ khi gặp lỗi tạm thời. Retry ghi áp dụng cho thao tác đủ điều kiện trên replica set hoặc sharded cluster. Backend không tự phát lại request ghi và không tạo client khác khi server khởi động lại.
+- MongoDB chưa chạy hoặc ngừng lâu sẽ làm health và readiness trả HTTP 503, còn liveness phản ánh tiến trình ứng dụng. Mạng gián đoạn ngắn có thể phục hồi trong lần retry của driver. Server phản hồi chậm sẽ bị giới hạn bởi timeout đọc socket. Timeout chỉ cho biết ứng dụng không kết nối hoặc đọc được trong thời hạn, nên cần log hệ điều hành hoặc MongoDB để phân biệt server bị tắt với lỗi mạng.
+- Lần đăng ký tạo index unique khai báo trên email nếu chưa có. Việc này diễn ra trước khi ghi user để ứng dụng có thể khởi động khi MongoDB đang tắt.
+
+Chạy kiểm thử tích hợp với một bản `mongod` cục bộ. Test tự khởi động và dừng tiến trình riêng, dùng port ngẫu nhiên và giữ lại thư mục dữ liệu tạm cùng log MongoDB để kiểm tra khi cần.
+
+```powershell
+$env:DINEAURA_TEST_MONGOD = 'C:\path\to\mongod.exe'
+.\mvnw.cmd clean test
+.\mvnw.cmd clean package
+```
 
 Frontend Next.js chỉ cần trỏ `NEXT_PUBLIC_API_URL=http://localhost:3800`.
 
@@ -65,7 +83,7 @@ Thành công:
 Lỗi (ném `ApiException` trong service, `GlobalExceptionHandler` tự format):
 
 ```json
-{ "code": 404, "success": false, "message": "...", "errorCode": "USER_NOT_FOUND" }
+{ "code": 404, "success": false, "message": "...", "data": null, "errorCode": "USER_NOT_FOUND" }
 ```
 
 - Id trả về cả `_id` lẫn `id` (frontend đọc được cả hai).

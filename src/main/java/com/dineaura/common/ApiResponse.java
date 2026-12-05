@@ -51,10 +51,7 @@ public final class ApiResponse {
     }
 
     public static Map<String, Object> error(HttpStatus status, String errorCode, String message) {
-        Map<String, Object> body = new LinkedHashMap<>();
-        body.put("code", status.value());
-        body.put("success", false);
-        body.put("message", message);
+        Map<String, Object> body = body(status, message, null);
         body.put("errorCode", errorCode);
         return body;
     }

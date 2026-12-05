@@ -42,7 +42,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         // Route cong khai. Them duong dan moi vao day neu khong can dang nhap.
                         .requestMatchers("/", "/error", "/auth/**",
-                                "/v3/api-docs/**", "/swagger-ui/**", "/api-docs/**", "/api-docs").permitAll()
+                                "/swagger-ui/**", "/swagger-ui.html", "/api-docs/**", "/api-docs.yaml").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/liveness",
+                                "/actuator/health/readiness", "/actuator/health/mongo").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
