@@ -4,7 +4,9 @@ package com.dineaura.customer;
 public enum CallStaffType {
     WET_TISSUES("Request wet tissues"),
     REFILL_WATER("Refill water"),
-    GENERAL_ASSISTANCE("General assistance");
+    GENERAL_ASSISTANCE("General assistance"),
+    /** Khach chon thanh toan tien mat o man thanh toan. */
+    CASH_PAYMENT("Cash payment request");
 
     private final String label;
 

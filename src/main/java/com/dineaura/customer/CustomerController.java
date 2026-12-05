@@ -130,9 +130,10 @@ public class CustomerController {
         return ApiResponse.message("Order item deleted successfully");
     }
 
-    @Operation(summary = "Call staff (requestType: WET_TISSUES | REFILL_WATER | GENERAL_ASSISTANCE; 1 lan / 60s)")
+    @Operation(summary = "Call staff (requestType: WET_TISSUES | REFILL_WATER | GENERAL_ASSISTANCE | CASH_PAYMENT; 1 lan / 60s)")
     @SecurityRequirement(name = "bearerAuth")
-    @PostMapping("/call-staff")
+    // FE cu goi "/call-staff/" (co dau / cuoi) - Spring Boot 3 khong tu khop nen khai bao ca hai.
+    @PostMapping({"/call-staff", "/call-staff/"})
     public ResponseEntity<Map<String, Object>> callStaff(@Parameter(hidden = true)
                                                          @RequestAttribute(GuestPrincipal.REQUEST_ATTR) GuestPrincipal guest,
                                                          @Valid @RequestBody(required = false) CallStaffRequest req) {
