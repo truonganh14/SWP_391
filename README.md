@@ -30,6 +30,15 @@ java -jar target\dineaura-be-1.0.0.jar
 
 Biến môi trường xem trong [.env.example](.env.example). Đặt `JWT_SECRET` khi deploy để các lần khởi động và các instance dùng cùng khóa. Nếu bỏ trống, ứng dụng tạo khóa tạm cho mỗi tiến trình.
 
+Để chạy backend cùng Admin Frontend tại `http://localhost:3001`, bật profile phát triển:
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = 'dev'
+.\mvnw.cmd spring-boot:run
+```
+
+Profile `dev` bổ sung origin Admin vào danh sách `CORS_ORIGINS`. Khi biến này chưa được đặt, profile cho phép `http://localhost:3000` và `http://localhost:5173` cho frontend local cùng với `http://localhost:3001`. Các môi trường khác dùng danh sách `CORS_ORIGINS` hiện có, mặc định là `http://localhost:3000`. Khai báo origin chính xác theo scheme, hostname và cổng. CORS hỗ trợ GET, POST, PUT, PATCH, DELETE, OPTIONS và các header Authorization, Content-Type, Accept.
+
 ## MongoDB và kiểm thử phục hồi
 
 - URI mặc định là `mongodb://localhost:27017/dineaura`. Đặt `MONGODB_URI` để đổi URI hoặc ghi đè các tùy chọn driver.

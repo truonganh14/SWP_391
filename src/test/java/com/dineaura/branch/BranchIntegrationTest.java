@@ -330,6 +330,127 @@ class BranchIntegrationTest {
     }
 
     @Test
+    void ownerCanKeepOrRenameTheBranchButCannotTakeAnExistingName() throws Exception {
+        Fixture a = fixture(4);
+        branch(a, "Hanoi", true);
+        Branch danang = branch(a, "Danang", true);
+        String route = BASE + danang.getId();
+
+        assertThat(ok(send("PUT", route, a.owner(), nameChange("Danang")), 200).path("name").asText())
+                .isEqualTo("Danang");
+        error(send("PUT", route, a.owner(), nameChange("  Hanoi  ")), 409, "DUPLICATE_BRANCH");
+        assertThat(mongo.findById(danang.getId(), Branch.class).getName()).isEqualTo("Danang");
+        assertThat(ok(send("PUT", route, a.owner(), nameChange("  Hue  ")), 200).path("name").asText())
+                .isEqualTo("Hue");
+        assertThat(ok(send("PUT", route, a.owner(), "{\"phone\":\"0909999999\"}"), 200).path("name").asText())
+                .isEqualTo("Hue");
+        assertThat(ok(send("PUT", route, a.owner(), nameChange("hanoi")), 200).path("name").asText())
+                .isEqualTo("hanoi");
+    }
+
+    @Test
+    void aNameInAnotherRestaurantDoesNotBlockCreateOrRename() throws Exception {
+        Fixture a = fixture(4);
+        Fixture b = fixture(4);
+        branch(a, "Hanoi", true);
+        Branch danang = branch(a, "Danang", true);
+        branch(b, "Hue", true);
+
+        assertThat(ok(send("POST", BASE, b.owner(), payload("Hanoi")), 201).path("name").asText())
+                .isEqualTo("Hanoi");
+        assertThat(ok(send("PUT", BASE + danang.getId(), a.owner(), nameChange("Hue")), 200).path("name").asText())
+                .isEqualTo("Hue");
+    }
+
+    @Test
+    void softDeletedBranchStillReservesItsNameForCreateAndRename() throws Exception {
+        Fixture a = fixture(4);
+        Branch archived = branch(a, "Archived", false);
+        Branch current = branch(a, "Current", true);
+        ok(send("DELETE", BASE + archived.getId(), a.owner(), null), 200);
+        assertThat(mongo.findById(archived.getId(), Branch.class).getIsDeleted()).isTrue();
+
+        error(send("POST", BASE, a.owner(), payload("Archived")), 409, "DUPLICATE_BRANCH");
+        error(send("PUT", BASE + current.getId(), a.owner(), nameChange("Archived")), 409, "DUPLICATE_BRANCH");
+        assertThat(mongo.findById(current.getId(), Branch.class).getName()).isEqualTo("Current");
+    }
+
+    @Test
+    void managerChecksTheEntireRestaurantForNameConflictsButCanOnlyUpdateAssignedBranches() throws Exception {
+        Fixture a = fixture(4);
+        Fixture b = fixture(4);
+        User manager = user(Role.MANAGER, a.id());
+        Branch assigned = branch(a, "Assigned", true, manager);
+        Branch unassigned = branch(a, "Unassigned", true);
+        Branch foreign = branch(b, "Foreign", true);
+
+        error(send("PUT", BASE + assigned.getId(), manager, nameChange("Unassigned")), 409, "DUPLICATE_BRANCH");
+        error(send("PUT", BASE + unassigned.getId(), manager, nameChange("Assigned")), 404, "BRANCH_NOT_FOUND");
+        error(send("PUT", BASE + foreign.getId(), manager, nameChange("Assigned")), 404, "BRANCH_NOT_FOUND");
+        assertThat(ok(send("PUT", BASE + assigned.getId(), manager, nameChange("Available")), 200).path("name").asText())
+                .isEqualTo("Available");
+        assertThat(mongo.findById(unassigned.getId(), Branch.class).getName()).isEqualTo("Unassigned");
+        assertThat(mongo.findById(foreign.getId(), Branch.class).getName()).isEqualTo("Foreign");
+    }
+
+    @Test
+    void existingDuplicateRecordsCanKeepTheirNamesDuringAnUpdate() throws Exception {
+        Fixture a = fixture(4);
+        branch(a, "Legacy", true);
+        Branch legacy = branch(a, "Legacy", true);
+        assertThat(mongo.count(query(where("restaurantId").is(a.id()).and("name").is("Legacy")), Branch.class))
+                .isEqualTo(2);
+
+        var updated = ok(send("PUT", BASE + legacy.getId(), a.owner(),
+                "{\"name\":\"Legacy\",\"phone\":\"0909999999\"}"), 200);
+        assertThat(updated.path("name").asText()).isEqualTo("Legacy");
+        assertThat(updated.path("phone").asText()).isEqualTo("0909999999");
+    }
+
+    @Test
+    void simultaneousRenamesAcrossInstancesCannotTakeTheSameName() throws Exception {
+        Fixture a = fixture(4);
+        Branch first = branch(a, "First", true);
+        Branch second = branch(a, "Second", true);
+        String update = nameChange("Hue");
+        try (var other = startApplication()) {
+            var renameFirst = HTTP.sendAsync(request(app, "PUT", BASE + first.getId(), a.owner(), update),
+                    HttpResponse.BodyHandlers.ofString());
+            var renameSecond = HTTP.sendAsync(request(other, "PUT", BASE + second.getId(), a.owner(), update),
+                    HttpResponse.BodyHandlers.ofString());
+            var results = List.of(renameFirst.get(20, TimeUnit.SECONDS), renameSecond.get(20, TimeUnit.SECONDS));
+            assertThat(results).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 409);
+            error(results.stream().filter(result -> result.statusCode() == 409).findFirst().orElseThrow(),
+                    409, "DUPLICATE_BRANCH");
+        }
+        assertThat(mongo.count(query(where("restaurantId").is(a.id()).and("name").is("Hue")), Branch.class))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void simultaneousCreateAndRenameAcrossInstancesCannotTakeTheSameName() throws Exception {
+        Fixture a = fixture(4);
+        Branch current = branch(a, "Current", true);
+        try (var other = startApplication()) {
+            var create = HTTP.sendAsync(request(app, "POST", BASE, a.owner(), payload("Hue")),
+                    HttpResponse.BodyHandlers.ofString());
+            var rename = HTTP.sendAsync(request(other, "PUT", BASE + current.getId(), a.owner(), nameChange("Hue")),
+                    HttpResponse.BodyHandlers.ofString());
+            var created = create.get(20, TimeUnit.SECONDS);
+            var renamed = rename.get(20, TimeUnit.SECONDS);
+            if (created.statusCode() == 201) {
+                ok(created, 201);
+                error(renamed, 409, "DUPLICATE_BRANCH");
+            } else {
+                error(created, 409, "DUPLICATE_BRANCH");
+                ok(renamed, 200);
+            }
+        }
+        assertThat(mongo.count(query(where("restaurantId").is(a.id()).and("name").is("Hue")), Branch.class))
+                .isEqualTo(1);
+    }
+
+    @Test
     void openApiDocumentsAllSevenOperations() throws Exception {
         var response = send("GET", "/api-docs", null, null);
         assertThat(response.statusCode()).isEqualTo(200);
@@ -349,6 +470,11 @@ class BranchIntegrationTest {
                         .isTrue();
             }
         }));
+        for (var operation : List.of(paths.path(BASE).path("post"), paths.path(BASE + "{id}").path("put"))) {
+            var example = operation.path("responses").path("409").path("content").path("application/json")
+                    .path("examples").path("DUPLICATE_BRANCH").path("value");
+            assertThat(example.path("errorCode").asText()).isEqualTo("DUPLICATE_BRANCH");
+        }
     }
 
     private record Fixture(String id, User owner, ObjectId plan) {}
@@ -400,6 +526,10 @@ class BranchIntegrationTest {
         return """
                 {"name":"%s","address":"18 Nguyen Hue","phone":"0901234567","openningHours":%s}
                 """.formatted(name, HOURS);
+    }
+
+    private static String nameChange(String name) throws Exception {
+        return JSON.writeValueAsString(Map.of("name", name));
     }
 
     private static List<String> ids(JsonNode data) {

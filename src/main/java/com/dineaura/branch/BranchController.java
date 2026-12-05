@@ -63,6 +63,10 @@ public class BranchController {
              "customBankAccount":null,"createdAt":"2026-01-01T08:00:00Z","updatedAt":"2026-01-01T08:00:00Z"}
             """;
     private static final String SUCCESS_JSON_PREFIX = "{\"code\":200,\"success\":true,\"message\":\"Success\",\"data\":";
+    private static final String DUPLICATE_BRANCH_JSON = """
+            {"code":409,"success":false,"message":"A branch already has this name.","data":null,"errorCode":"DUPLICATE_BRANCH"}
+            """;
+    private static final String BRANCH_WRITE_CONFLICT = "Duplicate name, state, subscription or concurrency conflict";
     private final BranchService branches;
 
     @GetMapping("/")
@@ -81,6 +85,9 @@ public class BranchController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Created branch",
             content = @Content(schema = @Schema(implementation = BranchBody.class),
                     examples = @ExampleObject(value = "{\"code\":201,\"success\":true,\"message\":\"Branch created successfully!\",\"data\":" + BRANCH_JSON + "}")))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = BRANCH_WRITE_CONFLICT,
+            content = @Content(schema = @Schema(implementation = ErrorBody.class),
+                    examples = @ExampleObject(name = "DUPLICATE_BRANCH", value = DUPLICATE_BRANCH_JSON)))
     public ResponseEntity<Map<String, Object>> create(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(
                     schema = @Schema(implementation = BranchRequest.class),
@@ -119,6 +126,9 @@ public class BranchController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Updated branch",
             content = @Content(schema = @Schema(implementation = BranchBody.class),
                     examples = @ExampleObject(value = SUCCESS_JSON_PREFIX + BRANCH_JSON + "}")))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = BRANCH_WRITE_CONFLICT,
+            content = @Content(schema = @Schema(implementation = ErrorBody.class),
+                    examples = @ExampleObject(name = "DUPLICATE_BRANCH", value = DUPLICATE_BRANCH_JSON)))
     public ResponseEntity<Map<String, Object>> update(@PathVariable String id,
             @io.swagger.v3.oas.annotations.parameters.RequestBody(content = @Content(
                     schema = @Schema(implementation = BranchRequest.class),

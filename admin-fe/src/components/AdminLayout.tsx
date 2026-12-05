@@ -1,0 +1,87 @@
+import { useEffect, useRef, useState } from "react";
+import { Outlet, useLocation } from "react-router-dom";
+import type { AdminProfile } from "../auth";
+import { pages } from "../navigation";
+import Header from "./Header";
+import Sidebar from "./Sidebar";
+
+interface Props {
+  profile?: AdminProfile;
+  onLogout: () => void;
+}
+
+const sidebarKey = "dineaura.admin.sidebar.collapsed";
+const mobileQuery = "(max-width: 767px)";
+
+function initialCollapsed() {
+  try {
+    return localStorage.getItem(sidebarKey) === "true";
+  } catch {
+    return false;
+  }
+}
+
+export default function AdminLayout({ profile, onLogout }: Props) {
+  const { pathname } = useLocation();
+  const title = pages.find((item) => item.path === pathname.replace(/\/$/, "").toLowerCase())?.label
+    ?? "Không tìm thấy trang";
+  const [collapsed, setCollapsed] = useState(initialCollapsed);
+  const drawer = useRef<HTMLDialogElement>(null);
+  const content = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    document.title = `${title} | DineAura`;
+  }, [title]);
+
+  useEffect(() => {
+    content.current?.scrollTo(0, 0);
+    drawer.current?.close();
+  }, [pathname]);
+
+  useEffect(() => {
+    const mobile = window.matchMedia(mobileQuery);
+    const closeOnDesktop = () => {
+      if (!mobile.matches) drawer.current?.close();
+    };
+    mobile.addEventListener("change", closeOnDesktop);
+    return () => mobile.removeEventListener("change", closeOnDesktop);
+  }, []);
+
+  function toggleSidebar() {
+    const next = !collapsed;
+    setCollapsed(next);
+    try {
+      localStorage.setItem(sidebarKey, String(next));
+    } catch {
+      // The toggle still works for this visit when storage is unavailable.
+    }
+  }
+
+  function toggleNavigation() {
+    if (window.matchMedia(mobileQuery).matches) {
+      if (drawer.current?.open) drawer.current.close();
+      else drawer.current?.showModal();
+    } else {
+      toggleSidebar();
+    }
+  }
+
+  return (
+    <div className={`admin-shell ${collapsed ? "shell-collapsed" : ""}`}>
+      <a className="skip-link" href="#main-content">Đến nội dung chính</a>
+      <aside className="desktop-sidebar">
+        <Sidebar profile={profile} collapsed={collapsed} onToggle={toggleSidebar} />
+      </aside>
+      <dialog ref={drawer} className="mobile-drawer" aria-label="Menu quản trị"
+        onClick={(event) => { if (event.target === event.currentTarget) drawer.current?.close(); }}>
+        <Sidebar profile={profile} onNavigate={() => drawer.current?.close()} onToggle={() => drawer.current?.close()} />
+      </dialog>
+      <div className="admin-workspace">
+        <Header title={title} profile={profile} onToggle={toggleNavigation} onLogout={onLogout} />
+        <main id="main-content" className="main-content" ref={content} tabIndex={-1}>
+          <div className="content-frame"><Outlet /></div>
+        </main>
+      </div>
+    </div>
+  );
+}

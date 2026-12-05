@@ -74,10 +74,7 @@ public class BranchService {
             var plan = subscriptions.requireEntitlement(restaurant);
             subscriptions.requireAvailableSlot(plan, countLiveBranches(tenant.restaurantId()));
             String name = request.name().strip();
-            if (mongo.exists(query(where("restaurantId").is(tenant.restaurantId()).and("name").is(name)),
-                    Branch.class)) {
-                throw ApiException.conflict("DUPLICATE_BRANCH", "A branch already has this name.");
-            }
+            requireUniqueName(tenant.restaurantId(), name, null);
 
             Branch branch = new Branch();
             branch.setRestaurantId(tenant.restaurantId());
@@ -101,8 +98,9 @@ public class BranchService {
             throw ApiException.forbidden("Only an owner can configure a branch bank account.");
         }
 
+        String name = request.name() == null ? null : request.name().strip();
         Document fields = new Document("updatedAt", "$$NOW");
-        literal(fields, "name", request.name() == null ? null : request.name().strip());
+        literal(fields, "name", name);
         literal(fields, "address", request.address() == null ? null : request.address().strip());
         literal(fields, "phone", request.phone());
         if (request.openningHours() != null && !request.openningHours().isEmpty()) {
@@ -116,7 +114,30 @@ public class BranchService {
                     List.of("$customBankAccount", new Document("$literal", bank))));
         }
         var update = AggregationUpdate.from(List.of(context -> new Document("$set", fields)));
-        return response(change(branchQuery(tenant, branch.getId()), update));
+        var scope = branchQuery(tenant, branch.getId());
+        if (name == null) {
+            return response(change(scope, update));
+        }
+
+        try (var lease = mutations.acquire(tenant.restaurantId())) {
+            // Read again under the lock before deciding whether the name is unchanged.
+            Branch current = requireBranch(branch.getId());
+            if (!name.equals(current.getName())) {
+                requireUniqueName(tenant.restaurantId(), name, current.getId());
+            }
+            return response(change(scope, update));
+        }
+    }
+
+    private void requireUniqueName(String restaurantId, String name, String excludedBranchId) {
+        // Preserve the create policy: soft-deleted branches also reserve their names.
+        Criteria sameName = where("restaurantId").is(restaurantId).and("name").is(name);
+        if (excludedBranchId != null) {
+            sameName.and("id").ne(excludedBranchId);
+        }
+        if (mongo.exists(query(sameName), Branch.class)) {
+            throw ApiException.conflict("DUPLICATE_BRANCH", "A branch already has this name.");
+        }
     }
 
     public void addManager(BranchRequest.Assignment request) {

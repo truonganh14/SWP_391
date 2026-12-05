@@ -24,6 +24,8 @@ JWT filter đọc lại tài khoản từ MongoDB và ID 4 xác thực tenant. O
 
 POST lấy Restaurant từ tenant đã xác thực, kiểm tra Restaurant hoạt động, quyền gói, hạn mức và tên trùng. Chi nhánh mới hoạt động, chưa xóa, có danh sách Manager rỗng và nhận timestamp từ MongoDB auditing. Nếu thiếu cấu hình ngân hàng tùy chỉnh, POST dùng tài khoản mặc định của Restaurant.
 
+POST và PUT dùng chung quy tắc tên duy nhất theo Restaurant lấy từ phiên xác thực. Backend bỏ khoảng trắng ở đầu và cuối, sau đó so sánh tên chính xác và phân biệt chữ hoa với chữ thường như trước. Tên đã dùng ở Restaurant khác được phép. Chi nhánh đã xóa mềm vẫn giữ tên theo quy tắc POST hiện hành. PUT giữ nguyên tên của chính chi nhánh và các lần cập nhật bỏ qua trường tên vẫn hoạt động, kể cả khi dữ liệu cũ đã có tên trùng. Khi tạo hoặc đổi sang tên của chi nhánh khác trong cùng Restaurant, API trả `409 DUPLICATE_BRANCH` với thông báo `A branch already has this name.`
+
 | Trường | Kiểm tra |
 | --- | --- |
 | `name`, `address` | Chuỗi không trắng. Bắt buộc khi tạo. |
@@ -47,7 +49,7 @@ Mỗi thao tác dùng `restaurants.subscriptionId` và `subscriptionExpireTime` 
 
 POST áp dụng điều kiện đếm của Express. Chỉ bản ghi đồng thời có `isDeleted:true` và `isActive:false` được loại khỏi quota. Do đó, xóa một chi nhánh vẫn mang cờ hoạt động sẽ giữ suất theo công thức cũ. `Restaurant.numberOfBranches` được đồng bộ từ kết quả đếm sau thao tác thay đổi. Quyết định hạn mức luôn đọc collection `branches`. Chưa xác minh được văn bản BR-05 về chính sách chính thức, và chưa tìm thấy RO01 hay RO01a–c. [Controller Express](https://github.com/dineaura/dineaura-be/blob/main/controllers/branch.controller.js)
 
-MongoDB standalone dùng collection `branch_mutation_locks` để tuần tự hóa tạo, đổi trạng thái và xóa theo từng Restaurant giữa các instance Java. Nếu phải chờ quá ba giây do khóa bận, API trả `409 BRANCH_MUTATION_BUSY`. Khóa không hết hạn tự động để tránh hai instance đồng thời ghi khi một lệnh chạy lâu. Nếu tiến trình dừng giữa chừng, quản trị viên cần xác nhận thao tác giữ khóa đã thực sự kết thúc trước khi giải phóng đúng bản ghi khóa theo `_id` và `token`. Nếu ghi Branch thành công nhưng bộ đếm chưa đồng bộ, lần ghi thành công tiếp theo tính lại từ collection. Các luồng khác nếu ghi trực tiếp vào collection `branches` cần dùng cùng cơ chế phối hợp để duy trì giới hạn. Các luồng tạo dữ liệu con cần phối hợp quyền ghi theo Branch khi được tích hợp.
+MongoDB standalone dùng collection `branch_mutation_locks` để tuần tự hóa tạo, cập nhật có gửi tên, đổi trạng thái và xóa theo từng Restaurant giữa các instance Java. Với POST và PUT có tên, kiểm tra trùng và ghi dữ liệu nằm trong cùng phạm vi khóa. Nếu phải chờ quá ba giây do khóa bận, API trả `409 BRANCH_MUTATION_BUSY`. Khóa không hết hạn tự động để tránh hai instance đồng thời ghi khi một lệnh chạy lâu. Nếu tiến trình dừng giữa chừng, quản trị viên cần xác nhận thao tác giữ khóa đã thực sự kết thúc trước khi giải phóng đúng bản ghi khóa theo `_id` và `token`. Nếu ghi Branch thành công nhưng bộ đếm chưa đồng bộ, lần ghi thành công tiếp theo tính lại từ collection. Các luồng khác nếu ghi trực tiếp vào collection `branches` cần dùng cùng cơ chế phối hợp để bảo đảm tên duy nhất và duy trì hạn mức. FIX-02 giữ dữ liệu cũ và chưa tạo unique index. Bước đó cần kiểm kê và xử lý nhóm tên trùng trước. Các luồng tạo dữ liệu con cần phối hợp quyền ghi theo Branch khi được tích hợp.
 
 ## Ví dụ cho frontend
 
@@ -110,7 +112,7 @@ Swagger UI tại `/swagger-ui/index.html` có nhóm **Branch**. Chọn **Authori
 
 ```powershell
 $env:DINEAURA_TEST_MONGOD = 'C:\path\to\mongod.exe'
-.\mvnw.cmd clean verify
+.\mvnw.cmd verify
 ```
 
 Integration test khởi động MongoDB trên cổng ngẫu nhiên và database `dineaura_branch_test`. Kiểm thử đồng thời sử dụng hai instance Java với cùng MongoDB kiểm thử. Khi thiếu `DINEAURA_TEST_MONGOD`, JUnit bỏ qua các bài cần MongoDB. Hãy chạy trong worktree hoặc bản sao mã nguồn khi thư mục `target/` của workspace đang chứa binary hoặc dữ liệu MongoDB cần giữ.
