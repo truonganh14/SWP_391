@@ -11,5 +11,5 @@ public class WaitForSubscription {
     @Field(name = "id", targetType = FieldType.OBJECT_ID)
     private String id;
 
-    private Number numberOfMonths;
+    private Integer numberOfMonths;
 }

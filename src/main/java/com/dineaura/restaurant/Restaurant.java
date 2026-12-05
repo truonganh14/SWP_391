@@ -1,7 +1,6 @@
 package com.dineaura.restaurant;
 
 import com.dineaura.common.BaseDocument;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -32,9 +31,5 @@ public class Restaurant extends BaseDocument {
     private RestaurantStatus status = RestaurantStatus.active;
     private RestaurantSettings settings = new RestaurantSettings();
     private Boolean usedTrial = false;
-    private Number numberOfBranches = 0;
-
-    @JsonIgnore
-    @Field("__v")
-    private Number mongooseVersion;
+    private Integer numberOfBranches = 0;
 }

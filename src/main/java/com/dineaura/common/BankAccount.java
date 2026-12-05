@@ -1,6 +1,7 @@
 package com.dineaura.common;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.Getter;
 import lombok.Setter;
 
@@ -10,6 +11,8 @@ public class BankAccount {
     private String bankPin;
     private String bankName;
     private String accountName;
+
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     private String accountNumber;
 
     @JsonIgnore

@@ -1,7 +1,6 @@
 package com.dineaura.room;
 
 import com.dineaura.common.BaseDocument;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.NotEmpty;
 import lombok.Getter;
 import lombok.Setter;
@@ -22,11 +21,7 @@ public class Room extends BaseDocument {
     @NotEmpty
     private String name;
 
-    private Number numberOfTable = 0;
+    private Integer numberOfTable = 0;
     private Boolean isActive = true;
     private Boolean isSeed;
-
-    @JsonIgnore
-    @Field("__v")
-    private Number mongooseVersion;
 }

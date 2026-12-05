@@ -1,7 +1,6 @@
 package com.dineaura.table;
 
 import com.dineaura.common.BaseDocument;
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
@@ -27,13 +26,9 @@ public class Table extends BaseDocument {
     private String name;
 
     @NotNull
-    private Number capacity;
+    private Integer capacity;
 
     private Boolean isAvailable = true;
     private Boolean isActive = true;
     private Boolean isSeed;
-
-    @JsonIgnore
-    @Field("__v")
-    private Number mongooseVersion;
 }
