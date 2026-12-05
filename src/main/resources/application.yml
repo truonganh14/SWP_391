@@ -1,0 +1,31 @@
+server:
+  port: ${PORT:3800}
+
+spring:
+  application:
+    name: dineaura-be
+  data:
+    mongodb:
+      uri: ${MONGODB_URI:mongodb://localhost:27017/dineaura}
+      auto-index-creation: true
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    deserialization:
+      fail-on-unknown-properties: false
+    time-zone: UTC
+
+app:
+  jwt:
+    # Bat buoc doi khi deploy (it nhat 32 ky tu).
+    secret: ${JWT_SECRET:dev-only-secret-change-me-dev-only-secret-change-me}
+    access-token-ttl: ${JWT_ACCESS_TTL:PT24H}
+    refresh-token-ttl: ${JWT_REFRESH_TTL:P30D}
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:3000}
+
+springdoc:
+  swagger-ui:
+    path: /api-docs
+  api-docs:
+    path: /v3/api-docs
