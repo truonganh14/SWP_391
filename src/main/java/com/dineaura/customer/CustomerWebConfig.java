@@ -15,6 +15,7 @@ public class CustomerWebConfig implements WebMvcConfigurer {
         registry.addInterceptor(guestAuthInterceptor)
                 .addPathPatterns("/api/customer/orders/**", "/api/customer/call-staff/**",
                         "/api/customer/call-staff", "/api/customer/payment/**",
-                        "/api/customer/bill", "/api/customer/bill/**");
+                        "/api/customer/bill", "/api/customer/bill/**",
+                        "/api/customer/cart", "/api/customer/cart/**");
     }
 }

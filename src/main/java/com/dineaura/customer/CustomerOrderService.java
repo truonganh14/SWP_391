@@ -50,6 +50,7 @@ public class CustomerOrderService {
     private final TaskNotifService taskNotifService;
     private final RealtimeNotifier notifier;
     private final ObjectMapper objectMapper;
+    private final SessionCartService cartService;
 
     public Order create(GuestPrincipal guest, String restaurantId, String branchId, CreateOrderRequest req) {
         guard.activeBranchOf(restaurantId, branchId);
@@ -131,6 +132,9 @@ public class CustomerOrderService {
                 SocketRooms.branchRole(Role.STAFF, branchId),
                 SocketRooms.restaurantRole(Role.OWNER, restaurantId),
                 SocketRooms.session(session.getId()));
+        // Tru cac mon vua dat khoi gio chung cua ban (cac may khac nhan cart:updated).
+        cartService.removeOrdered(session.getId(), guest.guestName(), items.stream()
+                .collect(Collectors.toMap(OrderItem::getMenuItemId, OrderItem::getQuantity, Integer::sum)));
         taskNotifService.add("New order", "Table " + table.getName() + " need confirm order!",
                 restaurantId, branchId, guest.seeding());
         return order;

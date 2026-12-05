@@ -20,6 +20,8 @@ public final class SocketEvents {
     public static final String ORDER_STATUS = "order:status";
     public static final String ORDER_PAID = "order:paid";
     public static final String STAFF_CALL = "staff:call";
+    /** Gio hang chung cua ban vua thay doi (payload = ca gio). */
+    public static final String CART_UPDATED = "cart:updated";
     public static final String SUBSCRIPTION_PURCHASED = "subscription:purchased";
     public static final String TASK_NOTIF_CREATED = "task-notif:created";
     public static final String TASK_NOTIF_TAKEN = "task-notif:taken";

@@ -3,6 +3,8 @@ package com.dineaura.customer;
 import com.dineaura.common.ApiResponse;
 import com.dineaura.common.Ids;
 import com.dineaura.customer.dto.CallStaffRequest;
+import com.dineaura.customer.dto.CartItemRequest;
+import com.dineaura.customer.dto.CartQuantityRequest;
 import com.dineaura.customer.dto.CreateGuestRequest;
 import com.dineaura.customer.dto.CreateOrderRequest;
 import com.dineaura.customer.dto.PayOnlineRequest;
@@ -30,7 +32,7 @@ import java.util.Map;
 
 /**
  * WF4 - API cho khach tai ban (quet QR, khong dang nhap).
- * Cong khai: auth, restaurants, tables, menu. Can token guest: orders, call-staff, payment.
+ * Cong khai: auth, restaurants, tables, menu. Can token guest: cart, orders, call-staff, bill, payment.
  */
 @Tag(name = "Customer")
 @RestController
@@ -43,6 +45,7 @@ public class CustomerController {
     private final CustomerOrderService orderService;
     private final CustomerPaymentService paymentService;
     private final CustomerBillService billService;
+    private final SessionCartService cartService;
 
     @Operation(summary = "Create new guest (khach nhap ten sau khi quet QR ban), tra ve guestToken")
     @PostMapping("/auth/{restaurantId}/{branchId}/{tableId}")
@@ -84,6 +87,43 @@ public class CustomerController {
         var filter = new CustomerMenuService.Filter(search,
                 Ids.blank(categoryId) ? null : Ids.require(categoryId, "categoryId"), isVegetarian, minPrice, maxPrice);
         return ApiResponse.ok(menuService.branchMenu(rId, bId, true, filter), "Menu fetched successfully");
+    }
+
+    @Operation(summary = "Get shared cart of the table (gio hang chung cua phien)")
+    @SecurityRequirement(name = "bearerAuth")
+    @GetMapping("/cart")
+    public ResponseEntity<Map<String, Object>> cart(@Parameter(hidden = true)
+                                                    @RequestAttribute(GuestPrincipal.REQUEST_ATTR) GuestPrincipal guest) {
+        return ApiResponse.ok(cartService.get(guest), "Cart fetched successfully");
+    }
+
+    @Operation(summary = "Add item to shared cart (cong them quantity, mac dinh 1); phat cart:updated cho ca ban")
+    @SecurityRequirement(name = "bearerAuth")
+    @PostMapping("/cart/items")
+    public ResponseEntity<Map<String, Object>> addCartItem(@Parameter(hidden = true)
+                                                           @RequestAttribute(GuestPrincipal.REQUEST_ATTR) GuestPrincipal guest,
+                                                           @Valid @RequestBody CartItemRequest req) {
+        return ApiResponse.ok(cartService.add(guest, Ids.require(req.menuItemId(), "menuItemId"), req.quantity()),
+                "Cart updated successfully");
+    }
+
+    @Operation(summary = "Set quantity of an item in shared cart (0 = remove)")
+    @SecurityRequirement(name = "bearerAuth")
+    @PutMapping("/cart/items/{menuItemId}")
+    public ResponseEntity<Map<String, Object>> setCartItem(@Parameter(hidden = true)
+                                                           @RequestAttribute(GuestPrincipal.REQUEST_ATTR) GuestPrincipal guest,
+                                                           @PathVariable String menuItemId,
+                                                           @Valid @RequestBody CartQuantityRequest req) {
+        return ApiResponse.ok(cartService.setQuantity(guest, Ids.require(menuItemId, "menuItemId"), req.quantity()),
+                "Cart updated successfully");
+    }
+
+    @Operation(summary = "Clear shared cart")
+    @SecurityRequirement(name = "bearerAuth")
+    @DeleteMapping("/cart")
+    public ResponseEntity<Map<String, Object>> clearCart(@Parameter(hidden = true)
+                                                         @RequestAttribute(GuestPrincipal.REQUEST_ATTR) GuestPrincipal guest) {
+        return ApiResponse.ok(cartService.clear(guest), "Cart cleared successfully");
     }
 
     @Operation(summary = "Create new order (muon tang so luong mon thi cung dat don moi)")
