@@ -1,6 +1,7 @@
 package com.dineaura.common.tenant;
 
 import com.dineaura.branch.Branch;
+import com.dineaura.restaurant.Restaurant;
 import com.dineaura.room.Room;
 import com.dineaura.security.CurrentUser;
 import com.dineaura.table.Table;
@@ -52,7 +53,11 @@ public class TenantService {
     }
 
     public void validateRestaurantAccess(String id) {
-        access.requireRestaurant(id);
+        requireRestaurant(id);
+    }
+
+    public Restaurant requireRestaurant(String id) {
+        return access.requireRestaurant(id);
     }
 
     public void validateBranchAccess(String id) {
