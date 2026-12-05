@@ -23,6 +23,11 @@ app:
     refresh-token-ttl: ${JWT_REFRESH_TTL:P30D}
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:3000}
+  socket:
+    # Socket.IO chay port rieng (netty). Frontend ket noi toi http://<host>:3801
+    enabled: ${SOCKET_ENABLED:true}
+    host: ${SOCKET_HOST:0.0.0.0}
+    port: ${SOCKET_PORT:3801}
 
 springdoc:
   swagger-ui:

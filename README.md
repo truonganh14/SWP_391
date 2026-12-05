@@ -25,6 +25,7 @@ java -jar target\dineaura-be-1.0.0.jar
 
 - API: http://localhost:3800
 - Swagger UI: http://localhost:3800/api-docs
+- Socket.IO: http://localhost:3801 (port riêng, xem mục Realtime)
 
 Biến môi trường xem trong [.env.example](.env.example). Khi deploy **bắt buộc** đổi `JWT_SECRET`.
 
@@ -95,9 +96,19 @@ Lỗi (ném `ApiException` trong service, `GlobalExceptionHandler` tự format):
 
 Danh sách API backend cũ cần làm tiếp nằm trong `swagger-output.json` của repo frontend.
 
+## Realtime (Socket.IO)
+
+- Server `netty-socketio` chạy **port riêng** `SOCKET_PORT` (mặc định 3801), tương thích `socket.io-client` v4.
+  Frontend cần trỏ socket tới `http://localhost:3801` (không còn chung port với API như backend Express).
+- Kết nối: `io(url, { auth: { token } })` với access token nhân viên hoặc `guestToken` của khách.
+  Token sai / hết hạn -> `connect_error`; token hết hạn khi đang kết nối thì server tự ngắt.
+- Phòng (`realtime/SocketRooms`): `user:{id}`, `restaurant:{ROLE}:{restaurantId}`, `branch:{ROLE}:{branchId}`, `session:{sessionId}`.
+- Tên sự kiện giữ như backend cũ (`realtime/SocketEvents`): `order:create`, `order:update`, `order-item:deleted`,
+  `staff:call`, `task-notif:created`... Khách gửi `order-item:create` / `order-item:update` để đồng bộ giỏ hàng cùng bàn.
+- Phát sự kiện từ service: inject `RealtimeNotifier` rồi gọi `notifier.emit(SocketEvents.X, data, SocketRooms.branchRole(Role.STAFF, branchId), ...)`.
+
 ## Chưa có trong base (làm khi cần)
 
 - Xác thực email / OTP / quên mật khẩu (cần cấu hình SMTP)
 - Lưu và thu hồi refresh token (hiện token stateless, logout chỉ xoá phía client)
-- Realtime Socket.IO cho đơn hàng / KDS
 - Các module nghiệp vụ: nhà hàng, chi nhánh, bàn, menu, đơn hàng, thanh toán, báo cáo

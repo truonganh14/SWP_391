@@ -8,8 +8,11 @@ import com.dineaura.table.Room;
 import com.dineaura.table.RoomRepository;
 import com.dineaura.table.Table;
 import com.dineaura.table.TableRepository;
-import com.dineaura.tasknotif.TaskNotif;
-import com.dineaura.tasknotif.TaskNotifRepository;
+import com.dineaura.realtime.RealtimeNotifier;
+import com.dineaura.realtime.SocketEvents;
+import com.dineaura.realtime.SocketRooms;
+import com.dineaura.tasknotif.TaskNotifService;
+import com.dineaura.user.Role;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -34,7 +37,8 @@ public class CustomerService {
     private final RestaurantRepository restaurantRepository;
     private final TableRepository tableRepository;
     private final RoomRepository roomRepository;
-    private final TaskNotifRepository taskNotifRepository;
+    private final TaskNotifService taskNotifService;
+    private final RealtimeNotifier notifier;
     private final CallStaffThrottle callStaffThrottle;
 
     /** Khach quet QR tai ban, nhap ten -> tao Guest trong phien dang mo cua ban, tra token guest. */
@@ -122,7 +126,7 @@ public class CustomerService {
 
     /**
      * UC-C04: khach goi nhan vien kem loai yeu cau; moi phien chi goi 1 lan / 60s (429).
-     * Tao TaskNotif cho chi nhanh. (Day realtime qua socket: lam o task Socket.IO.)
+     * Tao TaskNotif va day "staff:call" realtime toi nhan vien chi nhanh + chu nha hang.
      * @return ten ban, de hien "Staff has been called to Table X".
      */
     public Map<String, Object> callStaff(GuestPrincipal guest, CallStaffType type, String note) {
@@ -137,13 +141,19 @@ public class CustomerService {
 
             String description = "Table " + table.getName() + ": " + requestType.label()
                     + (note == null || note.isBlank() ? "" : " - " + note.trim());
-            TaskNotif notif = new TaskNotif();
-            notif.setTitle("Customer call");
-            notif.setDescription(description);
-            notif.setRestaurantId(session.getRestaurantId());
-            notif.setBranchId(session.getBranchId());
-            notif.setIsSeed(guest.seeding() ? true : null);
-            taskNotifRepository.save(notif);
+            taskNotifService.add("Customer call", description, session.getRestaurantId(), session.getBranchId(),
+                    guest.seeding());
+
+            Map<String, Object> tableRef = new LinkedHashMap<>();
+            tableRef.put("name", table.getName());
+            tableRef.put("id", table.getId());
+            Map<String, Object> event = new LinkedHashMap<>();
+            event.put("table", tableRef);
+            event.put("requestType", requestType);
+            event.put("note", note);
+            notifier.emit(SocketEvents.STAFF_CALL, event,
+                    SocketRooms.branchRole(Role.STAFF, session.getBranchId()),
+                    SocketRooms.restaurantRole(Role.OWNER, session.getRestaurantId()));
 
             Map<String, Object> data = new LinkedHashMap<>();
             data.put("tableId", table.getId());

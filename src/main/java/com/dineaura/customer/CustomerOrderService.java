@@ -12,8 +12,11 @@ import com.dineaura.order.OrderItemStatus;
 import com.dineaura.order.OrderRepository;
 import com.dineaura.table.Table;
 import com.dineaura.table.TableRepository;
-import com.dineaura.tasknotif.TaskNotif;
-import com.dineaura.tasknotif.TaskNotifRepository;
+import com.dineaura.realtime.RealtimeNotifier;
+import com.dineaura.realtime.SocketEvents;
+import com.dineaura.realtime.SocketRooms;
+import com.dineaura.tasknotif.TaskNotifService;
+import com.dineaura.user.Role;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -44,7 +47,8 @@ public class CustomerOrderService {
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final TableRepository tableRepository;
-    private final TaskNotifRepository taskNotifRepository;
+    private final TaskNotifService taskNotifService;
+    private final RealtimeNotifier notifier;
     private final ObjectMapper objectMapper;
 
     public Order create(GuestPrincipal guest, String restaurantId, String branchId, CreateOrderRequest req) {
@@ -117,14 +121,18 @@ public class CustomerOrderService {
         items.forEach(i -> i.setOrderId(orderId));
         orderItemRepository.saveAll(items);
 
-        TaskNotif notif = new TaskNotif();
-        notif.setTitle("New order");
-        notif.setDescription("Table " + table.getName() + " need confirm order!");
-        notif.setRestaurantId(restaurantId);
-        notif.setBranchId(branchId);
-        notif.setIsSeed(guest.seeding() ? true : null);
-        taskNotifRepository.save(notif);
-        // TODO(realtime): gui ORDER_CREATE toi nhan vien/chu nha hang/phien ban khi co Socket.IO.
+        Map<String, Object> tableRef = new LinkedHashMap<>();
+        tableRef.put("id", table.getId());
+        tableRef.put("name", table.getName());
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("table", tableRef);
+        event.put("orderItems", items);
+        notifier.emit(SocketEvents.ORDER_CREATE, event,
+                SocketRooms.branchRole(Role.STAFF, branchId),
+                SocketRooms.restaurantRole(Role.OWNER, restaurantId),
+                SocketRooms.session(session.getId()));
+        taskNotifService.add("New order", "Table " + table.getName() + " need confirm order!",
+                restaurantId, branchId, guest.seeding());
         return order;
     }
 
@@ -189,8 +197,14 @@ public class CustomerOrderService {
         }
         orderItemRepository.saveAll(changed);
         recalculate(order, new ArrayList<>(current.values()));
-        // TODO(realtime): gui ORDER_UPDATE khi co Socket.IO.
-        return orderRepository.save(order);
+        Order saved = orderRepository.save(order);
+
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("tableId", order.getTableId());
+        event.put("orderId", order.getId());
+        event.put("orderItems", changed);
+        notifier.emit(SocketEvents.ORDER_UPDATE, event, orderRooms(order));
+        return saved;
     }
 
     public void deleteItem(GuestPrincipal guest, String orderItemId) {
@@ -214,7 +228,20 @@ public class CustomerOrderService {
             recalculate(order, remain);
             orderRepository.save(order);
         }
-        // TODO(realtime): gui ORDER_ITEM_DELETED khi co Socket.IO.
+        Map<String, Object> event = new LinkedHashMap<>();
+        event.put("orderItemId", orderItemId);
+        event.put("orderId", order.getId());
+        event.put("tableId", order.getTableId());
+        notifier.emit(SocketEvents.ORDER_ITEM_DELETED, event, orderRooms(order));
+    }
+
+    /** Nhan vien + bep chi nhanh, chu nha hang va cac khach cung ban. */
+    private static List<String> orderRooms(Order order) {
+        return List.of(
+                SocketRooms.branchRole(Role.STAFF, order.getBranchId()),
+                SocketRooms.branchRole(Role.KDS, order.getBranchId()),
+                SocketRooms.restaurantRole(Role.OWNER, order.getRestaurantId()),
+                SocketRooms.session(order.getGuestSessionId()));
     }
 
     private GuestSession currentSession(GuestPrincipal guest) {

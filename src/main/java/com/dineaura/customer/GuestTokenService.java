@@ -46,6 +46,12 @@ public class GuestTokenService {
                 .compact();
     }
 
+    /** Thoi diem het han cua token (goi sau khi parse thanh cong). */
+    public Instant expiresAt(String token) {
+        return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload()
+                .getExpiration().toInstant();
+    }
+
     public GuestPrincipal parse(String token) {
         Claims claims;
         try {
