@@ -45,11 +45,12 @@ export function HomeFeatureProvider({ children }: { children: ReactNode }) {
     enabled: hasGuestAuth,
     menuItems: menu.items,
   });
-  const { clearCart } = cart;
+  const { syncCart } = cart;
   const handleOrderCreated = useCallback(() => {
-    clearCart();
+    // Server da tru cac mon vua dat khoi gio chung; mon khach khac vua them van giu lai.
+    void syncCart();
     navigate({ pathname: URL.Orders, search: location.search });
-  }, [clearCart, location.search, navigate]);
+  }, [location.search, navigate, syncCart]);
   const orders = useCustomerOrders(session.tableId, hasGuestAuth, {
     onOrderCreated: handleOrderCreated,
     syncOnOrderPaid: false,

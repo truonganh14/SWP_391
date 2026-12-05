@@ -98,7 +98,9 @@
     "placeOrder": "Đặt món ({{total}})",
     "cancelOrder": "Hủy đơn",
     "placedSuccess": "Đặt món thành công!",
-    "placeError": "Không thể đặt món. Vui lòng thử lại."
+    "placeError": "Không thể đặt món. Vui lòng thử lại.",
+    "itemSoldOut": "Món này vừa hết hàng, đã bỏ khỏi giỏ.",
+    "syncError": "Không cập nhật được giỏ hàng chung. Vui lòng thử lại."
   },
   "orders": {
     "kitchenTracker": "Theo dõi bếp",

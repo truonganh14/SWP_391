@@ -98,7 +98,9 @@
     "placeOrder": "Place Order ({{total}})",
     "cancelOrder": "Cancel Order",
     "placedSuccess": "Order placed successfully!",
-    "placeError": "Could not place order. Please try again."
+    "placeError": "Could not place order. Please try again.",
+    "itemSoldOut": "This item just sold out and was removed from the cart.",
+    "syncError": "Could not update the shared cart. Please try again."
   },
   "orders": {
     "kitchenTracker": "Kitchen tracker",

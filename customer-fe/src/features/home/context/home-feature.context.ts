@@ -38,6 +38,8 @@ export interface CartState {
   addToCart: (item: MenuItem) => void;
   updateQuantity: (itemId: string, change: number) => void;
   clearCart: () => void;
+  /** Tai lai gio chung tu server (sau khi dat mon, server da tru cac mon vua dat). */
+  syncCart: () => Promise<void>;
 }
 
 export interface OrdersState {

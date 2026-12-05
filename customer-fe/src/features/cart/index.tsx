@@ -24,7 +24,7 @@ export default function CartPage() {
     createdBy: guest.session?.name || "Guest",
     cart: cart.cart,
     onOrderPlaced: async () => {
-      cart.clearCart();
+      await cart.syncCart();
       await orders.loadOrders();
       navigate({ pathname: URL.Orders, search: location.search });
     },

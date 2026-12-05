@@ -2,18 +2,20 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 
-import { useSocketEmitter, useSocketListener } from "@/hooks/useSocket";
+import { useSocketContext } from "@/contexts/socket-ctx";
+import { useSocketListener } from "@/hooks/useSocket";
 import {
-  CUSTOMER_SOCKET_EVENTS,
-  getSocketPayloadActor,
-  getSocketPayloadOrderItemId,
-  getSocketPayloadQuantity,
-  isPayloadForTable,
-  logCustomerSocket,
-  type CustomerOrderItemCreatePayload,
-  type CustomerOrderItemSocketPayload,
-  type CustomerOrderItemUpdatePayload,
-} from "../services/customer-socket.service";
+  addSharedCartItem,
+  CART_UPDATED_EVENT,
+  clearSharedCart,
+  getCartErrorCode,
+  getSharedCart,
+  setSharedCartQuantity,
+  toSharedCart,
+  type SharedCart,
+  type SharedCartLine,
+} from "../services/cart.service";
+import { logCustomerSocket } from "../services/customer-socket.service";
 import type { ActiveOrderGuest, CartItem, MenuItem } from "../types/menu.type";
 
 interface UseCartParams {
@@ -23,48 +25,34 @@ interface UseCartParams {
   menuItems: MenuItem[];
 }
 
-const changeCartQuantity = (
-  cart: CartItem[],
-  item: MenuItem,
-  change: number,
-) => {
-  const existing = cart.find((cartItem) => cartItem.item.id === item.id);
-
-  if (existing) {
-    return cart
-      .map((cartItem) =>
-        cartItem.item.id === item.id
-          ? { ...cartItem, quantity: cartItem.quantity + change }
-          : cartItem,
-      )
-      .filter((cartItem) => cartItem.quantity > 0);
-  }
-
-  return change > 0 ? [...cart, { item, quantity: change }] : cart;
-};
-
 const ACTIVE_ORDER_GUEST_TTL = 2 * 60 * 1000;
+const MAX_QUANTITY = 99;
 
-const setCartQuantity = (
-  cart: CartItem[],
-  item: MenuItem,
-  quantity: number,
-) => {
-  if (quantity <= 0) {
-    return cart.filter((cartItem) => cartItem.item.id !== item.id);
-  }
-
-  const existing = cart.find((cartItem) => cartItem.item.id === item.id);
-
-  if (existing) {
-    return cart.map((cartItem) =>
-      cartItem.item.id === item.id ? { ...cartItem, quantity } : cartItem,
-    );
-  }
-
-  return [...cart, { item, quantity }];
+const toastStyle = {
+  background: "white",
+  color: "var(--foreground)",
+  border: "1px solid var(--border)",
+  borderRadius: "12px",
+  fontSize: "13px",
+  fontWeight: "700",
 };
 
+const setLineQuantity = (lines: SharedCartLine[], menuItemId: string, quantity: number, addedBy?: string) => {
+  if (quantity <= 0) return lines.filter((line) => line.menuItemId !== menuItemId);
+  if (lines.some((line) => line.menuItemId === menuItemId)) {
+    return lines.map((line) => (line.menuItemId === menuItemId ? { ...line, quantity } : line));
+  }
+  return [...lines, { menuItemId, quantity, addedBy }];
+};
+
+const totalQuantity = (lines: SharedCartLine[]) => lines.reduce((sum, line) => sum + line.quantity, 0);
+
+/**
+ * Gio hang chung cua ban (task 8). Server la nguon su that: moi thay doi goi API, server luu
+ * va phat "cart:updated" (ca gio) cho moi khach cung ban. Khach vao sau / tai lai trang /
+ * ket noi lai deu tai lai gio tu server. Thay doi cua minh hien ngay (optimistic); trong luc
+ * con request dang chay thi giu ban optimistic, chi ap ban server moi nhat khi request xong.
+ */
 export const useCart = ({
   tableId,
   actorId,
@@ -72,15 +60,18 @@ export const useCart = ({
   menuItems,
 }: UseCartParams) => {
   const { t } = useTranslation();
-  const { emit } = useSocketEmitter();
-  const [cart, setCart] = useState<CartItem[]>([]);
+  const { isConnected } = useSocketContext();
+  const [lines, setLines] = useState<SharedCartLine[]>([]);
   const [activeOrderGuests, setActiveOrderGuests] = useState<ActiveOrderGuest[]>([]);
-  const cartRef = useRef(cart);
+  const linesRef = useRef(lines);
+  const pendingRef = useRef(0);
+  const latestServerRef = useRef<SharedCart | null>(null);
   const orderingToastRef = useRef<Record<string, number>>({});
 
-  useEffect(() => {
-    cartRef.current = cart;
-  }, [cart]);
+  const updateLines = useCallback((next: SharedCartLine[]) => {
+    linesRef.current = next;
+    setLines(next);
+  }, []);
 
   useEffect(() => {
     const intervalId = window.setInterval(() => {
@@ -102,16 +93,7 @@ export const useCart = ({
 
     if (now - lastToastAt > 20000) {
       orderingToastRef.current[name] = now;
-      toast(t("orders.guestOrderingToast", { name }), {
-        style: {
-          background: "white",
-          color: "var(--foreground)",
-          border: "1px solid var(--border)",
-          borderRadius: "12px",
-          fontSize: "13px",
-          fontWeight: "700",
-        },
-      });
+      toast(t("orders.guestOrderingToast", { name }), { style: toastStyle });
     }
 
     setActiveOrderGuests((current) => {
@@ -126,117 +108,135 @@ export const useCart = ({
     });
   }, [actorId, t]);
 
+  /** Nhan ban gio tu server (response hoac socket); bo qua ban cu hon ban dang co. */
+  const applyServerCart = useCallback((next: SharedCart) => {
+    const latest = latestServerRef.current;
+    if (latest && latest.sessionId === next.sessionId && next.version < latest.version) return;
+    latestServerRef.current = next;
+    if (pendingRef.current > 0) return;
+    updateLines(next.items);
+  }, [updateLines]);
+
+  const syncCart = useCallback(async () => {
+    if (!enabled) return;
+    try {
+      applyServerCart(await getSharedCart());
+    } catch (error) {
+      console.warn("Failed to load shared cart", error);
+    }
+  }, [applyServerCart, enabled]);
+
+  /** Chay mot thay doi: hien optimistic ngay, gui API, roi ap ban server moi nhat. */
+  const runMutation = useCallback(async (
+    optimistic: SharedCartLine[],
+    request: () => Promise<SharedCart>,
+  ) => {
+    updateLines(optimistic);
+    pendingRef.current += 1;
+    let failed = false;
+    try {
+      const result = await request();
+      const latest = latestServerRef.current;
+      if (!latest || latest.sessionId !== result.sessionId || result.version >= latest.version) {
+        latestServerRef.current = result;
+      }
+      return true;
+    } catch (error) {
+      failed = true;
+      const code = getCartErrorCode(error);
+      toast.error(t(code === "MENU_ITEM_SOLD_OUT" ? "cart.itemSoldOut" : "cart.syncError"), { style: toastStyle });
+      return false;
+    } finally {
+      pendingRef.current -= 1;
+      if (pendingRef.current === 0) {
+        if (failed) {
+          latestServerRef.current = null;
+          void syncCart();
+        } else if (latestServerRef.current) {
+          updateLines(latestServerRef.current.items);
+        }
+      }
+    }
+  }, [syncCart, t, updateLines]);
+
+  // Tai gio khi vao ban va moi lan socket ket noi lai (co the da lo su kien trong luc mat mang).
+  useEffect(() => {
+    if (!enabled) {
+      latestServerRef.current = null;
+      updateLines([]);
+      return;
+    }
+    void syncCart();
+  }, [enabled, isConnected, syncCart, tableId, updateLines]);
+
+  useSocketListener<unknown>(CART_UPDATED_EVENT, (payload) => {
+    if (!enabled) return;
+    const next = toSharedCart(payload);
+    logCustomerSocket("cart:updated", next);
+    // Chi bao "dang chon mon" khi khach khac them mon (khong phai khi dat mon / xoa).
+    if (next.updatedBy && next.updatedBy !== actorId && totalQuantity(next.items) > totalQuantity(linesRef.current)) {
+      markGuestOrdering(next.updatedBy);
+    }
+    applyServerCart(next);
+  });
+
   const menuItemById = useMemo(() => (
     new Map(menuItems.map((item) => [item.id, item]))
   ), [menuItems]);
 
-  const emitOrderItemCreate = useCallback((orderItemId: string, quantity: number) => {
-    if (!enabled) return;
-
-    emit<CustomerOrderItemCreatePayload>(CUSTOMER_SOCKET_EVENTS.orderItemCreate, {
-      tableId,
-      orderItemId,
-      quantity,
-      createdBy: actorId,
-    });
-  }, [actorId, emit, enabled, tableId]);
-
-  const emitOrderItemUpdate = useCallback((orderItemId: string, quantity: number) => {
-    if (!enabled) return;
-
-    emit<CustomerOrderItemUpdatePayload>(CUSTOMER_SOCKET_EVENTS.orderItemUpdate, {
-      tableId,
-      orderItemId,
-      quantity,
-      updatedBy: actorId,
-    });
-  }, [actorId, emit, enabled, tableId]);
+  const cart = useMemo<CartItem[]>(() => (
+    lines.flatMap((line) => {
+      const item = menuItemById.get(line.menuItemId);
+      return item ? [{ item, quantity: line.quantity }] : [];
+    })
+  ), [lines, menuItemById]);
 
   const addToCart = useCallback((item: MenuItem) => {
     if (item.isSoldOut) {
-      toast.error(t("menu.soldOutCannotOrder", { name: item.name }), {
-        style: {
-          background: "white",
-          color: "var(--foreground)",
-          border: "1px solid var(--border)",
-          borderRadius: "12px",
-          fontSize: "13px",
-          fontWeight: "700",
-        },
-      });
+      toast.error(t("menu.soldOutCannotOrder", { name: item.name }), { style: toastStyle });
       return;
     }
 
-    setCart((prev) => changeCartQuantity(prev, item, 1));
-    emitOrderItemCreate(item.id, 1);
+    const current = linesRef.current.find((line) => line.menuItemId === item.id)?.quantity ?? 0;
+    if (current >= MAX_QUANTITY) return;
 
-    toast.success(t("cart.addedToOrder", { name: item.name }), {
-      style: {
-        background: "var(--primary)",
-        color: "var(--primary-foreground)",
-        borderRadius: "12px",
-        fontSize: "13px",
-        fontWeight: "600",
-      },
-      iconTheme: {
-        primary: "var(--primary-foreground)",
-        secondary: "var(--primary)",
-      },
+    void runMutation(
+      setLineQuantity(linesRef.current, item.id, current + 1, actorId),
+      () => addSharedCartItem(item.id, 1),
+    ).then((ok) => {
+      if (!ok) return;
+      toast.success(t("cart.addedToOrder", { name: item.name }), {
+        style: {
+          background: "var(--primary)",
+          color: "var(--primary-foreground)",
+          borderRadius: "12px",
+          fontSize: "13px",
+          fontWeight: "600",
+        },
+        iconTheme: {
+          primary: "var(--primary-foreground)",
+          secondary: "var(--primary)",
+        },
+      });
     });
-  }, [emitOrderItemCreate, t]);
+  }, [actorId, runMutation, t]);
 
   const updateQuantity = useCallback((itemId: string, change: number) => {
-    const currentQuantity = cartRef.current.find((cartItem) => cartItem.item.id === itemId)?.quantity ?? 0;
-    const nextQuantity = Math.max(currentQuantity + change, 0);
+    const current = linesRef.current.find((line) => line.menuItemId === itemId)?.quantity ?? 0;
+    const next = Math.min(Math.max(current + change, 0), MAX_QUANTITY);
+    if (next === current) return;
 
-    setCart((prev) =>
-      prev
-        .map((cartItem) => {
-          if (cartItem.item.id !== itemId) return cartItem;
-          return { ...cartItem, quantity: cartItem.quantity + change };
-        })
-        .filter((cartItem) => cartItem.quantity > 0),
+    void runMutation(
+      setLineQuantity(linesRef.current, itemId, next, actorId),
+      () => setSharedCartQuantity(itemId, next),
     );
-    emitOrderItemUpdate(itemId, nextQuantity);
-  }, [emitOrderItemUpdate]);
+  }, [actorId, runMutation]);
 
-  const clearCart = useCallback(() => setCart([]), []);
-
-  useSocketListener<CustomerOrderItemSocketPayload>(
-    CUSTOMER_SOCKET_EVENTS.orderItemCreated,
-    (payload) => {
-      const actor = getSocketPayloadActor(payload);
-      if (!enabled || !isPayloadForTable(payload, tableId) || actor === actorId) return;
-
-      markGuestOrdering(actor);
-      const itemId = getSocketPayloadOrderItemId(payload);
-      const item = menuItemById.get(itemId);
-      if (!item) {
-        logCustomerSocket("unknown menu item from order-item:created", { itemId, payload });
-        return;
-      }
-
-      setCart((prev) => changeCartQuantity(prev, item, getSocketPayloadQuantity(payload) || 1));
-    },
-  );
-
-  useSocketListener<CustomerOrderItemSocketPayload>(
-    CUSTOMER_SOCKET_EVENTS.orderItemUpdated,
-    (payload) => {
-      const actor = getSocketPayloadActor(payload);
-      if (!enabled || !isPayloadForTable(payload, tableId) || actor === actorId) return;
-
-      markGuestOrdering(actor);
-      const itemId = getSocketPayloadOrderItemId(payload);
-      const item = menuItemById.get(itemId);
-      if (!item) {
-        logCustomerSocket("unknown menu item from order-item:updated", { itemId, payload });
-        return;
-      }
-
-      setCart((prev) => setCartQuantity(prev, item, getSocketPayloadQuantity(payload)));
-    },
-  );
+  /** Huy ca gio chung cua ban (nut "Huy don" trong gio). */
+  const clearCart = useCallback(() => {
+    if (linesRef.current.length === 0) return;
+    void runMutation([], clearSharedCart);
+  }, [runMutation]);
 
   const totals = useMemo(() => ({
     totalCount: cart.reduce((sum, cartItem) => sum + cartItem.quantity, 0),
@@ -253,5 +253,6 @@ export const useCart = ({
     addToCart,
     updateQuantity,
     clearCart,
+    syncCart,
   };
 };
