@@ -107,6 +107,19 @@ Danh sách API backend cũ cần làm tiếp nằm trong `swagger-output.json` c
   `staff:call`, `task-notif:created`... Khách gửi `order-item:create` / `order-item:update` để đồng bộ giỏ hàng cùng bàn.
 - Phát sự kiện từ service: inject `RealtimeNotifier` rồi gọi `notifier.emit(SocketEvents.X, data, SocketRooms.branchRole(Role.STAFF, branchId), ...)`.
 
+## Frontend khách hàng (`customer-fe/`)
+
+React 19 + Vite + TypeScript, trang gọi món qua QR (WF4).
+
+```bash
+cd customer-fe
+cp .env.example .env   # API 3800, Socket.IO 3801
+npm ci
+npm run dev            # http://localhost:5173
+```
+
+Link QR mẫu: `/customer/menu/{restaurantId}/{branchId}?tableId={tableId}&roomId={roomId}`. Backend cần `CORS_ORIGINS=http://localhost:5173`.
+
 ## Chưa có trong base (làm khi cần)
 
 - Xác thực email / OTP / quên mật khẩu (cần cấu hình SMTP)
