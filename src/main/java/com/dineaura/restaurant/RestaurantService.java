@@ -72,11 +72,12 @@ public class RestaurantService {
             throw failure;
         }
         linkOwner(ownerId, restaurant.getId());
-        return RestaurantResponse.from(restaurant);
+        return RestaurantResponse.from(restaurant, 0);
     }
 
     public RestaurantResponse owned() {
-        return RestaurantResponse.from(currentRestaurant(ownerId()));
+        Restaurant restaurant = currentRestaurant(ownerId());
+        return RestaurantResponse.from(restaurant, tenants.getAccessibleBranchIds().size());
     }
 
     public RestaurantResponse update(RestaurantProfileRequest request) {
@@ -95,13 +96,14 @@ public class RestaurantService {
         mergeProfileFields(fields, "defaultBankAccount", bankFields(request.defaultBankAccount()));
         var update = AggregationUpdate.from(List.of(context -> new Document("$set", fields)));
         var filter = query(where("id").is(current.getId()).and("ownerId").is(ownerId));
+        int visibleBranchCount = tenants.getAccessibleBranchIds().size();
         try {
             Restaurant result = mongo.findAndModify(filter, update,
                     FindAndModifyOptions.options().returnNew(true), Restaurant.class);
             if (result == null) {
                 throw notFound();
             }
-            return RestaurantResponse.from(result);
+            return RestaurantResponse.from(result, visibleBranchCount);
         } catch (DuplicateKeyException failure) {
             if (slug != null && restaurants.existsBySlug(slug)) {
                 throw slugTaken();

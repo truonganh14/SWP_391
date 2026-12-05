@@ -71,6 +71,7 @@ Response `201`
     "settings": {"currency": "VND", "timezone": "Asia/Ho_Chi_Minh", "taxRate": 10},
     "defaultBankAccount": null,
     "numberOfBranches": 0,
+    "visibleBranchCount": 0,
     "usedTrial": false,
     "subscriptionId": null,
     "subscriptionExpireTime": null,
@@ -82,6 +83,8 @@ Response `201`
 ```
 
 Khi mở trang hồ sơ, GET `/api/restaurants/owned` và dùng `data` để điền form. Nếu nhận `404 RESTAURANT_NOT_FOUND`, hiển thị form tạo. Để đổi thuế, gửi PUT `/api/restaurants/` với `{"settings":{"taxRate":8}}`, rồi thay dữ liệu form bằng `data` trả về. GET và PUT trả cùng cấu trúc hồ sơ với `code=200`.
+
+`visibleBranchCount` là số chi nhánh trong tenant có `isDeleted` khác `true`. Trường chỉ đọc này dùng được ngay cả khi nhà hàng chưa có gói dịch vụ. `numberOfBranches` tiếp tục là bộ đếm theo quy tắc quota hiện hành.
 
 ## Lỗi
 

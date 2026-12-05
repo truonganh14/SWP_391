@@ -1,50 +1,288 @@
-import { ArrowLeft, Construction } from "lucide-react";
-import { useState } from "react";
-import { Link, Navigate, Route, Routes, useNavigate } from "react-router-dom";
-import { signOut } from "./auth";
+import { ArrowLeft, Check, Construction, LoaderCircle, X } from "lucide-react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { Link, matchPath, Navigate, Route, Routes, useBlocker, useLocation, useNavigate } from "react-router-dom";
+import { InvalidAdminSessionError, readAccessToken, signOut, storeAccessToken, verifyAdminSession } from "./auth";
 import type { AdminSession } from "./auth";
 import AdminLayout from "./components/AdminLayout";
+import UnsavedSettingsDialog from "./components/UnsavedSettingsDialog";
 import { pages } from "./navigation";
 import DashboardPage from "./pages/DashboardPage";
 import LoginPage from "./pages/LoginPage";
+import CreateRestaurantPage from "./pages/CreateRestaurantPage";
+import RestaurantSettingsPage, { SettingsLoading } from "./pages/RestaurantSettingsPage";
+import { getOwnedRestaurant, RestaurantApiError, restaurantDashboard, restaurantErrorMessage } from "./restaurant";
+import type { RestaurantProfile } from "./restaurant";
+import { changedDraftFields } from "./restaurantForm";
+import type { SettingsDraft } from "./restaurantForm";
+import "./restaurant.css";
 
-function StatusPage({ title, message }: { title: string; message: string }) {
+function StatusPage({ title, message, dashboardPath = "/dashboard" }: {
+  title: string; message: string; dashboardPath?: string;
+}) {
   return (
     <section className="surface status-page">
       <span className="tile-icon"><Construction size={23} /></span>
       <h1>{title}</h1>
       <p>{message}</p>
-      <Link className="button" to="/dashboard"><ArrowLeft size={16} /> Về Dashboard</Link>
+      <Link className="button" to={dashboardPath}><ArrowLeft size={16} /> Về Dashboard</Link>
     </section>
   );
 }
 
 export default function App() {
   const [session, setSession] = useState<AdminSession>();
+  const [restoringToken, setRestoringToken] = useState(readAccessToken);
+  const [restoreError, setRestoreError] = useState("");
+  const [restoreAttempt, setRestoreAttempt] = useState(0);
+  const [restaurant, setRestaurant] = useState<RestaurantProfile | null>();
+  const [lookup, setLookup] = useState<{ status: "loading" | "complete" | "error"; error?: string }>({ status: "loading" });
+  const [notice, setNotice] = useState("");
+  const [sessionExit, setSessionExit] = useState<"logout" | "expired">();
+  const [confirmLogout, setConfirmLogout] = useState(false);
+  const request = useRef<AbortController>(null);
+  const previousVisit = useRef<{ token: string; settings: boolean }>(null);
+  const recovery = useRef<{ ownerId: string; restaurantId: string; fields: Partial<SettingsDraft> }>(null);
+  const settingsDirty = useRef(false);
+  const setSettingsDirty = useCallback((dirty: boolean) => { settingsDirty.current = dirty; }, []);
+  const clearRecovery = useCallback(() => { recovery.current = null; }, []);
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => settingsDirty.current
+    && (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search));
   const navigate = useNavigate();
+  const { pathname, state } = useLocation();
+  const settingsRoute = matchPath("/:slug/dashboard/settings", pathname);
+  const dashboardRoute = matchPath("/:slug/dashboard", pathname);
+  const inSettings = Boolean(settingsRoute || matchPath("/settings", pathname));
+  const onLoginPage = Boolean(matchPath("/login", pathname));
+  const token = session?.profile.role === "OWNER" ? session.accessToken : undefined;
+  const dashboardPath = restaurant ? restaurantDashboard(restaurant.slug) : "/dashboard";
+  const from = typeof state?.from === "string" ? state.from : "";
+  const canReturn = ["/create-restaurant", "/settings"].includes(from)
+    || matchPath("/:slug/dashboard", from) || matchPath("/:slug/dashboard/settings", from);
+
+  useEffect(() => {
+    if (!restoringToken) return;
+    const controller = new AbortController();
+    setRestoreError("");
+    void verifyAdminSession(restoringToken, controller.signal).then((verified) => {
+      if (controller.signal.aborted) return;
+      setSession(verified);
+      setRestoringToken(undefined);
+    }).catch((error: unknown) => {
+      if (controller.signal.aborted) return;
+      if (error instanceof InvalidAdminSessionError) {
+        storeAccessToken();
+        setSessionExit("expired");
+        setRestoringToken(undefined);
+      } else {
+        setRestoreError("Không thể xác minh phiên đăng nhập. Vui lòng thử lại.");
+      }
+    });
+    return () => controller.abort();
+  }, [restoringToken, restoreAttempt]);
+
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = window.setTimeout(() => setNotice(""), 4500);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
+
+  useLayoutEffect(() => () => {
+    request.current?.abort();
+    request.current = null;
+    previousVisit.current = null;
+  }, [token]);
+
+  const checkOwnedOnVisit = useEffectEvent(() => { if (token) void loadOwned(token); });
+  useLayoutEffect(() => {
+    if (!token || onLoginPage) return;
+    if (previousVisit.current?.token !== token || (inSettings && !previousVisit.current.settings)) {
+      checkOwnedOnVisit();
+    }
+    previousVisit.current = { token, settings: inSettings };
+  }, [token, inSettings, onLoginPage]);
+
+  function clearSession() {
+    allowLeavingSettings();
+    storeAccessToken();
+    request.current?.abort();
+    request.current = null;
+    setSession(undefined);
+    setRestaurant(undefined);
+    setLookup({ status: "loading" });
+    setNotice("");
+  }
+
+  function expired() {
+    clearSession();
+    setSessionExit("expired");
+  }
+
+  async function loadOwned(accessToken: string) {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setLookup({ status: "loading" });
+    try {
+      const profile = await getOwnedRestaurant(accessToken, controller.signal);
+      if (controller.signal.aborted) return;
+      setRestaurant(profile);
+      setLookup({ status: "complete" });
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      if (failure instanceof RestaurantApiError && failure.status === 401) expired();
+      else setLookup({ status: "error", error: restaurantErrorMessage(failure) });
+    } finally {
+      if (request.current === controller) request.current = null;
+    }
+  }
+
+  function login(next: AdminSession) {
+    if (recovery.current?.ownerId !== next.profile.id || next.profile.role !== "OWNER") clearRecovery();
+    storeAccessToken(next.accessToken);
+    setSessionExit(undefined);
+    setSession(next);
+  }
+
+  function loginRoute() {
+    if (!session) return <LoginPage onLogin={login}
+      message={sessionExit === "expired" ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." : undefined} />;
+    return <Navigate to={canReturn && token ? from : "/dashboard"} replace />;
+  }
+
+  function allowLeavingSettings() {
+    setSettingsDirty(false);
+    setConfirmLogout(false);
+    if (blocker.state === "blocked") blocker.reset();
+  }
 
   function logout() {
     if (!session) return;
+    clearRecovery();
     void signOut(session.accessToken).catch(() => {
       // The server endpoint has no token revocation. Local logout still completes.
     });
-    setSession(undefined);
-    navigate("/login", { replace: true });
+    clearSession();
+    setSessionExit("logout");
+  }
+
+  function acceptProfile(profile: RestaurantProfile) {
+    setRestaurant(profile);
+    setLookup({ status: "complete" });
+  }
+
+  function afterCreate(profile: RestaurantProfile, created: boolean) {
+    acceptProfile(profile);
+    if (created) setNotice("Đã tạo nhà hàng.");
+    navigate(restaurantDashboard(profile.slug), { replace: true });
+  }
+
+  const toLogin = <Navigate to="/login" replace state={{ from: pathname }} />;
+  const forbidden = <StatusPage title="Không có quyền truy cập"
+    message="Chỉ chủ nhà hàng mới có quyền quản lý hồ sơ." dashboardPath={dashboardPath} />;
+  const notFound = <StatusPage title="Không tìm thấy trang"
+    message="Đường dẫn này không có trong trang quản trị." dashboardPath={dashboardPath} />;
+  const dashboard = <DashboardPage name={session?.profile.name} />;
+  const retry = () => { if (token) void loadOwned(token); };
+  const ownerStatus = (
+    <section className="surface status-page">
+      {lookup.error ? <><p role="alert">{lookup.error}</p>
+        <button className="button" type="button" onClick={retry}>Thử lại</button></>
+        : <p role="status"><LoaderCircle className="restaurant-spin" size={17} /> Đang kiểm tra nhà hàng...</p>}
+    </section>
+  );
+
+  function ownerDashboard(scoped: boolean) {
+    if (!token) return scoped ? (session ? forbidden : toLogin) : dashboard;
+    if (restaurant === undefined) return ownerStatus;
+    if (!restaurant) return <Navigate to="/create-restaurant" replace />;
+    if (!scoped) return <Navigate to={dashboardPath} replace />;
+    return dashboardRoute?.params.slug === restaurant.slug ? dashboard : notFound;
+  }
+
+  function settings() {
+    if (!token || !session) return session ? forbidden : toLogin;
+    if (lookup.status !== "complete") return <SettingsLoading error={lookup.error} onRetry={retry} />;
+    if (!restaurant) return <Navigate to="/create-restaurant" replace />;
+    if (!settingsRoute) return <Navigate to={`${dashboardPath}/settings`} replace />;
+    if (settingsRoute.params.slug !== restaurant.slug) return notFound;
+    const ownerId = session.profile.id;
+    const restoredDraft = recovery.current?.ownerId === ownerId && recovery.current.restaurantId === restaurant.id
+      ? recovery.current.fields : undefined;
+    return <RestaurantSettingsPage key={restaurant.id} profile={restaurant} token={token}
+      restoredDraft={restoredDraft} onDraftReady={clearRecovery} onDirtyChange={setSettingsDirty}
+      onExpired={(draft, saved) => {
+        recovery.current = { ownerId, restaurantId: restaurant.id, fields: changedDraftFields(saved, draft) };
+        expired();
+      }}
+      onSaved={(profile) => {
+        allowLeavingSettings();
+        acceptProfile(profile);
+        setNotice("Đã lưu cài đặt nhà hàng.");
+        if (profile.slug !== restaurant.slug) navigate(`${restaurantDashboard(profile.slug)}/settings`, { replace: true });
+      }} />;
+  }
+
+  function onboarding() {
+    if (!token) return session ? <Navigate to="/dashboard" replace /> : toLogin;
+    if (restaurant) return <Navigate to={dashboardPath} replace />;
+    if (lookup.status !== "complete") return <main className="login-page">{ownerStatus}</main>;
+    return <CreateRestaurantPage token={token} onExpired={expired}
+      onCreated={(profile) => afterCreate(profile, true)} onExisting={(profile) => afterCreate(profile, false)} />;
+  }
+
+  if (restoringToken) {
+    return <main className="login-page"><section className="surface status-page">
+      {restoreError ? <>
+        <p role="alert">{restoreError}</p>
+        <button type="button" className="button" onClick={() => setRestoreAttempt((attempt) => attempt + 1)}>Thử lại</button>
+        <button type="button" className="button" onClick={() => {
+          storeAccessToken();
+          setRestoringToken(undefined);
+          setSessionExit("expired");
+        }}>Đăng nhập lại</button>
+      </> : <p role="status"><LoaderCircle className="restaurant-spin" size={17} /> Đang xác minh phiên đăng nhập...</p>}
+    </section></main>;
+  }
+
+  if (sessionExit && !onLoginPage) {
+    return <Navigate to="/login" replace state={sessionExit === "expired" ? { from: pathname } : undefined} />;
   }
 
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage signedIn={Boolean(session)} onLogin={setSession} />} />
-      <Route element={<AdminLayout profile={session?.profile} onLogout={logout} />}>
-        <Route index element={<Navigate to="/dashboard" replace />} />
-        <Route path="/dashboard" element={<DashboardPage name={session?.profile.name} />} />
-        {pages.filter(({ path }) => path !== "/dashboard").map(({ path, label }) => (
-          <Route key={path} path={path} element={
-            <StatusPage title={label} message="Tính năng này sẽ được triển khai ở các nhiệm vụ tiếp theo." />
-          } />
-        ))}
-        <Route path="*" element={<StatusPage title="Không tìm thấy trang" message="Đường dẫn này không có trong trang quản trị." />} />
-      </Route>
-    </Routes>
+    <>
+      <Routes>
+        <Route path="/login" element={loginRoute()} />
+        <Route path="/create-restaurant" element={onboarding()} />
+        <Route element={<AdminLayout profile={session?.profile} dashboardPath={dashboardPath}
+          onLogout={() => { if (settingsDirty.current) setConfirmLogout(true); else logout(); }} />}>
+          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route path="/dashboard" element={ownerDashboard(false)} />
+          <Route path="/:slug/dashboard" element={ownerDashboard(true)} />
+          <Route path="/settings" element={settings()} />
+          <Route path="/:slug/dashboard/settings" element={settings()} />
+          {pages.filter(({ path }) => path !== "/dashboard" && path !== "/settings").map(({ path, label }) => (
+            <Route key={path} path={path} element={
+              <StatusPage title={label} dashboardPath={dashboardPath} message="Tính năng này sẽ được triển khai ở các nhiệm vụ tiếp theo." />
+            } />
+          ))}
+          <Route path="*" element={notFound} />
+        </Route>
+      </Routes>
+      {(confirmLogout || blocker.state === "blocked") && <UnsavedSettingsDialog logout={confirmLogout}
+        onStay={() => {
+          setConfirmLogout(false);
+          if (blocker.state === "blocked") blocker.reset();
+        }}
+        onLeave={() => {
+          if (confirmLogout) logout();
+          else if (blocker.state === "blocked") {
+            setSettingsDirty(false);
+            blocker.proceed();
+          }
+        }} />}
+      {notice && <div className="restaurant-toast" role="status"><Check size={18} aria-hidden="true" /> {notice}
+        <button type="button" aria-label="Đóng thông báo" onClick={() => setNotice("")}><X size={17} /></button>
+      </div>}
+    </>
   );
 }

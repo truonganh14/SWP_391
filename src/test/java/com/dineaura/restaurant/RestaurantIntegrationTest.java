@@ -1,5 +1,7 @@
 package com.dineaura.restaurant;
 
+import com.dineaura.branch.Branch;
+
 import com.dineaura.DineauraApplication;
 import com.dineaura.security.JwtService;
 import com.dineaura.user.Role;
@@ -206,14 +208,15 @@ class RestaurantIntegrationTest {
         String otherToken = jwt.accessToken(other);
         var foreign = success(send("POST", PROFILE, otherToken, "{\"name\":\"Foreign profile\"}"), 201);
 
-        var read = success(send("GET", OWNED + "?ownerId=" + other.getId(), token, null), 200);
+        var read = success(send("GET", OWNED + "?ownerId=" + other.getId()
+                + "&restaurantId=" + foreign.path("id").asText(), token, null), 200);
         assertThat(read.path("id").asText()).isEqualTo(restaurant.getId());
         var updated = success(send("PUT", PROFILE, token, """
-                {"id":"%s","ownerId":"%s","name":"Updated profile","numberOfBranches":0,
+                {"id":"%s","restaurantId":"%s","ownerId":"%s","name":"Updated profile","numberOfBranches":0,
                  "createdAt":"2000-01-01T00:00:00Z","updatedAt":"2000-01-01T00:00:00Z","status":"active",
                  "usedTrial":false,"subscriptionId":"%s","subscriptionExpireTime":"2000-01-01T00:00:00Z",
                  "settings":{"taxRate":8.5},"defaultBankAccount":{"bankName":"$other","cassoSecretToken":"malicious"}}
-                """.formatted(foreign.path("id").asText(), other.getId(), new ObjectId())), 200);
+                """.formatted(foreign.path("id").asText(), foreign.path("id").asText(), other.getId(), new ObjectId())), 200);
         assertThat(updated.path("slug").asText()).isEqualTo("updated-profile");
         assertThat(updated.path("settings").path("taxRate").asDouble()).isEqualTo(8.5);
         assertThat(updated.path("settings").path("currency").asText()).isEqualTo("VND");
@@ -239,6 +242,42 @@ class RestaurantIntegrationTest {
                 Update.update("restaurantId", foreign.path("id").asText()), User.class);
         error(send("GET", OWNED, token, null), 403, "FORBIDDEN");
         error(send("PUT", PROFILE, token, "{\"name\":\"Wrong tenant\"}"), 403, "FORBIDDEN");
+    }
+
+    @Test
+    void profileCountsOnlyVisibleBranchesWithoutDependingOnTheSubscription() throws Exception {
+        var owner = user(Role.OWNER);
+        var other = user(Role.OWNER);
+        var token = jwt.accessToken(owner);
+        var profile = success(send("POST", PROFILE, token, "{\"name\":\"Branch count profile\"}"), 201);
+        var foreign = success(send("POST", PROFILE, jwt.accessToken(other), "{\"name\":\"Other branch count profile\"}"), 201);
+        String restaurantId = profile.path("id").asText();
+        assertThat(profile.path("visibleBranchCount").asInt(-1)).isZero();
+
+        insertBranch(restaurantId, true, false);
+        insertBranch(restaurantId, false, false);
+        insertBranch(restaurantId, true, true);
+        insertBranch(restaurantId, false, true);
+        insertBranch(foreign.path("id").asText(), true, false);
+        mongo.updateFirst(query(where("id").is(restaurantId)),
+                Update.update("numberOfBranches", 99), Restaurant.class);
+
+        var owned = success(send("GET", OWNED, token, null), 200);
+        assertThat(owned.path("visibleBranchCount").asInt(-1)).isEqualTo(2);
+        assertThat(owned.path("numberOfBranches").asInt()).isEqualTo(99);
+        var updated = success(send("PUT", PROFILE, token,
+                "{\"settings\":{\"taxRate\":8.5},\"visibleBranchCount\":50}"), 200);
+        assertThat(updated.path("visibleBranchCount").asInt(-1)).isEqualTo(2);
+        assertThat(updated.path("numberOfBranches").asInt()).isEqualTo(99);
+    }
+
+    private void insertBranch(String restaurantId, boolean active, boolean deleted) {
+        var branch = new Branch();
+        branch.setRestaurantId(restaurantId);
+        branch.setName("Count fixture " + new ObjectId());
+        branch.setIsActive(active);
+        branch.setIsDeleted(deleted);
+        mongo.insert(branch);
     }
 
     @Test

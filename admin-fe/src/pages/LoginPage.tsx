@@ -1,22 +1,23 @@
 import { ArrowLeft, UtensilsCrossed } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { Link, Navigate } from "react-router-dom";
+import { Link } from "react-router-dom";
 import { signIn } from "../auth";
 import type { AdminSession } from "../auth";
 
 interface Props {
-  signedIn: boolean;
   onLogin: (session: AdminSession) => void;
+  message?: string;
 }
 
-export default function LoginPage({ signedIn, onLogin }: Props) {
+export default function LoginPage({ onLogin, message }: Props) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const pending = useRef<AbortController>(null);
 
-  useLayoutEffect(() => () => {
-    pending.current?.abort();
+  useLayoutEffect(() => {
+    document.title = "Đăng nhập DineAura";
+    return () => pending.current?.abort();
   }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -50,13 +51,12 @@ export default function LoginPage({ signedIn, onLogin }: Props) {
     }
   }
 
-  if (signedIn) return <Navigate to="/dashboard" replace />;
-
   return (
     <main className="login-page">
       <form onSubmit={submit} className="login-card surface" aria-busy={loading}>
         <span className="brand-icon"><UtensilsCrossed size={21} /></span>
         <h1>Đăng nhập DineAura</h1>
+        {message && <p className="login-error" role="status">{message}</p>}
         <label>Email<input name="email" type="email" required autoComplete="username" /></label>
         <label>Mật khẩu<input name="password" type="password" required autoComplete="current-password" /></label>
         {error && <p className="login-error" role="alert">{error}</p>}

@@ -8,7 +8,7 @@ import java.time.Instant;
 
 public record RestaurantResponse(
         String id, String name, String slug, String logoLink, String ownerId, RestaurantStatus status,
-        Settings settings, BankAccountSummary defaultBankAccount, int numberOfBranches, boolean usedTrial,
+        Settings settings, BankAccountSummary defaultBankAccount, int numberOfBranches, int visibleBranchCount, boolean usedTrial,
         String subscriptionId, Instant subscriptionExpireTime, Instant subscriptionPurchasedDate,
         Instant createdAt, Instant updatedAt) {
 
@@ -17,7 +17,7 @@ public record RestaurantResponse(
         return id;
     }
 
-    public static RestaurantResponse from(Restaurant restaurant) {
+    public static RestaurantResponse from(Restaurant restaurant, int visibleBranchCount) {
         var bank = restaurant.getDefaultBankAccount();
         var settings = restaurant.getSettings();
         return new RestaurantResponse(restaurant.getId(), restaurant.getName(), restaurant.getSlug(),
@@ -26,6 +26,7 @@ public record RestaurantResponse(
                         settings.getTaxRate()),
                 bank == null ? null : new BankAccountSummary(bank.getBankName(), bank.getAccountName()),
                 restaurant.getNumberOfBranches() == null ? 0 : restaurant.getNumberOfBranches(),
+                visibleBranchCount,
                 Boolean.TRUE.equals(restaurant.getUsedTrial()), restaurant.getSubscriptionId(),
                 restaurant.getSubscriptionExpireTime(), restaurant.getSubscriptionPurchasedDate(),
                 restaurant.getCreatedAt(), restaurant.getUpdatedAt());

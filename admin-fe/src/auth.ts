@@ -21,6 +21,32 @@ export interface AdminSession {
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL || "http://localhost:3800")
   .replace(/\/+$/, "");
+const sessionKey = "dineaura.admin.accessToken";
+
+export class InvalidAdminSessionError extends Error {}
+
+export function readAccessToken(): string | undefined {
+  try {
+    return sessionStorage.getItem(sessionKey) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function storeAccessToken(accessToken?: string) {
+  try {
+    if (accessToken) sessionStorage.setItem(sessionKey, accessToken);
+    else sessionStorage.removeItem(sessionKey);
+  } catch {
+    // Authentication still works in memory when browser storage is unavailable.
+  }
+}
+
+export function authenticatedRequest(path: string, accessToken: string, options: Omit<RequestInit, "headers"> = {}) {
+  const headers: Record<string, string> = { Authorization: `Bearer ${accessToken}` };
+  if (options.body) headers["Content-Type"] = "application/json";
+  return fetch(`${apiBase}${path}`, { ...options, headers });
+}
 
 export async function signIn(email: string, password: string, signal: AbortSignal): Promise<AdminSession> {
   signal.throwIfAborted();
@@ -40,11 +66,15 @@ export async function signIn(email: string, password: string, signal: AbortSigna
   if (typeof accessToken !== "string" || !accessToken) {
     throw new Error("Máy chủ chưa cấp phiên đăng nhập.");
   }
+  return verifyAdminSession(accessToken, signal);
+}
 
-  const response = await fetch(`${apiBase}/api/users/me`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
+export async function verifyAdminSession(accessToken: string, signal: AbortSignal): Promise<AdminSession> {
+  signal.throwIfAborted();
+  const response = await authenticatedRequest("/api/users/me", accessToken, {
     signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
   });
+  if ([401, 403, 404].includes(response.status)) throw new InvalidAdminSessionError();
   if (!response.ok) throw new Error("Không thể xác minh hồ sơ tài khoản.");
   const { data: profile } = await response.json();
   signal.throwIfAborted();
@@ -57,9 +87,8 @@ export async function signIn(email: string, password: string, signal: AbortSigna
 
 export async function signOut(accessToken: string) {
   // Spring Boot uses stateless JWTs. The caller clears the in-memory session.
-  await fetch(`${apiBase}/auth/logout`, {
+  await authenticatedRequest("/auth/logout", accessToken, {
     method: "POST",
-    headers: { Authorization: `Bearer ${accessToken}` },
     signal: AbortSignal.timeout(5_000),
   });
 }

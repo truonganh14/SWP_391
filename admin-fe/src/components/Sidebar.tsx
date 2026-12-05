@@ -7,19 +7,21 @@ import Dropdown from "./Dropdown";
 
 interface Props {
   profile?: AdminProfile;
+  dashboardPath: string;
+  settingsPath: string;
   collapsed?: boolean;
   onNavigate?: () => void;
   onToggle: () => void;
 }
 
-export default function Sidebar({ profile, collapsed = false, onNavigate, onToggle }: Props) {
+export default function Sidebar({ profile, dashboardPath, settingsPath, collapsed = false, onNavigate, onToggle }: Props) {
   const role = profile ? roleLabels[profile.role] : "Chưa đăng nhập";
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   const toggleLabel = onNavigate ? "Đóng menu" : collapsed ? "Mở rộng sidebar" : "Thu gọn sidebar";
 
   return (
     <div className={`sidebar ${collapsed ? "sidebar-collapsed" : ""}`}>
-      <NavLink to="/dashboard" className="brand" onClick={onNavigate} aria-label="DineAura – Dashboard">
+      <NavLink to={dashboardPath} className="brand" onClick={onNavigate} aria-label="DineAura – Dashboard">
         <span className="brand-icon"><UtensilsCrossed size={21} /></span>
         <span className="sidebar-label brand-name">Dine<span>Aura</span></span>
       </NavLink>
@@ -44,7 +46,8 @@ export default function Sidebar({ profile, collapsed = false, onNavigate, onTogg
           <div className="nav-group" key={group.label}>
             <span className="group-label sidebar-label">{group.label}</span>
             {group.items.map(({ path, label, icon: Icon }) => (
-              <NavLink key={path} to={path} end className="nav-item" aria-label={label}
+              <NavLink key={path} to={path === "/dashboard" ? dashboardPath : path === "/settings" ? settingsPath : path}
+                end className="nav-item" aria-label={label}
                 title={collapsed ? label : undefined} onClick={onNavigate}>
                 <Icon size={18} aria-hidden="true" />
                 <span className="sidebar-label">{label}</span>

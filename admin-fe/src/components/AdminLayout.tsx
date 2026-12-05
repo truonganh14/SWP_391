@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Outlet, useLocation } from "react-router-dom";
+import { matchPath, Outlet, useLocation } from "react-router-dom";
 import type { AdminProfile } from "../auth";
 import { pages } from "../navigation";
 import Header from "./Header";
@@ -7,6 +7,7 @@ import Sidebar from "./Sidebar";
 
 interface Props {
   profile?: AdminProfile;
+  dashboardPath: string;
   onLogout: () => void;
 }
 
@@ -21,9 +22,12 @@ function initialCollapsed() {
   }
 }
 
-export default function AdminLayout({ profile, onLogout }: Props) {
+export default function AdminLayout({ profile, dashboardPath, onLogout }: Props) {
   const { pathname } = useLocation();
-  const title = pages.find((item) => item.path === pathname.replace(/\/$/, "").toLowerCase())?.label
+  const pagePath = matchPath("/:slug/dashboard/settings", pathname) ? "/settings"
+    : matchPath("/:slug/dashboard", pathname) ? "/dashboard" : pathname.replace(/\/$/, "").toLowerCase();
+  const settingsPath = dashboardPath === "/dashboard" ? "/settings" : `${dashboardPath}/settings`;
+  const title = pages.find((item) => item.path === pagePath)?.label
     ?? "Không tìm thấy trang";
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const drawer = useRef<HTMLDialogElement>(null);
@@ -70,14 +74,15 @@ export default function AdminLayout({ profile, onLogout }: Props) {
     <div className={`admin-shell ${collapsed ? "shell-collapsed" : ""}`}>
       <a className="skip-link" href="#main-content">Đến nội dung chính</a>
       <aside className="desktop-sidebar">
-        <Sidebar profile={profile} collapsed={collapsed} onToggle={toggleSidebar} />
+        <Sidebar profile={profile} dashboardPath={dashboardPath} settingsPath={settingsPath} collapsed={collapsed} onToggle={toggleSidebar} />
       </aside>
       <dialog ref={drawer} className="mobile-drawer" aria-label="Menu quản trị"
         onClick={(event) => { if (event.target === event.currentTarget) drawer.current?.close(); }}>
-        <Sidebar profile={profile} onNavigate={() => drawer.current?.close()} onToggle={() => drawer.current?.close()} />
+        <Sidebar profile={profile} dashboardPath={dashboardPath} settingsPath={settingsPath}
+          onNavigate={() => drawer.current?.close()} onToggle={() => drawer.current?.close()} />
       </dialog>
       <div className="admin-workspace">
-        <Header title={title} profile={profile} onToggle={toggleNavigation} onLogout={onLogout} />
+        <Header title={title} profile={profile} settingsPath={settingsPath} onToggle={toggleNavigation} onLogout={onLogout} />
         <main id="main-content" className="main-content" ref={content} tabIndex={-1}>
           <div className="content-frame"><Outlet /></div>
         </main>

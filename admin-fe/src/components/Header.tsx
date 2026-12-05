@@ -13,6 +13,7 @@ const loadNotificationList = () => import("./NotificationList");
 interface Props {
   title: string;
   profile?: AdminProfile;
+  settingsPath: string;
   onToggle: () => void;
   onLogout: () => void;
 }
@@ -78,7 +79,7 @@ function Notifications() {
   );
 }
 
-function Profile({ profile, onLogout }: Pick<Props, "profile" | "onLogout">) {
+function Profile({ profile, settingsPath, onLogout }: Pick<Props, "profile" | "settingsPath" | "onLogout">) {
   const name = profile?.name || "Khách";
   const role = profile ? roleLabels[profile.role] : "Chưa đăng nhập";
   const initials = name.trim().split(/\s+/).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
@@ -101,7 +102,7 @@ function Profile({ profile, onLogout }: Pick<Props, "profile" | "onLogout">) {
             {profile && <span>{profile.email}</span>}
             <span>{role}</span>
           </div>
-          <Link className="profile-action" to="/settings" onClick={close}><Settings size={17} /> Cài đặt hệ thống</Link>
+          <Link className="profile-action" to={settingsPath} onClick={close}><Settings size={17} /> Cài đặt hệ thống</Link>
           <Link className="profile-action" to="/change-password" onClick={close}><KeyRound size={17} /> Đổi mật khẩu</Link>
           {profile
             ? <button className="profile-action logout" type="button" onClick={() => { close(); onLogout(); }}><LogOut size={17} /> Đăng xuất</button>
@@ -112,7 +113,7 @@ function Profile({ profile, onLogout }: Pick<Props, "profile" | "onLogout">) {
   );
 }
 
-export default function Header({ title, profile, onToggle, onLogout }: Props) {
+export default function Header({ title, profile, settingsPath, onToggle, onLogout }: Props) {
   return (
     <header className="topbar">
       <div className="topbar-title">
@@ -124,7 +125,7 @@ export default function Header({ title, profile, onToggle, onLogout }: Props) {
       <SearchBox />
       <div className="header-actions">
         <Notifications />
-        <Profile profile={profile} onLogout={onLogout} />
+        <Profile profile={profile} settingsPath={settingsPath} onLogout={onLogout} />
       </div>
     </header>
   );
