@@ -6,12 +6,18 @@ export const DEFAULT_ROOM_ID = "6a2bc8a52253e4cfef1143c5";
 export const DEFAULT_TABLE_ID = "6a2baba8e4da5b49b8eae6f6";
 
 export const DISH_IMAGE_FALLBACK = "https://i.ibb.co/dsscBGf2/Thi-t-k-ch-a-c-t-n.png";
-export const PREFERRED_CATEGORY_ORDER = ["Starters", "Steaks", "Pasta", "Cocktails"];
+// Thu tu tab: Tat ca, Mon chinh, Khai vi, roi cac danh muc khac.
+export const PREFERRED_CATEGORY_ORDER = ["Main dish", "Starters", "Steaks", "Pasta", "Cocktails"];
 
 export const CATEGORY_LABELS: Record<string, string> = {
   all: "All",
   starters: "Starters",
   starter: "Starters",
+  "khai vị": "Starters",
+  "main dish": "Main dish",
+  "main dishes": "Main dish",
+  main: "Main dish",
+  "món chính": "Main dish",
   steaks: "Steaks",
   steak: "Steaks",
   pasta: "Pasta",
@@ -24,9 +30,9 @@ export const FALLBACK_MENU_ITEMS: MenuItem[] = [
     id: "ribeye-featured",
     name: "Herb-Crusted Ribeye",
     description: "Dry-aged for 28 days, served with truffle mash and seasonal charred greens.",
-    price: 42,
+    price: 280000,
     image: "/images/ribeye.png",
-    category: "Steaks",
+    category: "Main dish",
     tags: ["Signature", "Dry-aged"],
     ingredients: ["Ribeye", "Truffle Mash", "Charred Greens"],
     taxRate: 10,
@@ -37,7 +43,7 @@ export const FALLBACK_MENU_ITEMS: MenuItem[] = [
     id: "scallops",
     name: "Pan-Seared Scallops",
     description: "Hokkaido scallops, sweet pea puree, pancetta soil, and lemon-infused oil drizzle.",
-    price: 18.5,
+    price: 185000,
     image: "/images/scallops.png",
     category: "Starters",
     tags: ["Seafood", "Starter"],
@@ -49,24 +55,12 @@ export const FALLBACK_MENU_ITEMS: MenuItem[] = [
     id: "pappardelle",
     name: "Wild Boar Pappardelle",
     description: "Hand-cut pasta, 12-hour braised ragu, pecorino toscano, and fresh herbs.",
-    price: 26,
+    price: 220000,
     image: "/images/pappardelle.png",
-    category: "Pasta",
+    category: "Main dish",
     tags: ["Pasta", "Slow Cooked"],
     ingredients: ["Pappardelle", "Braised Ragu", "Pecorino"],
     taxRate: 10,
     order: 3,
-  },
-  {
-    id: "old-fashioned",
-    name: "Signature Old Fashioned",
-    description: "Small-batch bourbon, house-made maple bitters, and luxardo cherry.",
-    price: 16,
-    image: "/images/old-fashioned.png",
-    category: "Cocktails",
-    tags: ["Cocktail", "House"],
-    ingredients: ["Bourbon", "Maple Bitters", "Cherry"],
-    taxRate: 0,
-    order: 4,
   },
 ];
