@@ -73,6 +73,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "ACCOUNT_BANNED",
                         "Tai khoan da bi khoa.");
             }
+            if (user.getRole() == null) {
+                throw ApiException.forbidden("Tai khoan chua duoc cap quyen.");
+            }
             AuthUser principal = AuthUser.of(user);
             var auth = new UsernamePasswordAuthenticationToken(principal, null,
                     List.of(new SimpleGrantedAuthority("ROLE_" + user.getRole().name())));
