@@ -6,6 +6,12 @@ export interface RestaurantProfile {
   slug: string;
   logoLink: string | null;
   visibleBranchCount?: number;
+  numberOfBranches?: number;
+  status?: "active" | "inactive";
+  usedTrial?: boolean;
+  subscriptionId?: string | null;
+  subscriptionExpireTime?: string | null;
+  subscriptionPurchasedDate?: string | null;
   settings: {
     currency: string | null;
     timezone: string | null;

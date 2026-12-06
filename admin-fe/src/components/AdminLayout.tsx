@@ -25,6 +25,7 @@ function initialCollapsed() {
 export default function AdminLayout({ profile, dashboardPath, onLogout }: Props) {
   const { pathname } = useLocation();
   const pagePath = matchPath("/:slug/dashboard/settings", pathname) ? "/settings"
+    : matchPath("/:slug/dashboard/branches", pathname) ? "/branches"
     : matchPath("/:slug/dashboard", pathname) ? "/dashboard" : pathname.replace(/\/$/, "").toLowerCase();
   const settingsPath = dashboardPath === "/dashboard" ? "/settings" : `${dashboardPath}/settings`;
   const title = pages.find((item) => item.path === pagePath)?.label

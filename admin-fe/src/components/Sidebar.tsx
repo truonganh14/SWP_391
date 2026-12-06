@@ -46,7 +46,8 @@ export default function Sidebar({ profile, dashboardPath, settingsPath, collapse
           <div className="nav-group" key={group.label}>
             <span className="group-label sidebar-label">{group.label}</span>
             {group.items.map(({ path, label, icon: Icon }) => (
-              <NavLink key={path} to={path === "/dashboard" ? dashboardPath : path === "/settings" ? settingsPath : path}
+              <NavLink key={path} to={path === "/dashboard" ? dashboardPath : path === "/settings" ? settingsPath
+                : path === "/branches" && dashboardPath !== "/dashboard" ? `${dashboardPath}/branches` : path}
                 end className="nav-item" aria-label={label}
                 title={collapsed ? label : undefined} onClick={onNavigate}>
                 <Icon size={18} aria-hidden="true" />

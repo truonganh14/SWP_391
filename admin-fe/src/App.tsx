@@ -9,6 +9,8 @@ import { pages } from "./navigation";
 import DashboardPage from "./pages/DashboardPage";
 import LoginPage from "./pages/LoginPage";
 import CreateRestaurantPage from "./pages/CreateRestaurantPage";
+import BranchManagementPage from "./pages/BranchManagementPage";
+import type { BranchRecovery } from "./components/BranchForm";
 import RestaurantSettingsPage, { SettingsLoading } from "./pages/RestaurantSettingsPage";
 import { getOwnedRestaurant, RestaurantApiError, restaurantDashboard, restaurantErrorMessage } from "./restaurant";
 import type { RestaurantProfile } from "./restaurant";
@@ -42,6 +44,7 @@ export default function App() {
   const request = useRef<AbortController>(null);
   const previousVisit = useRef<{ token: string; settings: boolean }>(null);
   const recovery = useRef<{ ownerId: string; restaurantId: string; fields: Partial<SettingsDraft> }>(null);
+  const branchRecovery = useRef<{ userId: string; restaurantId?: string; draft: BranchRecovery }>(null);
   const settingsDirty = useRef(false);
   const setSettingsDirty = useCallback((dirty: boolean) => { settingsDirty.current = dirty; }, []);
   const clearRecovery = useCallback(() => { recovery.current = null; }, []);
@@ -51,13 +54,15 @@ export default function App() {
   const { pathname, state } = useLocation();
   const settingsRoute = matchPath("/:slug/dashboard/settings", pathname);
   const dashboardRoute = matchPath("/:slug/dashboard", pathname);
+  const branchRoute = matchPath("/:slug/dashboard/branches", pathname);
   const inSettings = Boolean(settingsRoute || matchPath("/settings", pathname));
   const onLoginPage = Boolean(matchPath("/login", pathname));
   const token = session?.profile.role === "OWNER" ? session.accessToken : undefined;
   const dashboardPath = restaurant ? restaurantDashboard(restaurant.slug) : "/dashboard";
   const from = typeof state?.from === "string" ? state.from : "";
-  const canReturn = ["/create-restaurant", "/settings"].includes(from)
-    || matchPath("/:slug/dashboard", from) || matchPath("/:slug/dashboard/settings", from);
+  const canReturn = ["/create-restaurant", "/settings", "/branches"].includes(from)
+    || matchPath("/:slug/dashboard", from) || matchPath("/:slug/dashboard/settings", from)
+    || matchPath("/:slug/dashboard/branches", from);
 
   useEffect(() => {
     if (!restoringToken) return;
@@ -138,6 +143,7 @@ export default function App() {
 
   function login(next: AdminSession) {
     if (recovery.current?.ownerId !== next.profile.id || next.profile.role !== "OWNER") clearRecovery();
+    if (branchRecovery.current?.userId !== next.profile.id) branchRecovery.current = null;
     storeAccessToken(next.accessToken);
     setSessionExit(undefined);
     setSession(next);
@@ -146,7 +152,7 @@ export default function App() {
   function loginRoute() {
     if (!session) return <LoginPage onLogin={login}
       message={sessionExit === "expired" ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." : undefined} />;
-    return <Navigate to={canReturn && token ? from : "/dashboard"} replace />;
+    return <Navigate to={canReturn && (token || (session.profile.role === "MANAGER" && from === "/branches")) ? from : "/dashboard"} replace />;
   }
 
   function allowLeavingSettings() {
@@ -158,6 +164,7 @@ export default function App() {
   function logout() {
     if (!session) return;
     clearRecovery();
+    branchRecovery.current = null;
     void signOut(session.accessToken).catch(() => {
       // The server endpoint has no token revocation. Local logout still completes.
     });
@@ -230,6 +237,28 @@ export default function App() {
       onCreated={(profile) => afterCreate(profile, true)} onExisting={(profile) => afterCreate(profile, false)} />;
   }
 
+  function branches() {
+    if (!session) return toLogin;
+    const owner = session.profile.role === "OWNER";
+    if (!owner && session.profile.role !== "MANAGER") return <StatusPage title="Không có quyền truy cập"
+      message="Tài khoản này không có quyền quản lý chi nhánh." dashboardPath={dashboardPath} />;
+    if (owner && lookup.status !== "complete") return ownerStatus;
+    if (owner && !restaurant) return <Navigate to="/create-restaurant" replace />;
+    if (owner && !branchRoute) return <Navigate to={`${dashboardPath}/branches`} replace />;
+    if (branchRoute && (!owner || branchRoute.params.slug !== restaurant?.slug)) return notFound;
+    const profile = owner ? restaurant ?? undefined : undefined;
+    const userId = session.profile.id;
+    const restored = branchRecovery.current?.userId === userId && branchRecovery.current.restaurantId === profile?.id
+      ? branchRecovery.current.draft : undefined;
+    return <BranchManagementPage key={`${userId}/${profile?.id ?? ""}`} token={session.accessToken}
+      profile={profile} dashboardPath={dashboardPath} recovery={restored}
+      onRecoveryReady={() => { branchRecovery.current = null; }}
+      onExpired={(draft) => {
+        branchRecovery.current = draft ? { userId, restaurantId: profile?.id, draft } : null;
+        expired();
+      }} onNotice={setNotice} />;
+  }
+
   if (restoringToken) {
     return <main className="login-page"><section className="surface status-page">
       {restoreError ? <>
@@ -260,7 +289,9 @@ export default function App() {
           <Route path="/:slug/dashboard" element={ownerDashboard(true)} />
           <Route path="/settings" element={settings()} />
           <Route path="/:slug/dashboard/settings" element={settings()} />
-          {pages.filter(({ path }) => path !== "/dashboard" && path !== "/settings").map(({ path, label }) => (
+          <Route path="/branches" element={branches()} />
+          <Route path="/:slug/dashboard/branches" element={branches()} />
+          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches"].includes(path)).map(({ path, label }) => (
             <Route key={path} path={path} element={
               <StatusPage title={label} dashboardPath={dashboardPath} message="Tính năng này sẽ được triển khai ở các nhiệm vụ tiếp theo." />
             } />
