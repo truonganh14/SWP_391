@@ -1,6 +1,7 @@
 package com.dineaura.restaurant;
 
 import com.dineaura.common.ApiException;
+import com.dineaura.common.StarterSubscription;
 import com.dineaura.common.tenant.TenantService;
 import com.dineaura.restaurant.dto.RestaurantProfileRequest;
 import com.dineaura.restaurant.dto.RestaurantResponse;
@@ -39,6 +40,7 @@ public class RestaurantService {
     private final RestaurantRepository restaurants;
     private final TenantService tenants;
     private final MongoTemplate mongo;
+    private final StarterSubscription starter;
 
     public RestaurantResponse create(RestaurantProfileRequest request) {
         String ownerId = ownerId();
@@ -62,6 +64,7 @@ public class RestaurantService {
             restaurant.setLogoLink(request.logoLink());
         }
         applyInitialDetails(restaurant, request);
+        starter.activateForNewRestaurant(restaurant);
         try {
             restaurants.insert(restaurant);
         } catch (DuplicateKeyException failure) {

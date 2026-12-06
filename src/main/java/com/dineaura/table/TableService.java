@@ -61,8 +61,9 @@ public class TableService {
             table.setName(request.name().strip());
             table.setCapacity(request.capacity());
             table.setIsSeed(false);
+            lease.checkpoint();
             Table created = tables.insert(table);
-            rooms.reconcileTableCounts(tenant, room.getBranchId());
+            rooms.reconcileTableCounts(tenant, room.getBranchId(), lease);
             return TableResponse.from(created);
         }
     }
@@ -83,9 +84,10 @@ public class TableService {
             if (changes.getUpdateObject().isEmpty()) {
                 return TableResponse.from(table);
             }
+            lease.checkpoint();
             Table updated = tables.update(table, changes);
             if (request.roomId() != null) {
-                rooms.reconcileTableCounts(tenant, table.getBranchId());
+                rooms.reconcileTableCounts(tenant, table.getBranchId(), lease);
             }
             return TableResponse.from(updated);
         }
@@ -97,8 +99,9 @@ public class TableService {
         try (var lease = mutations.acquire(tenant.restaurantId())) {
             Room destination = activeRoom(request.roomId());
             ids.forEach(id -> requireSameBranch(access.table(id), destination));
+            lease.checkpoint();
             BulkChange result = tables.move(destination, ids);
-            rooms.reconcileTableCounts(tenant, destination.getBranchId());
+            rooms.reconcileTableCounts(tenant, destination.getBranchId(), lease);
             return result;
         }
     }
@@ -112,14 +115,16 @@ public class TableService {
                 return TableResponse.from(table);
             }
             if (available) {
-                sessions.release(table);
+                sessions.release(table, lease);
             } else {
                 activeRoom(table.getRoomId());
                 if (!Boolean.TRUE.equals(table.getIsActive())) {
                     throw ApiException.conflict("TABLE_INACTIVE", "The table is inactive.");
                 }
+                lease.checkpoint();
                 sessions.reserve(table);
             }
+            lease.checkpoint();
             return TableResponse.from(tables.update(table, Update.update("isAvailable", available)));
         }
     }
@@ -127,7 +132,9 @@ public class TableService {
     public TableResponse status(String id, boolean active) {
         TenantContext tenant = access.context(RIGHT);
         try (var lease = mutations.acquire(tenant.restaurantId())) {
-            return TableResponse.from(tables.update(access.table(id), Update.update("isActive", active)));
+            Table table = access.table(id);
+            lease.checkpoint();
+            return TableResponse.from(tables.update(table, Update.update("isActive", active)));
         }
     }
 
@@ -136,6 +143,7 @@ public class TableService {
         List<String> ids = RoomTableAccess.canonicalIds(request.tableIds(), "tableIds", true);
         try (var lease = mutations.acquire(tenant.restaurantId())) {
             var branches = ids.stream().map(access::table).map(Table::getBranchId).distinct().toList();
+            lease.checkpoint();
             return tables.deactivate(tenant, branches, ids);
         }
     }
@@ -147,7 +155,9 @@ public class TableService {
             throw ApiException.badRequest("INVALID_PRIORITY", "Priority must be a finite number.");
         }
         try (var lease = mutations.acquire(tenant.restaurantId())) {
-            return sessions.changePriority(access.table(id), priority);
+            Table table = access.table(id);
+            lease.checkpoint();
+            return sessions.changePriority(table, priority);
         }
     }
 

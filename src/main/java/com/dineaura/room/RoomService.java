@@ -38,6 +38,7 @@ public class RoomService {
             room.setBranchId(branch.getId());
             room.setName(request.name().strip());
             room.setIsSeed(false);
+            lease.checkpoint();
             return RoomResponse.from(rooms.insert(room), 0);
         }
     }
@@ -55,6 +56,7 @@ public class RoomService {
         List<String> ids = RoomTableAccess.canonicalIds(request.roomIds(), "roomIds", true);
         try (var lease = mutations.acquire(tenant.restaurantId())) {
             List<String> branches = ids.stream().map(access::room).map(Room::getBranchId).distinct().toList();
+            lease.checkpoint();
             BulkChange result = rooms.deactivate(tenant, branches, ids);
             return new BulkChange(ids.size(), result.modifiedCount());
         }
@@ -63,7 +65,9 @@ public class RoomService {
     private RoomResponse change(String id, Update update) {
         TenantContext tenant = access.context(RIGHT);
         try (var lease = mutations.acquire(tenant.restaurantId())) {
-            Room room = rooms.update(access.room(id), update);
+            Room existing = access.room(id);
+            lease.checkpoint();
+            Room room = rooms.update(existing, update);
             if (room == null) {
                 throw ApiException.notFound("ROOM_NOT_FOUND", "Room not found in the accessible scope.");
             }

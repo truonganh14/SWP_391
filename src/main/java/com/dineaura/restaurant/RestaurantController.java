@@ -64,7 +64,8 @@ public class RestaurantController {
     private final RestaurantService restaurants;
 
     @Operation(summary = "Create a restaurant",
-            description = "Creates the signed-in owner's restaurant. Name is required. An omitted slug is generated.",
+            description = "Creates the signed-in owner's restaurant and activates a one-month starter trial. "
+                    + "Name is required. An omitted slug is generated.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
                     content = @Content(mediaType = "application/json",
                             schema = @Schema(implementation = CreateProfileBody.class),

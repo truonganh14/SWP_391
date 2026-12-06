@@ -1,6 +1,7 @@
 package com.dineaura.branch;
 
 import com.dineaura.DineauraApplication;
+import com.dineaura.common.ApiException;
 import com.dineaura.restaurant.Restaurant;
 import com.dineaura.restaurant.RestaurantStatus;
 import com.dineaura.room.Room;
@@ -33,12 +34,14 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 import static org.springframework.data.mongodb.core.query.Query.query;
 
@@ -470,6 +473,55 @@ class BranchIntegrationTest {
 
         assertThat(ok(send("PUT", route, a.owner(), nameChange("Hue")), 200).path("name").asText())
                 .isEqualTo("Hue");
+    }
+
+    @Test
+    void branchCreateReclaimsExpiredLeasesAndAbandonedLegacyLocks() throws Exception {
+        for (boolean legacy : List.of(false, true)) {
+            Fixture tenant = fixture(4);
+            ObjectId id = new ObjectId(tenant.id());
+            var locks = mongo.getCollection(BranchMutationLock.COLLECTION);
+            var abandoned = new Document("_id", id).append("token", new ObjectId())
+                    .append("acquiredAt", Date.from(Instant.now().minus(Duration.ofMinutes(10))));
+            if (!legacy) {
+                abandoned.append("expiresAt", Date.from(Instant.now().minusSeconds(1)));
+            }
+            locks.insertOne(abandoned);
+
+            ok(send("POST", BASE, tenant.owner(), payload("Recovered branch")), 201);
+            assertThat(locks.countDocuments(new Document("_id", id))).isZero();
+        }
+    }
+
+    @Test
+    void renewsLiveLeaseAndRejectsThePreviousOwnerAfterTakeover() throws Exception {
+        ObjectId id = new ObjectId();
+        var lookup = new Document("_id", id);
+        var locks = mongo.getCollection(BranchMutationLock.COLLECTION);
+        var fastRenewals = new BranchMutationLock(mongo, Duration.ofSeconds(30), Duration.ofMillis(50));
+        try (var old = fastRenewals.acquire(id.toHexString())) {
+            Date initial = locks.find(lookup).first().getDate("expiresAt");
+            Date current = initial;
+            long deadline = System.nanoTime() + Duration.ofSeconds(4).toNanos();
+            while (!current.after(initial) && System.nanoTime() < deadline) {
+                Thread.sleep(25);
+                current = locks.find(lookup).first().getDate("expiresAt");
+            }
+            assertThat(current).isAfter(initial);
+
+            locks.updateOne(lookup, new Document("$set", new Document("expiresAt", new Date(0))));
+            var mutations = app.getBean(BranchMutationLock.class);
+            try (var replacement = mutations.acquire(id.toHexString())) {
+                ObjectId newToken = locks.find(lookup).first().getObjectId("token");
+                assertThatThrownBy(old::checkpoint).isInstanceOfSatisfying(ApiException.class,
+                        error -> assertThat(error.getErrorCode()).isEqualTo("BRANCH_MUTATION_BUSY"));
+                old.close();
+                assertThat(locks.find(lookup).first().getObjectId("token")).isEqualTo(newToken);
+                replacement.checkpoint();
+            }
+        } finally {
+            fastRenewals.stopRenewals();
+        }
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.dineaura.table;
 
+import com.dineaura.branch.BranchMutationLock;
 import com.dineaura.common.ApiException;
 import lombok.RequiredArgsConstructor;
 import org.bson.Document;
@@ -55,7 +56,7 @@ class TableSessions {
                 FindAndModifyOptions.options().upsert(true), Document.class, SESSIONS);
     }
 
-    void release(Table table) {
+    void release(Table table, BranchMutationLock.Lease lease) {
         Document session = mongo.findOne(oldest(openScope(table)), Document.class, SESSIONS);
         if (session == null) {
             return;
@@ -67,6 +68,7 @@ class TableSessions {
                 "orderitems")) {
             throw ApiException.conflict("NOT_PAYMENT_YET", "The table has active order items.");
         }
+        lease.checkpoint();
         mongo.updateFirst(query(openScope(table).and("_id").is(sessionId)),
                 Update.update("endedAt", new Date()).currentDate("updatedAt"), SESSIONS);
     }

@@ -115,12 +115,60 @@ class RestaurantIntegrationTest {
         assertThat(created.path("createdAt").asText()).isNotBlank().doesNotStartWith("2000");
         assertThat(created.path("updatedAt").asText()).isNotBlank();
         assertThat(created.path("numberOfBranches").asInt()).isZero();
-        assertThat(created.path("usedTrial").asBoolean()).isFalse();
-        for (String field : List.of("subscriptionId", "subscriptionExpireTime", "subscriptionPurchasedDate", "defaultBankAccount")) {
-            assertThat(created.path(field).isNull()).isTrue();
-        }
+        assertThat(created.path("usedTrial").asBoolean()).isTrue();
+        String planId = created.path("subscriptionId").asText();
+        assertThat(planId).isNotEqualTo(otherId);
+        Instant started = Instant.parse(created.path("subscriptionPurchasedDate").asText());
+        assertThat(Instant.parse(created.path("subscriptionExpireTime").asText()))
+                .isEqualTo(started.atOffset(java.time.ZoneOffset.UTC).plusMonths(1).toInstant());
+        assertThat(created.path("defaultBankAccount").isNull()).isTrue();
+        Document plan = mongo.findById(new ObjectId(planId), Document.class, "subscriptions");
+        assertThat(plan.getString("name")).isEqualTo("DineAura Starter Trial");
+        assertThat(plan.getList("allowedRightKeys", String.class))
+                .containsExactlyInAnyOrder("manage_branch", "manage_room", "manage_table");
+        assertThat(plan.getInteger("numberOfBranch")).isEqualTo(5);
         assertThat(mongo.findById(ownerId, User.class).getRestaurantId()).isEqualTo(id);
         assertThat(success(send("GET", OWNED, token, null), 200).path("id").asText()).isEqualTo(id);
+
+        String branchId = success(send("POST", "/api/branches/", token, """
+                {"name":"First branch","address":"18 Nguyen Hue","phone":"0901234567",
+                 "openningHours":[{"dayOfWeek":"Monday","openTime":"09:00","closeTime":"18:00"}]}
+                """), 201).path("id").asText();
+        String roomId = success(send("POST", "/api/rooms/", token,
+                "{\"name\":\"First room\",\"branchId\":\"%s\"}".formatted(branchId)), 200).path("id").asText();
+        var table = success(send("POST", "/api/tables/", token,
+                "{\"name\":\"T01\",\"roomId\":\"%s\",\"capacity\":4}".formatted(roomId)), 201);
+        assertThat(table.path("branchId").asText()).isEqualTo(branchId);
+    }
+
+    @Test
+    void eligibleExistingRestaurantStartsOnceButExpiredTrialIsNotRenewed() throws Exception {
+        User owner = user(Role.OWNER);
+        Restaurant old = new Restaurant();
+        old.setOwnerId(owner.getId());
+        old.setName("Previous onboarding");
+        old.setSlug("previous-onboarding");
+        mongo.insert(old);
+        String token = jwt.accessToken(owner);
+
+        var branches = HTTP.sendAsync(request("GET", "/api/branches/", token, null),
+                HttpResponse.BodyHandlers.ofString());
+        var rooms = HTTP.sendAsync(request("GET", "/api/rooms/", token, null),
+                HttpResponse.BodyHandlers.ofString());
+        success(branches.get(15, TimeUnit.SECONDS), 200);
+        success(rooms.get(15, TimeUnit.SECONDS), 200);
+        var activated = mongo.findById(old.getId(), Restaurant.class);
+        assertThat(activated.getUsedTrial()).isTrue();
+        assertThat(activated.getSubscriptionId()).isNotBlank();
+        success(send("GET", "/api/branches/", token, null), 200);
+        assertThat(mongo.findById(old.getId(), Restaurant.class).getSubscriptionExpireTime())
+                .isEqualTo(activated.getSubscriptionExpireTime());
+
+        Instant expired = Instant.now().minus(Duration.ofDays(1));
+        mongo.updateFirst(query(where("id").is(old.getId())), Update.update("subscriptionExpireTime", expired),
+                Restaurant.class);
+        error(send("GET", "/api/branches/", token, null), 409, "SUBSCRIPTION_EXPIRED");
+        assertThat(mongo.findById(old.getId(), Restaurant.class).getSubscriptionExpireTime()).isBefore(Instant.now());
     }
 
     @Test

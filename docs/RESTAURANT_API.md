@@ -22,7 +22,7 @@ Các index được tạo khi ghi lần đầu để backend vẫn khởi độn
 
 ## BR-01 và đối chiếu API cũ
 
-Chưa tìm thấy văn bản BR-01 hoặc tài liệu Workflow 1 trong các nguồn kiểm tra. Ba API Express cũ xác nhận mỗi Owner tạo một hồ sơ, slug duy nhất và GET trả một đối tượng. POST cũ nhận `name` và sinh slug, nên Java cũng hỗ trợ payload chỉ có tên. POST Java trả hồ sơ trực tiếp trong `data`. Mã Java giữ mặc định subscription của model cho đến khi có quy tắc dùng thử được xác nhận. [Controller Express](https://github.com/dineaura/dineaura-be/blob/main/controllers/restaurant.controller.js), [OpenAPI cũ](https://github.com/dineaura/dineaura-main-fe/blob/main/swagger-output.json)
+Chưa tìm thấy văn bản BR-01 hoặc tài liệu Workflow 1 trong các nguồn kiểm tra. Ba API Express cũ xác nhận mỗi Owner tạo một hồ sơ, slug duy nhất và GET trả một đối tượng. POST cũ nhận `name` và sinh slug, nên Java cũng hỗ trợ payload chỉ có tên. POST Java trả hồ sơ trực tiếp trong `data`. [Controller Express](https://github.com/dineaura/dineaura-be/blob/main/controllers/restaurant.controller.js), [OpenAPI cũ](https://github.com/dineaura/dineaura-main-fe/blob/main/swagger-output.json)
 
 ## Request và validation
 
@@ -38,7 +38,7 @@ Chưa tìm thấy văn bản BR-01 hoặc tài liệu Workflow 1 trong các ngu�
 
 PUT hỗ trợ cập nhật từng trường, kể cả trong `settings` và `defaultBankAccount`. Trường bỏ qua hoặc gửi `null` giữ giá trị hiện có. Backend bỏ qua các khóa ngoài DTO, gồm ID, Owner, trạng thái, timestamp, subscription, số chi nhánh, trạng thái trial và thông tin Casso/PIN. Response không chứa số tài khoản, PIN, Casso token, IV, auth tag hoặc thông tin xác thực.
 
-POST mặc định dùng ảnh của model Java, trạng thái `active`, `VND`, `Asia/Ho_Chi_Minh`, thuế `10`, `usedTrial=false` và `numberOfBranches=0`. Tài khoản ngân hàng và trường subscription mặc định là `null`. Backend tạo timestamp và trả cả `id` lẫn `_id`.
+POST mặc định dùng ảnh của model Java, trạng thái `active`, `VND`, `Asia/Ho_Chi_Minh`, thuế `10` và `numberOfBranches=0`. Backend cấp gói dùng thử miễn phí một tháng theo UTC với tối đa 5 chi nhánh và ba quyền `manage_branch`, `manage_room`, `manage_table`. Response trả `usedTrial=true`, ID gói, thời điểm bắt đầu trong `subscriptionPurchasedDate` và thời điểm hết hạn trong `subscriptionExpireTime`. Tài khoản ngân hàng mặc định là `null`. Backend tạo timestamp và trả cả `id` lẫn `_id`.
 
 ## Ví dụ tích hợp frontend
 
@@ -72,10 +72,10 @@ Response `201`
     "defaultBankAccount": null,
     "numberOfBranches": 0,
     "visibleBranchCount": 0,
-    "usedTrial": false,
-    "subscriptionId": null,
-    "subscriptionExpireTime": null,
-    "subscriptionPurchasedDate": null,
+    "usedTrial": true,
+    "subscriptionId": "67486cb965a7200c63f47ac8",
+    "subscriptionExpireTime": "2027-01-05T10:00:00Z",
+    "subscriptionPurchasedDate": "2026-12-05T10:00:00Z",
     "createdAt": "2026-12-05T10:00:00Z",
     "updatedAt": "2026-12-05T10:00:00Z"
   }

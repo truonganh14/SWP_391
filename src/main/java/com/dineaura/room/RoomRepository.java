@@ -1,5 +1,6 @@
 package com.dineaura.room;
 
+import com.dineaura.branch.BranchMutationLock;
 import com.dineaura.common.BulkChange;
 import com.dineaura.common.tenant.TenantContext;
 import com.dineaura.table.Table;
@@ -74,13 +75,14 @@ public class RoomRepository {
         return counts;
     }
 
-    public void reconcileTableCounts(TenantContext tenant, String branchId) {
+    public void reconcileTableCounts(TenantContext tenant, String branchId, BranchMutationLock.Lease lease) {
         List<String> branches = List.of(branchId);
         List<Room> rooms = list(tenant, branches);
         Map<String, Integer> counts = tableCounts(tenant, branches, rooms);
         for (Room room : rooms) {
             int count = counts.getOrDefault(room.getId(), 0);
             if (!Integer.valueOf(count).equals(room.getNumberOfTable())) {
+                lease.checkpoint();
                 mongo.updateFirst(query(scope(room.getRestaurantId(), branches).and("id").is(room.getId())),
                         Update.update("numberOfTable", count).currentDate("updatedAt"), Room.class);
             }

@@ -45,19 +45,23 @@ Controller Express cập nhật `User.branchId` khi phân công và kiểm tra q
 
 ## Subscription và ghi đồng thời
 
-Mỗi thao tác dùng `restaurants.subscriptionId` và `subscriptionExpireTime` từ MongoDB. Gói tương ứng trong `subscriptions` phải còn hạn và có `manage_branch` trong `allowedRightKeys`. Model gói Express dùng liên kết và hạn trên Restaurant để thể hiện hiệu lực, không có cờ trạng thái riêng. POST và chuyển sang hoạt động đọc `numberOfBranch` từ gói. Hạn mức phải là số nguyên không âm do dữ liệu gói quy định. ID 5 tạo Restaurant với subscription rỗng, vì vậy cần có gói đã cấp trước khi gọi các endpoint Branch. Hành vi demo seed của Express không nằm trong luồng quản lý thông thường Java. [Model Subscription Express](https://github.com/dineaura/dineaura-be/blob/main/models/Subscription.js) · [Middleware quyền gói](https://github.com/dineaura/dineaura-be/blob/main/middlewares/rightMiddleware.js) · [API Subscription Express](https://github.com/dineaura/dineaura-be/blob/main/routers/api/subscription.route.js)
+Mỗi thao tác dùng `restaurants.subscriptionId` và `subscriptionExpireTime` từ MongoDB. Gói tương ứng trong `subscriptions` phải còn hạn và có `manage_branch` trong `allowedRightKeys`. POST và chuyển sang hoạt động đọc `numberOfBranch` từ gói. Hạn mức phải là số nguyên không âm do dữ liệu gói quy định.
+
+Khi Owner tạo nhà hàng, backend cấp gói dùng thử một tháng, tối đa 5 chi nhánh, có quyền quản lý chi nhánh, phòng và bàn. Nhà hàng cũ đang hoạt động, chưa từng dùng thử, chưa có thông tin gói và chưa có giao dịch mua chờ xử lý sẽ được cấp khi gọi API quản lý đủ điều kiện lần đầu. Gói đã hết hạn vẫn trả `409 SUBSCRIPTION_EXPIRED`.
 
 POST áp dụng điều kiện đếm của Express. Chỉ bản ghi đồng thời có `isDeleted:true` và `isActive:false` được loại khỏi quota. Do đó, xóa một chi nhánh vẫn mang cờ hoạt động sẽ giữ suất theo công thức cũ. `Restaurant.numberOfBranches` được đồng bộ từ kết quả đếm sau thao tác thay đổi. Quyết định hạn mức luôn đọc collection `branches`. Chưa xác minh được văn bản BR-05 về chính sách chính thức, và chưa tìm thấy RO01 hay RO01a–c. [Controller Express](https://github.com/dineaura/dineaura-be/blob/main/controllers/branch.controller.js)
 
-MongoDB standalone dùng collection `branch_mutation_locks` để tuần tự hóa tạo, cập nhật có gửi tên, đổi trạng thái và xóa theo từng Restaurant giữa các instance Java. Với POST và PUT có tên, kiểm tra trùng và ghi dữ liệu nằm trong cùng phạm vi khóa. Nếu phải chờ quá ba giây do khóa bận, API trả `409 BRANCH_MUTATION_BUSY`. Khóa không hết hạn tự động để tránh hai instance đồng thời ghi khi một lệnh chạy lâu. Nếu tiến trình dừng giữa chừng, quản trị viên cần xác nhận thao tác giữ khóa đã thực sự kết thúc trước khi giải phóng đúng bản ghi khóa theo `_id` và `token`. Nếu ghi Branch thành công nhưng bộ đếm chưa đồng bộ, lần ghi thành công tiếp theo tính lại từ collection. Các luồng khác nếu ghi trực tiếp vào collection `branches` cần dùng cùng cơ chế phối hợp để bảo đảm tên duy nhất và duy trì hạn mức. FIX-02 giữ dữ liệu cũ và chưa tạo unique index. Bước đó cần kiểm kê và xử lý nhóm tên trùng trước. Các luồng tạo dữ liệu con cần phối hợp quyền ghi theo Branch khi được tích hợp.
+MongoDB standalone dùng collection `branch_mutation_locks` để tuần tự hóa các thao tác ghi cần phối hợp theo từng nhà hàng giữa các instance Java. Với POST và PUT có tên, kiểm tra trùng và ghi dữ liệu nằm trong cùng phạm vi khóa. Nếu phải chờ quá ba giây do khóa bận, API trả `409 BRANCH_MUTATION_BUSY`.
+
+Khóa có hạn 60 giây theo đồng hồ MongoDB và được gia hạn mỗi 10 giây khi thao tác còn chạy. Lần ghi tiếp theo có thể lấy lại khóa sau khi hết hạn. Mỗi bước ghi được bảo vệ kiểm tra token và gia hạn trước khi chạy. Khi request mất khóa, bước tiếp theo dừng với `409 BRANCH_MUTATION_BUSY`. Giải phóng khóa cũng kiểm tra token. Một lệnh đã gửi tới MongoDB trước khi mất khóa vẫn có thể hoàn tất.
+
+Khóa từ phiên bản cũ thiếu `expiresAt` được thu hồi khi `acquiredAt` đã qua ít nhất 5 phút. Dừng các instance dùng cơ chế khóa cũ trước khi đưa phiên bản này nhận ghi trên cùng cơ sở dữ liệu. Nếu ghi Branch thành công nhưng bộ đếm chưa đồng bộ, lần ghi thành công tiếp theo tính lại từ collection. Các luồng ghi trực tiếp vào `branches` cần dùng chung cơ chế phối hợp để duy trì tên duy nhất và hạn mức.
 
 ### Điều kiện bổ sung unique index
 
 Controller Express cũ kiểm tra tên khi tạo bằng cặp `(restaurantId, name)` trên toàn bộ chi nhánh của Restaurant, gồm cả chi nhánh đã xóa mềm. [Controller Express](https://github.com/dineaura/dineaura-be/blob/main/controllers/branch.controller.js)
 
 Unique index trên `(restaurantId, name)` cần bao gồm cả chi nhánh đã xóa mềm vì các bản ghi đó vẫn giữ tên. Partial index chỉ áp dụng cho chi nhánh chưa xóa sẽ bỏ sót xung đột giữa chi nhánh đang dùng và chi nhánh đã xóa. Trước khi triển khai index, cần kiểm tra index hiện có và nhóm trùng theo cặp khóa trong dữ liệu thực tế, bao gồm bản ghi đã xóa mềm và bản ghi thiếu trường. Việc xử lý các nhóm trùng cần được quyết định trước khi tạo index. Khi đưa index vào sử dụng, backend cần ánh xạ lỗi trùng từ index này sang `409 DUPLICATE_BRANCH`. [MongoDB Unique Indexes](https://www.mongodb.com/docs/manual/core/index-unique/)
-
-FIX-01 cần duy trì quyền sở hữu độc quyền trong suốt bước kiểm tra và ghi, kể cả khi một tiến trình bị chậm hoặc phải phục hồi sau sự cố. Cơ chế giải phóng khóa phải tiếp tục xác thực token của tiến trình giữ khóa.
 
 ## Ví dụ cho frontend
 

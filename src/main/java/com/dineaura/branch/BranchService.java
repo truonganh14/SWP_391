@@ -84,8 +84,9 @@ public class BranchService {
             branch.setOpenningHours(request.openningHours().stream().map(BranchRequest.Hours::toModel).toList());
             branch.setCustomBankAccount(initialBank(request.customBankAccount(), restaurant));
             branch.setIsSeed(false);
+            lease.checkpoint();
             mongo.insert(branch);
-            syncCount(tenant);
+            syncCount(tenant, lease);
             return response(branch);
         }
     }
@@ -125,6 +126,7 @@ public class BranchService {
             if (!name.equals(current.getName())) {
                 requireUniqueName(tenant.restaurantId(), name, current.getId());
             }
+            lease.checkpoint();
             return response(change(scope, update));
         }
     }
@@ -167,8 +169,9 @@ public class BranchService {
             if (BRANCH_REFERENCES.stream().anyMatch(collection -> mongo.exists(reference, collection))) {
                 throw ApiException.conflict("BRANCH_HAS_DEPENDENCIES", "The branch still has related records.");
             }
+            lease.checkpoint();
             change(branchQuery(tenant, branch.getId()), Update.update("isDeleted", true).currentDate("updatedAt"));
-            syncCount(tenant);
+            syncCount(tenant, lease);
         }
     }
 
@@ -186,8 +189,9 @@ public class BranchService {
                         .and("isActive").is(true)), Branch.class);
                 subscriptions.requireAvailableSlot(plan, activeBranches);
             }
+            lease.checkpoint();
             change(branchQuery(tenant, branch.getId()), Update.update("isActive", active).currentDate("updatedAt"));
-            syncCount(tenant);
+            syncCount(tenant, lease);
         }
     }
 
@@ -243,9 +247,10 @@ public class BranchService {
                 .orOperator(where("isDeleted").ne(true), where("isActive").ne(false))), Branch.class);
     }
 
-    private void syncCount(TenantContext tenant) {
+    private void syncCount(TenantContext tenant, BranchMutationLock.Lease lease) {
         long count = countLiveBranches(tenant.restaurantId());
         var restaurant = query(where("id").is(tenant.restaurantId()).and("ownerId").is(tenant.userId()));
+        lease.checkpoint();
         mongo.updateFirst(restaurant, Update.update("numberOfBranches", Math.toIntExact(count))
                 .currentDate("updatedAt"), Restaurant.class);
     }
