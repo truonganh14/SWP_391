@@ -1,6 +1,7 @@
 import { Building2, ChevronRight, CircleOff, CreditCard, MapPin, Monitor, Plus, Search, UsersRound, X } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { branchListPath } from "../roomTable";
 import { BranchApiError, branchErrorMessage, branchService, days } from "../branch";
 import type { Branch, BranchManager } from "../branch";
 import { filterBranches } from "../branchForm";
@@ -268,6 +269,7 @@ export default function BranchManagementPage({ token, profile, dashboardPath, re
           })}</dl>
         </div>
         <footer className="branch-dialog-footer">
+          <Link className="button" to={`${branchListPath(dashboardPath)}/${encodeURIComponent(detail.id)}/rooms-tables`}>Quản lý phòng/bàn</Link>
           {owner && <>
             <button className="button branch-danger" type="button" onClick={() => open({ mode: "delete", id: detail.id })}>Xóa</button>
             <button className="button" type="button" onClick={() => open({ mode: "status", id: detail.id })}>{statusAction}</button>

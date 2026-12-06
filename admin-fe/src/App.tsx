@@ -10,6 +10,8 @@ import DashboardPage from "./pages/DashboardPage";
 import LoginPage from "./pages/LoginPage";
 import CreateRestaurantPage from "./pages/CreateRestaurantPage";
 import BranchManagementPage from "./pages/BranchManagementPage";
+import BranchRoomTablePage from "./pages/BranchRoomTablePage";
+import { branchListPath, managerRoomTableRoute, ownerRoomTableRoute, validBranchId } from "./roomTable";
 import type { BranchRecovery } from "./components/BranchForm";
 import RestaurantSettingsPage, { SettingsLoading } from "./pages/RestaurantSettingsPage";
 import { getOwnedRestaurant, RestaurantApiError, restaurantDashboard, restaurantErrorMessage } from "./restaurant";
@@ -55,6 +57,8 @@ export default function App() {
   const settingsRoute = matchPath("/:slug/dashboard/settings", pathname);
   const dashboardRoute = matchPath("/:slug/dashboard", pathname);
   const branchRoute = matchPath("/:slug/dashboard/branches", pathname);
+  const ownerRoomRoute = matchPath(ownerRoomTableRoute, pathname);
+  const managerRoomRoute = matchPath(managerRoomTableRoute, pathname);
   const inSettings = Boolean(settingsRoute || matchPath("/settings", pathname));
   const onLoginPage = Boolean(matchPath("/login", pathname));
   const token = session?.profile.role === "OWNER" ? session.accessToken : undefined;
@@ -62,7 +66,8 @@ export default function App() {
   const from = typeof state?.from === "string" ? state.from : "";
   const canReturn = ["/create-restaurant", "/settings", "/branches"].includes(from)
     || matchPath("/:slug/dashboard", from) || matchPath("/:slug/dashboard/settings", from)
-    || matchPath("/:slug/dashboard/branches", from);
+    || matchPath("/:slug/dashboard/branches", from) || matchPath(ownerRoomTableRoute, from);
+  const canReturnAsManager = from === "/branches" || matchPath(managerRoomTableRoute, from);
 
   useEffect(() => {
     if (!restoringToken) return;
@@ -152,7 +157,8 @@ export default function App() {
   function loginRoute() {
     if (!session) return <LoginPage onLogin={login}
       message={sessionExit === "expired" ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." : undefined} />;
-    return <Navigate to={canReturn && (token || (session.profile.role === "MANAGER" && from === "/branches")) ? from : "/dashboard"} replace />;
+    const returnToPage = token ? canReturn : session.profile.role === "MANAGER" && canReturnAsManager;
+    return <Navigate to={returnToPage ? from : "/dashboard"} replace />;
   }
 
   function allowLeavingSettings() {
@@ -237,13 +243,25 @@ export default function App() {
       onCreated={(profile) => afterCreate(profile, true)} onExisting={(profile) => afterCreate(profile, false)} />;
   }
 
-  function branches() {
+  function branches(roomTables = false) {
     if (!session) return toLogin;
     const owner = session.profile.role === "OWNER";
     if (!owner && session.profile.role !== "MANAGER") return <StatusPage title="Không có quyền truy cập"
       message="Tài khoản này không có quyền quản lý chi nhánh." dashboardPath={dashboardPath} />;
     if (owner && lookup.status !== "complete") return ownerStatus;
     if (owner && !restaurant) return <Navigate to="/create-restaurant" replace />;
+    if (roomTables) {
+      const route = owner ? ownerRoomRoute : managerRoomRoute;
+      if (!route || (owner && ownerRoomRoute?.params.slug !== restaurant?.slug)) return notFound;
+      const branchId = route.params.branchId;
+      if (!branchId || !validBranchId(branchId)) {
+        return <StatusPage title="Mã chi nhánh không hợp lệ"
+          message="Hãy chọn chi nhánh từ danh sách quản lý." dashboardPath={dashboardPath} />;
+      }
+      return <BranchRoomTablePage key={`${session.profile.id}/${branchId.toLowerCase()}`}
+        branchId={branchId.toLowerCase()} token={session.accessToken} dashboardPath={dashboardPath}
+        branchesPath={branchListPath(dashboardPath)} onExpired={expired} onNotice={setNotice} />;
+    }
     if (owner && !branchRoute) return <Navigate to={`${dashboardPath}/branches`} replace />;
     if (branchRoute && (!owner || branchRoute.params.slug !== restaurant?.slug)) return notFound;
     const profile = owner ? restaurant ?? undefined : undefined;
@@ -291,7 +309,10 @@ export default function App() {
           <Route path="/:slug/dashboard/settings" element={settings()} />
           <Route path="/branches" element={branches()} />
           <Route path="/:slug/dashboard/branches" element={branches()} />
-          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches"].includes(path)).map(({ path, label }) => (
+          <Route path={ownerRoomTableRoute} element={branches(true)} />
+          <Route path={managerRoomTableRoute} element={branches(true)} />
+          <Route path="/rooms-tables" element={<Navigate to="/branches" replace />} />
+          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/rooms-tables"].includes(path)).map(({ path, label }) => (
             <Route key={path} path={path} element={
               <StatusPage title={label} dashboardPath={dashboardPath} message="Tính năng này sẽ được triển khai ở các nhiệm vụ tiếp theo." />
             } />
