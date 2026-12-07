@@ -3,6 +3,7 @@ import { NavLink } from "react-router-dom";
 import { navigationGroups } from "../navigation";
 import { roleLabels } from "../auth";
 import type { AdminProfile } from "../auth";
+import { tablesDiagramPath } from "../tableStatus";
 import Dropdown from "./Dropdown";
 
 interface Props {
@@ -47,6 +48,7 @@ export default function Sidebar({ profile, dashboardPath, settingsPath, collapse
             <span className="group-label sidebar-label">{group.label}</span>
             {group.items.map(({ path, label, icon: Icon }) => (
               <NavLink key={path} to={path === "/dashboard" ? dashboardPath : path === "/settings" ? settingsPath
+                : path === "/dashboard/tables" ? tablesDiagramPath(dashboardPath)
                 : path === "/branches" && dashboardPath !== "/dashboard" ? `${dashboardPath}/branches` : path}
                 end={path !== "/branches"} className="nav-item" aria-label={label}
                 title={collapsed ? label : undefined} onClick={onNavigate}>

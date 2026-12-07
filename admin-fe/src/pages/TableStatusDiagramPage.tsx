@@ -1,0 +1,722 @@
+import {
+  Building2, ChevronRight, Clock3, LayoutGrid, QrCode, RefreshCw, Search, UsersRound,
+  UtensilsCrossed, Wifi, WifiOff, X,
+} from "lucide-react";
+import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import type { AdminProfile } from "../auth";
+import { BranchApiError, branchErrorMessage, branchService } from "../branch";
+import type { Branch, BranchManager } from "../branch";
+import BranchDialog, { BusyLabel } from "../components/BranchDialog";
+import TableQrDialog from "../components/TableQrDialog";
+import TableStatusDetailPanel from "../components/TableStatusDetailPanel";
+import type { RestaurantProfile } from "../restaurant";
+import { roomTableService } from "../roomTable";
+import type { Room } from "../roomTable";
+import { customerQrBase } from "../tableQr";
+import {
+  applyTableStatusEvent, buildRoomTabs, filterTableStatusItems, qrEntryForTableStatus,
+  reconcileSnapshot, tableStatusLabels, tableStatusService,
+} from "../tableStatus";
+import type {
+  StatusFilter, TableStatusEvent, TableStatusItem, TableStatusState,
+} from "../tableStatus";
+import { TableStatusRealtimeClient } from "../tableStatusRealtime";
+import type { RealtimeConnectionState } from "../tableStatusRealtime";
+import "../branch.css";
+import "../tableStatus.css";
+
+interface Props {
+  token: string;
+  profile: AdminProfile;
+  restaurant?: RestaurantProfile;
+  dashboardPath: string;
+  onExpired: () => void;
+  onNotice: (message: string) => void;
+}
+
+const TableStatusCard = memo(function TableStatusCard({
+  table, showRoom, selected, canViewQr, onSelect, onOpenQr,
+}: {
+  table: TableStatusItem;
+  showRoom: boolean;
+  selected: boolean;
+  canViewQr: boolean;
+  onSelect: (tableId: string) => void;
+  onOpenQr: (table: TableStatusItem) => void;
+}) {
+  const tone = table.tableStatus.toLowerCase();
+  const label = tableStatusLabels[table.tableStatus];
+
+  return (
+    <article
+      className={`ts-card ts-card-${tone}${selected ? " ts-card-selected" : ""}`}
+      aria-label={`${table.tableName}, ${label}`}
+    >
+      <button
+        type="button"
+        className="ts-card-select"
+        aria-pressed={selected}
+        onClick={() => onSelect(table.tableId)}
+      >
+        <div className="ts-card-top">
+          <h3>{table.tableName}</h3>
+          <span className={`ts-status-pill ts-pill-${tone}`}>
+            <span className="ts-dot" aria-hidden="true" />
+            {label}
+          </span>
+        </div>
+        <div className="ts-card-meta">
+          {showRoom && table.roomName && <span>{table.roomName}</span>}
+          <span>
+            <UsersRound size={13} aria-hidden="true" />{" "}
+            {table.capacity == null ? "Chưa rõ sức chứa" : `${table.capacity} người`}
+          </span>
+        </div>
+        {table.guestSessionOpen && (
+          <span className="ts-session-chip">
+            <Clock3 size={12} aria-hidden="true" /> Phiên khách đang mở
+          </span>
+        )}
+      </button>
+      {canViewQr && table.tableStatus !== "DISABLED" && (
+        <div className="ts-card-actions">
+          <button
+            type="button"
+            className="button button-small ts-card-qr"
+            aria-label={`Xem QR ${table.tableName}`}
+            onClick={() => onOpenQr(table)}
+          >
+            <QrCode size={14} aria-hidden="true" /> Xem QR
+          </button>
+        </div>
+      )}
+    </article>
+  );
+});
+
+export default function TableStatusDiagramPage({
+  token, profile, restaurant, dashboardPath, onExpired, onNotice,
+}: Props) {
+  const isOwner = profile.role === "OWNER";
+  const isOwnerOrManager = isOwner || profile.role === "MANAGER";
+  const canReleaseUnavailable = isOwnerOrManager || profile.role === "STAFF";
+
+  // Branch list (for OWNER / MANAGER) or single assigned branch (for STAFF / KDS)
+  const [branches, setBranches] = useState<Branch<BranchManager>[]>();
+  const [branchListError, setBranchListError] = useState("");
+  const [branchListAttempt, setBranchListAttempt] = useState(0);
+  const [selectedBranchId, setSelectedBranchId] = useState<string>(() =>
+    !isOwnerOrManager && profile.branchId ? profile.branchId : "");
+
+  // Branch snapshot & rooms
+  const [statusState, setStatusState] = useState<TableStatusState>();
+  const [rooms, setRooms] = useState<Room[]>([]);
+  const [snapshotLoading, setSnapshotLoading] = useState(false);
+  const [snapshotError, setSnapshotError] = useState("");
+  const [syncing, setSyncing] = useState(false);
+
+  // Filters & selection
+  const [selectedRoomId, setSelectedRoomId] = useState("ALL");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ALL");
+  const [searchInput, setSearchInput] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [selectedTableId, setSelectedTableId] = useState<string>();
+
+  // Realtime state
+  const [realtimeState, setRealtimeState] = useState<RealtimeConnectionState>("disconnected");
+  const [realtimeAccessError, setRealtimeAccessError] = useState("");
+
+  // QR dialog & release confirmation dialog
+  const [qrTable, setQrTable] = useState<TableStatusItem>();
+  const [releaseTarget, setReleaseTarget] = useState<TableStatusItem>();
+  const [releaseBusy, setReleaseBusy] = useState(false);
+  const [releaseError, setReleaseError] = useState("");
+
+  const snapshotRequest = useRef<AbortController>(null);
+  const releaseRequest = useRef<AbortController>(null);
+  const realtimeClient = useRef<TableStatusRealtimeClient | null>(null);
+  const snapshotInFlight = useRef(false);
+  const eventBuffer = useRef<TableStatusEvent[]>([]);
+  const activeBranchRef = useRef(selectedBranchId);
+  activeBranchRef.current = selectedBranchId;
+
+  const expire = useEffectEvent(() => {
+    realtimeClient.current?.disconnect();
+    realtimeClient.current = null;
+    onExpired();
+  });
+
+  // Debounce search input (200ms)
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(searchInput), 200);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
+
+  // Cleanup on unmount
+  useEffect(() => () => {
+    snapshotRequest.current?.abort();
+    releaseRequest.current?.abort();
+    realtimeClient.current?.disconnect();
+    realtimeClient.current = null;
+  }, []);
+
+  // Load accessible branches for OWNER / MANAGER
+  useEffect(() => {
+    if (!isOwnerOrManager) {
+      setBranches([]);
+      setSelectedBranchId(profile.branchId ?? "");
+      return;
+    }
+    const controller = new AbortController();
+    setBranchListError("");
+    void branchService.list(token, controller.signal).then((items) => {
+      if (controller.signal.aborted) return;
+      if (!Array.isArray(items)) throw new BranchApiError(502);
+      setBranches(items);
+      setSelectedBranchId((current) => {
+        if (current && items.some((b) => b.id === current)) return current;
+        const firstActive = items.find((b) => b.isActive === true);
+        return firstActive?.id ?? items[0]?.id ?? "";
+      });
+    }).catch((failure: unknown) => {
+      if (controller.signal.aborted) return;
+      if (failure instanceof BranchApiError && failure.status === 401) {
+        expire();
+        return;
+      }
+      setBranchListError(branchErrorMessage(failure));
+    });
+    return () => controller.abort();
+  }, [token, isOwnerOrManager, profile.branchId, branchListAttempt]);
+
+  // Snapshot loader (used on initial load, branch switch, manual Refresh, reconnect, and gap reconciliation)
+  const loadSnapshot = useCallback(async (branchId: string, background = false) => {
+    if (!branchId) return;
+    snapshotRequest.current?.abort();
+    const controller = new AbortController();
+    snapshotRequest.current = controller;
+    snapshotInFlight.current = true;
+    eventBuffer.current = [];
+    setSnapshotError("");
+    if (background) setSyncing(true);
+    else setSnapshotLoading(true);
+
+    try {
+      const snapshotPromise = tableStatusService.snapshot(token, controller.signal, branchId);
+      const roomsPromise = isOwnerOrManager
+        ? roomTableService(token, controller.signal).rooms(branchId).catch(() => null)
+        : Promise.resolve(null);
+      const [snapshot, fetchedRooms] = await Promise.all([snapshotPromise, roomsPromise]);
+      if (controller.signal.aborted || activeBranchRef.current !== branchId) return;
+
+      const buffered = eventBuffer.current;
+      eventBuffer.current = [];
+      snapshotInFlight.current = false;
+
+      if (fetchedRooms) setRooms(fetchedRooms);
+      else setRooms([]);
+
+      setStatusState((previous) => reconcileSnapshot(previous, snapshot, buffered));
+      setRealtimeAccessError("");
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      snapshotInFlight.current = false;
+      if (failure instanceof BranchApiError && failure.status === 401) {
+        expire();
+        return;
+      }
+      setSnapshotError(branchErrorMessage(failure));
+    } finally {
+      if (snapshotRequest.current === controller) snapshotRequest.current = null;
+      if (!controller.signal.aborted) {
+        setSnapshotLoading(false);
+        setSyncing(false);
+      }
+    }
+  }, [token, isOwnerOrManager]);
+
+  const handleIncomingEvent = useEffectEvent((event: TableStatusEvent) => {
+    if (event.branchId !== activeBranchRef.current) return;
+    if (snapshotInFlight.current) {
+      eventBuffer.current.push(event);
+      return;
+    }
+    let gapDetected = false;
+    setStatusState((current) => {
+      if (!current || current.branchId !== event.branchId) return current;
+      const result = applyTableStatusEvent(current, event);
+      gapDetected = result.needsReconciliation;
+      return result.state;
+    });
+    if (gapDetected) {
+      void loadSnapshot(event.branchId, true);
+    }
+  });
+
+  const handleReconnected = useEffectEvent((branchId: string) => {
+    if (branchId === activeBranchRef.current) {
+      void loadSnapshot(branchId, true);
+    }
+  });
+
+  // Maintain single WebSocket/STOMP client per token lifecycle
+  useEffect(() => {
+    if (!token) return;
+    const client = new TableStatusRealtimeClient({
+      token,
+      onStatusChange: setRealtimeState,
+      onEvent: handleIncomingEvent,
+      onReconnected: handleReconnected,
+      onAuthError: () => expire(),
+      onAccessError: (message) => setRealtimeAccessError(message),
+    });
+    realtimeClient.current = client;
+    if (activeBranchRef.current) {
+      client.subscribeBranch(activeBranchRef.current);
+    }
+    return () => {
+      client.disconnect();
+      if (realtimeClient.current === client) realtimeClient.current = null;
+    };
+  }, [token]);
+
+  // Switch branch: clear old selection & room filter, load new snapshot, switch STOMP subscription cleanly
+  useEffect(() => {
+    setSelectedTableId(undefined);
+    setSelectedRoomId("ALL");
+    setStatusFilter("ALL");
+    setQrTable(undefined);
+    setReleaseTarget(undefined);
+    setRealtimeAccessError("");
+    if (!selectedBranchId) {
+      setStatusState(undefined);
+      setRooms([]);
+      realtimeClient.current?.unsubscribeAll();
+      return;
+    }
+    setStatusState(undefined);
+    void loadSnapshot(selectedBranchId, false);
+    realtimeClient.current?.subscribeBranch(selectedBranchId);
+  }, [selectedBranchId, loadSnapshot]);
+
+  const selectedBranch = useMemo(
+    () => branches?.find((item) => item.id === selectedBranchId),
+    [branches, selectedBranchId],
+  );
+
+  const selectedBranchName = selectedBranch?.name ?? (selectedBranchId ? "Chi nhánh được phân công" : "");
+
+  const tables = statusState?.tables ?? [];
+  const summary = statusState?.summary ?? {
+    totalTables: 0, available: 0, occupied: 0, unavailable: 0, disabled: 0,
+  };
+
+  const roomTabs = useMemo(
+    () => buildRoomTabs(tables, rooms, selectedBranchId),
+    [tables, rooms, selectedBranchId],
+  );
+
+  // Reset selectedRoomId if room disappears after refresh
+  useEffect(() => {
+    if (selectedRoomId !== "ALL" && !roomTabs.some((room) => room.id === selectedRoomId)) {
+      setSelectedRoomId("ALL");
+    }
+  }, [selectedRoomId, roomTabs]);
+
+  const filteredTables = useMemo(
+    () => filterTableStatusItems(tables, { roomId: selectedRoomId, status: statusFilter, query: debouncedSearch }),
+    [tables, selectedRoomId, statusFilter, debouncedSearch],
+  );
+
+  const selectedTable = useMemo(
+    () => (selectedTableId ? tables.find((item) => item.tableId === selectedTableId) : undefined),
+    [tables, selectedTableId],
+  );
+
+  // QR Integration (reusing WF2-09 TableQrDialog & tableQrEntries)
+  const qrBase = customerQrBase(import.meta.env.VITE_CUSTOMER_BASE_URL, import.meta.env.PROD, window.location.origin);
+  const canViewQr = Boolean(isOwner && restaurant && selectedBranch && selectedBranch.restaurantId === restaurant.id);
+
+  const selectedTableQrUrl = useMemo(() => {
+    if (!canViewQr || !qrBase || !restaurant || !selectedBranch || !selectedTable) return undefined;
+    return qrEntryForTableStatus(qrBase, restaurant, selectedBranch, selectedTable)[0]?.url;
+  }, [canViewQr, qrBase, restaurant, selectedBranch, selectedTable]);
+
+  const qrDialogEntries = useMemo(() => {
+    if (!canViewQr || !qrBase || !restaurant || !selectedBranch || !qrTable) return [];
+    return qrEntryForTableStatus(qrBase, restaurant, selectedBranch, qrTable);
+  }, [canViewQr, qrBase, restaurant, selectedBranch, qrTable]);
+
+  const qrUnavailable = !qrBase
+    ? "Chưa cấu hình địa chỉ Customer Frontend hợp lệ để tạo mã QR."
+    : qrDialogEntries.length ? "" : "Bàn này hiện chưa đủ điều kiện tạo mã QR gọi món.";
+
+  const handleSelectTable = useCallback((tableId: string) => {
+    setSelectedTableId(tableId);
+  }, []);
+
+  const handleOpenQr = useCallback((item: TableStatusItem) => {
+    setQrTable(item);
+  }, []);
+
+  const handleCloseDetail = useCallback(() => {
+    setSelectedTableId(undefined);
+  }, []);
+
+  async function confirmReleaseTable() {
+    if (!releaseTarget || releaseBusy || releaseRequest.current) return;
+    const controller = new AbortController();
+    releaseRequest.current = controller;
+    setReleaseBusy(true);
+    setReleaseError("");
+    try {
+      await roomTableService(token, controller.signal).availability(releaseTarget.tableId, true);
+      if (controller.signal.aborted) return;
+      const targetName = releaseTarget.tableName;
+      setReleaseTarget(undefined);
+      onNotice(`Đã đánh dấu ${targetName} sang trạng thái trống.`);
+      void loadSnapshot(selectedBranchId, true);
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      if (failure instanceof BranchApiError && failure.status === 401) expire();
+      else setReleaseError(branchErrorMessage(failure));
+    } finally {
+      releaseRequest.current = null;
+      if (!controller.signal.aborted) setReleaseBusy(false);
+    }
+  }
+
+  const connectionBadge = syncing
+    ? { tone: "syncing", label: "Đang đồng bộ", icon: RefreshCw }
+    : realtimeState === "connected"
+      ? { tone: "connected", label: "Đang hoạt động", icon: Wifi }
+      : realtimeState === "reconnecting"
+        ? { tone: "reconnecting", label: "Đang kết nối lại", icon: WifiOff }
+        : realtimeState === "connecting"
+          ? { tone: "connecting", label: "Đang kết nối", icon: Wifi }
+          : { tone: "disconnected", label: "Mất kết nối", icon: WifiOff };
+  const ConnectionIcon = connectionBadge.icon;
+
+  const summaryCards: { key: StatusFilter; label: string; count: number; tone: string }[] = [
+    { key: "ALL", label: "Tất cả", count: summary.totalTables, tone: "all" },
+    { key: "OCCUPIED", label: "Có khách", count: summary.occupied, tone: "occupied" },
+    { key: "AVAILABLE", label: "Trống", count: summary.available, tone: "available" },
+    { key: "UNAVAILABLE", label: "Không khả dụng", count: summary.unavailable, tone: "unavailable" },
+    { key: "DISABLED", label: "Vô hiệu hóa", count: summary.disabled, tone: "disabled" },
+  ];
+
+  const isFiltered = selectedRoomId !== "ALL" || statusFilter !== "ALL" || debouncedSearch.trim().length > 0;
+  const noBranches = isOwnerOrManager
+    ? Boolean(branches && branches.length === 0)
+    : !selectedBranchId;
+
+  return (
+    <section className="branch-page ts-page">
+      <nav className="branch-breadcrumb" aria-label="Đường dẫn">
+        <Link to={dashboardPath}>Dashboard</Link>
+        <ChevronRight size={14} aria-hidden="true" />
+        <span aria-current="page">Bàn &amp; Đơn Hàng</span>
+      </nav>
+
+      <header className="ts-page-header">
+        <div>
+          <p className="branch-eyebrow">Vận hành thời gian thực</p>
+          <h1>Sơ Đồ Trạng Thái Bàn</h1>
+        </div>
+        <div
+          className={`ts-conn-badge ts-conn-${connectionBadge.tone}`}
+          role="status"
+          aria-live="polite"
+        >
+          <ConnectionIcon size={15} className={syncing ? "restaurant-spin" : undefined} aria-hidden="true" />
+          <span>{connectionBadge.label}</span>
+        </div>
+      </header>
+
+      {(realtimeState === "reconnecting" || realtimeState === "error") && selectedBranchId && (
+        <div className="ts-banner" role="status">
+          <WifiOff size={16} aria-hidden="true" />
+          <span>
+            {realtimeAccessError || "Đang mất kết nối realtime. Đang đồng bộ lại dữ liệu..."}
+          </span>
+        </div>
+      )}
+
+      {/* Top Toolbar */}
+      <div className="ts-toolbar">
+        <div className="ts-mode-tabs" role="tablist" aria-label="Chế độ vận hành">
+          <button type="button" role="tab" aria-selected="true" className="ts-mode-tab ts-mode-active">
+            <LayoutGrid size={15} aria-hidden="true" /> Phòng / Bàn
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected="false"
+            disabled
+            title="Chức năng Thực đơn thuộc WF3 chưa được triển khai"
+            className="ts-mode-tab"
+          >
+            <UtensilsCrossed size={15} aria-hidden="true" /> Thực đơn (WF3)
+          </button>
+        </div>
+
+        <div className="branch-search ts-search">
+          <Search size={17} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Tìm bàn"
+            placeholder="Tìm bàn..."
+            value={searchInput}
+            onChange={(event) => setSearchInput(event.target.value)}
+          />
+          {searchInput && (
+            <button
+              type="button"
+              className="branch-icon-button"
+              aria-label="Xóa tìm kiếm"
+              onClick={() => setSearchInput("")}
+            >
+              <X size={15} />
+            </button>
+          )}
+        </div>
+
+        {isOwnerOrManager ? (
+          <label className="ts-branch-select">
+            <Building2 size={16} aria-hidden="true" />
+            <select
+              aria-label="Chọn chi nhánh"
+              value={selectedBranchId}
+              disabled={!branches?.length}
+              onChange={(event) => setSelectedBranchId(event.target.value)}
+            >
+              {!branches?.length && <option value="">Chưa có chi nhánh</option>}
+              {branches?.map((branch) => (
+                <option key={branch.id} value={branch.id}>
+                  {branch.name}{branch.isActive === true ? "" : " (Vô hiệu hóa)"}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <div className="ts-branch-static">
+            <Building2 size={16} aria-hidden="true" />
+            <span>{selectedBranchName || "Chưa được phân công chi nhánh"}</span>
+          </div>
+        )}
+
+        <button
+          type="button"
+          className="button ts-refresh-btn"
+          disabled={!selectedBranchId || snapshotLoading || syncing}
+          onClick={() => void loadSnapshot(selectedBranchId, true)}
+        >
+          <RefreshCw size={15} className={syncing || snapshotLoading ? "restaurant-spin" : undefined} aria-hidden="true" />
+          Làm mới
+        </button>
+      </div>
+
+      {/* Main Content */}
+      {branchListError ? (
+        <div className="surface branch-empty">
+          <p role="alert">{branchListError}</p>
+          <button
+            type="button"
+            className="button primary"
+            onClick={() => setBranchListAttempt((value) => value + 1)}
+          >
+            Thử lại
+          </button>
+        </div>
+      ) : isOwnerOrManager && !branches ? (
+        <div className="ts-skeleton-wrap" role="status" aria-label="Đang tải danh sách chi nhánh">
+          <div className="surface branch-skeleton ts-skeleton-bar" aria-hidden="true" />
+          <div className="ts-skeleton-grid" aria-hidden="true">
+            {[1, 2, 3, 4].map((item) => <div key={item} className="surface branch-skeleton" />)}
+          </div>
+        </div>
+      ) : noBranches ? (
+        <div className="surface branch-empty">
+          <p>Chưa có chi nhánh.</p>
+          {isOwner && (
+            <Link className="button primary" to={`${dashboardPath}/branches`}>
+              Đi tới Quản Lý Chi Nhánh
+            </Link>
+          )}
+        </div>
+      ) : (
+        <div className="ts-workspace">
+          {/* LEFT: Room Tabs, Summary Cards, Table Grid */}
+          <div className="ts-left-pane">
+            {snapshotError ? (
+              <div className="surface branch-empty">
+                <p role="alert">Không thể tải trạng thái bàn. {snapshotError}</p>
+                <button
+                  type="button"
+                  className="button primary"
+                  onClick={() => void loadSnapshot(selectedBranchId, false)}
+                >
+                  Thử lại
+                </button>
+              </div>
+            ) : snapshotLoading && !statusState ? (
+              <div className="ts-skeleton-wrap" role="status" aria-label="Đang tải sơ đồ trạng thái bàn">
+                <div className="surface branch-skeleton ts-skeleton-bar" aria-hidden="true" />
+                <div className="ts-skeleton-grid" aria-hidden="true">
+                  {[1, 2, 3, 4, 5, 6].map((item) => <div key={item} className="surface branch-skeleton" />)}
+                </div>
+              </div>
+            ) : (
+              <>
+                {statusState && !statusState.branchActive && (
+                  <p className="ts-inactive-note">
+                    Chi nhánh đang ở trạng thái vô hiệu hóa — toàn bộ bàn hiển thị trạng thái Vô hiệu hóa.
+                  </p>
+                )}
+
+                {/* Room Navigation */}
+                <nav className="ts-room-tabs" aria-label="Lọc theo phòng">
+                  <button
+                    type="button"
+                    aria-pressed={selectedRoomId === "ALL"}
+                    className={`ts-room-tab${selectedRoomId === "ALL" ? " ts-room-active" : ""}`}
+                    onClick={() => setSelectedRoomId("ALL")}
+                  >
+                    <span>Tất cả</span>
+                    <small>{summary.totalTables}</small>
+                  </button>
+                  {roomTabs.map((room) => (
+                    <button
+                      type="button"
+                      key={room.id}
+                      aria-pressed={selectedRoomId === room.id}
+                      className={`ts-room-tab${selectedRoomId === room.id ? " ts-room-active" : ""}`}
+                      onClick={() => setSelectedRoomId(room.id)}
+                    >
+                      <span>{room.name}</span>
+                      <small>{room.occupiedTables}/{room.totalTables}</small>
+                    </button>
+                  ))}
+                </nav>
+
+                {/* Status Summary Cards (Branch-wide counts, clickable to filter) */}
+                <div className="ts-summary-grid" role="group" aria-label="Thống kê trạng thái bàn toàn chi nhánh">
+                  {summaryCards.map(({ key, label, count, tone }) => (
+                    <button
+                      type="button"
+                      key={key}
+                      aria-pressed={statusFilter === key}
+                      className={`surface ts-stat-card ts-stat-${tone}${statusFilter === key ? " ts-stat-selected" : ""}`}
+                      onClick={() => setStatusFilter((current) => (current === key && key !== "ALL" ? "ALL" : key))}
+                    >
+                      <strong>{count}</strong>
+                      <span>{label}</span>
+                    </button>
+                  ))}
+                </div>
+
+                {/* Filter Counter Caption */}
+                <div className="ts-grid-meta">
+                  <span>
+                    {isFiltered
+                      ? `Đang hiển thị ${filteredTables.length} / ${summary.totalTables} bàn`
+                      : `Tổng cộng ${summary.totalTables} bàn trong chi nhánh`}
+                  </span>
+                  {isFiltered && (
+                    <button
+                      type="button"
+                      className="ts-clear-filter"
+                      onClick={() => { setSelectedRoomId("ALL"); setStatusFilter("ALL"); setSearchInput(""); }}
+                    >
+                      Xóa bộ lọc
+                    </button>
+                  )}
+                </div>
+
+                {/* Table Cards Grid */}
+                {tables.length === 0 ? (
+                  <div className="surface branch-empty">
+                    <p>Chưa có phòng hoặc bàn.</p>
+                  </div>
+                ) : filteredTables.length === 0 ? (
+                  <div className="surface branch-empty">
+                    <p>Không tìm thấy bàn phù hợp.</p>
+                  </div>
+                ) : (
+                  <div className="ts-card-grid">
+                    {filteredTables.map((table) => (
+                      <TableStatusCard
+                        key={table.tableId}
+                        table={table}
+                        showRoom={selectedRoomId === "ALL"}
+                        selected={selectedTableId === table.tableId}
+                        canViewQr={canViewQr}
+                        onSelect={handleSelectTable}
+                        onOpenQr={handleOpenQr}
+                      />
+                    ))}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* RIGHT: Sticky Detail Panel on Desktop; Drawer Overlay on <= 1024px when table selected */}
+          <div className={`ts-right-pane${selectedTable ? " ts-right-open" : ""}`}>
+            <TableStatusDetailPanel
+              table={selectedTable}
+              branchName={selectedBranchName}
+              branchActive={statusState?.branchActive ?? true}
+              canViewQr={canViewQr}
+              qrUrl={selectedTableQrUrl}
+              canReleaseUnavailable={canReleaseUnavailable}
+              onClose={handleCloseDetail}
+              onOpenQr={handleOpenQr}
+              onRequestRelease={(item) => { setReleaseError(""); setReleaseTarget(item); }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* WF2-09 QR Modal */}
+      {qrTable && canViewQr && restaurant && selectedBranch && (
+        <TableQrDialog
+          mode="table"
+          title="QR gọi món theo bàn"
+          entries={qrDialogEntries}
+          unavailable={qrUnavailable}
+          restaurant={restaurant}
+          branchName={selectedBranch.name}
+          onClose={() => setQrTable(undefined)}
+        />
+      )}
+
+      {/* Confirmation Dialog for releasing an UNAVAILABLE (no open session) table */}
+      {releaseTarget && (
+        <BranchDialog
+          title="Đánh dấu bàn trống"
+          busy={releaseBusy}
+          onClose={() => { if (!releaseBusy) setReleaseTarget(undefined); }}
+        >
+          <div className="branch-dialog-body">
+            <p><strong>{releaseTarget.tableName}</strong></p>
+            <p>
+              Xác nhận chuyển trạng thái khả dụng của bàn sang <strong>Trống</strong>? Backend sẽ kiểm tra
+              điều kiện phiên khách trước khi xác nhận.
+            </p>
+            {releaseError && <p className="branch-issue" role="alert">{releaseError}</p>}
+          </div>
+          <footer className="branch-dialog-footer">
+            <button type="button" className="button" disabled={releaseBusy} onClick={() => setReleaseTarget(undefined)}>
+              Hủy
+            </button>
+            <button type="button" className="button primary" disabled={releaseBusy} onClick={() => void confirmReleaseTable()}>
+              <BusyLabel busy={releaseBusy}>Xác nhận</BusyLabel>
+            </button>
+          </footer>
+        </BranchDialog>
+      )}
+    </section>
+  );
+}

@@ -12,6 +12,8 @@ export interface AdminProfile {
   email: string;
   avatar: string | null;
   role: keyof typeof roleLabels;
+  restaurantId?: string | null;
+  branchId?: string | null;
 }
 
 export interface AdminSession {
@@ -19,7 +21,7 @@ export interface AdminSession {
   profile: AdminProfile;
 }
 
-const apiBase = (import.meta.env.VITE_API_BASE_URL || "http://localhost:3800")
+export const apiBase = (import.meta.env.VITE_API_BASE_URL || "http://localhost:3800")
   .replace(/\/+$/, "");
 const sessionKey = "dineaura.admin.accessToken";
 

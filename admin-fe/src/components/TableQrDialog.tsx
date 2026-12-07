@@ -1,4 +1,4 @@
-import { Download, Printer } from "lucide-react";
+import { Check, Copy, Download, Printer } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toDataURL } from "qrcode";
@@ -32,6 +32,7 @@ export default function TableQrDialog({ title, mode, entries, unavailable, resta
   const [images, setImages] = useState<QrImage[]>();
   const [failed, setFailed] = useState(false);
   const [printError, setPrintError] = useState(false);
+  const [copiedId, setCopiedId] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [omitted, setOmitted] = useState(new Set<string>());
   const printSurface = useRef<HTMLDivElement>(null);
@@ -110,7 +111,25 @@ export default function TableQrDialog({ title, mode, entries, unavailable, resta
               <a className="button" href={image.src} download={image.entry.filename}>
                 <Download size={16} aria-hidden="true" /> Tải PNG
               </a>
-              {mode === "table" && <a className="table-qr-link" href={image.entry.url} target="_blank" rel="noreferrer">Mở trang khách</a>}
+              {mode === "table" && (
+                <>
+                  <button
+                    type="button"
+                    className="button"
+                    onClick={() => {
+                      if (!navigator.clipboard) return;
+                      void navigator.clipboard.writeText(image.entry.url).then(() => {
+                        setCopiedId(image.entry.table.id);
+                        window.setTimeout(() => setCopiedId(undefined), 2500);
+                      }).catch(() => {});
+                    }}
+                  >
+                    {copiedId === image.entry.table.id ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
+                    {copiedId === image.entry.table.id ? "Đã sao chép" : "Sao chép link"}
+                  </button>
+                  <a className="table-qr-link" href={image.entry.url} target="_blank" rel="noreferrer">Mở trang khách</a>
+                </>
+              )}
             </div>)}
           </div>
         </fieldset>)}

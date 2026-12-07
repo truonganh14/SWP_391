@@ -27,6 +27,7 @@ export default function AdminLayout({ profile, dashboardPath, onLogout }: Props)
   const { pathname } = useLocation();
   const branchDetailMatch = matchBranchDetailPath(pathname);
   const pagePath = matchPath("/:slug/dashboard/settings", pathname) ? "/settings"
+    : matchPath("/:slug/dashboard/tables", pathname) || matchPath("/dashboard/tables", pathname) ? "/dashboard/tables"
     : branchDetailMatch ? "/branches"
     : matchPath("/:slug/dashboard/branches", pathname) ? "/branches"
     : matchPath("/:slug/dashboard", pathname) ? "/dashboard" : pathname.replace(/\/$/, "").toLowerCase();

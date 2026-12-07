@@ -6,7 +6,7 @@ import { Link } from "react-router-dom";
 import { pages } from "../navigation";
 
 const quickActions = [
-  { path: "/rooms-tables", title: "Bàn & Đơn hàng", description: "Xem tình trạng bàn.", tint: "terracotta" },
+  { path: "/dashboard/tables", title: "Bàn & Đơn hàng", description: "Xem tình trạng bàn.", tint: "terracotta" },
   { path: "/kds", title: "Màn hình bếp", description: "Theo dõi món đang nấu.", tint: "sand" },
   { path: "/menu", title: "Thực đơn gốc", description: "Cập nhật món và giá.", tint: "olive" },
   { path: "/payment-settings", title: "Cấu hình thanh toán", description: "Tài khoản nhận tiền, Casso.", tint: "sand" },

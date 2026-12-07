@@ -12,7 +12,7 @@ export const navigationGroups = [
     label: "Vận hành",
     items: [
       { path: "/branches", label: "Chi Nhánh", icon: Building2 },
-      { path: "/rooms-tables", label: "Bàn & Đơn Hàng", icon: Utensils },
+      { path: "/dashboard/tables", label: "Bàn & Đơn Hàng", icon: Utensils },
       { path: "/kds", label: "Màn Hình Bếp", icon: ChefHat },
       { path: "/menu", label: "Thực Đơn Gốc", icon: SquareMenu },
     ],
