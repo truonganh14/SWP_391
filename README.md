@@ -39,6 +39,28 @@ $env:SPRING_PROFILES_ACTIVE = 'dev'
 
 Profile `dev` bổ sung origin Admin vào danh sách `CORS_ORIGINS`. Khi biến này chưa được đặt, profile cho phép `http://localhost:3000` và `http://localhost:5173` cho frontend local cùng với `http://localhost:3001`. Các môi trường khác dùng danh sách `CORS_ORIGINS` hiện có, mặc định là `http://localhost:3000`. Khai báo origin chính xác theo scheme, hostname và cổng. CORS hỗ trợ GET, POST, PUT, PATCH, DELETE, OPTIONS và các header Authorization, Content-Type, Accept.
 
+## MongoDB Atlas cho môi trường phát triển
+
+Profile `atlas` dùng Spring Data MongoDB để kết nối tới `dineaura_dev`. Đặt `MONGODB_URI` trong môi trường của backend bằng URI `mongodb+srv://` mà backend Express dùng cho `CONNECTION_STRING`. Spring Boot đọc biến môi trường trực tiếp. `.env.example` là file mẫu.
+
+Trong PowerShell ở thư mục dự án, nhập URI qua lời nhắc ẩn và chạy backend:
+
+```powershell
+$env:MONGODB_URI = [System.Net.NetworkCredential]::new('', (Read-Host 'MongoDB Atlas URI' -AsSecureString)).Password
+$env:SPRING_PROFILES_ACTIVE = 'dev,atlas'
+.\mvnw.cmd spring-boot:run
+```
+
+Profile `dev` bật CORS cho Admin Frontend. Trong terminal thứ hai, chạy `npm.cmd run dev` từ `admin-fe`, rồi mở `http://localhost:3001`. Xem trạng thái MongoDB tại `http://localhost:3800/actuator/health/readiness`. Sau khi khởi động lại Windows, nhập lại URI trong terminal backend nếu phiên chạy chưa được cấp biến môi trường.
+
+Để xác minh Atlas từ backend, chạy lệnh sau trong terminal đã đặt `MONGODB_URI`:
+
+```powershell
+.\mvnw.cmd '-Dtest=MongoAtlasCheck' test
+```
+
+Lệnh gửi `ping` và đọc tối đa một document `branches` qua `MongoTemplate`. Kết quả chỉ hiển thị trạng thái, còn dữ liệu trả về được dùng để kiểm tra mapping `Branch`. Có thể dùng tài khoản Atlas có quyền `read` trên `dineaura_dev` để chạy phép kiểm tra. Nếu bị timeout, kiểm tra IP Access List của cluster và quyền của database user.
+
 ## MongoDB và kiểm thử phục hồi
 
 - URI mặc định là `mongodb://localhost:27017/dineaura`. Đặt `MONGODB_URI` để đổi URI hoặc ghi đè các tùy chọn driver.
