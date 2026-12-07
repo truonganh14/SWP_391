@@ -59,7 +59,12 @@ const messages: Record<string, string> = {
   BRANCH_HAS_DEPENDENCIES: "Chi nhánh đang có dữ liệu liên quan và chưa thể xóa.",
   RESTAURANT_INACTIVE: "Nhà hàng đang ngừng hoạt động.",
   RESTAURANT_NOT_FOUND: "Không tìm thấy nhà hàng.",
+  BRANCH_NOT_FOUND: "Không tìm thấy chi nhánh trong phạm vi truy cập.",
+  INVALID_ID: "Mã chi nhánh không hợp lệ.",
   MANAGER_ALREADY_ASSIGNED: "Quản lý này đã được phân công cho chi nhánh.",
+  INVALID_CASSO_TOKEN: "Token Casso không hợp lệ hoặc chứa ký tự điều khiển.",
+  CASSO_KEY_UNAVAILABLE: "Máy chủ chưa cấu hình khóa mã hóa Casso (CASSO_MASTER_KEY).",
+  CASSO_TOKEN_CRYPTO_ERROR: "Không thể giải mã cấu hình Casso trên máy chủ.",
 };
 
 export class BranchApiError extends Error {

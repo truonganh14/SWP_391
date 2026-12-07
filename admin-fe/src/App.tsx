@@ -4,14 +4,24 @@ import { Link, matchPath, Navigate, Route, Routes, useBlocker, useLocation, useN
 import { InvalidAdminSessionError, readAccessToken, signOut, storeAccessToken, verifyAdminSession } from "./auth";
 import type { AdminSession } from "./auth";
 import AdminLayout from "./components/AdminLayout";
+import BranchDetailLayout from "./components/BranchDetailLayout";
 import UnsavedSettingsDialog from "./components/UnsavedSettingsDialog";
 import { pages } from "./navigation";
 import DashboardPage from "./pages/DashboardPage";
 import LoginPage from "./pages/LoginPage";
 import CreateRestaurantPage from "./pages/CreateRestaurantPage";
 import BranchManagementPage from "./pages/BranchManagementPage";
+import BranchMenuPage from "./pages/BranchMenuPage";
 import BranchRoomTablePage from "./pages/BranchRoomTablePage";
-import { branchListPath, managerRoomTableRoute, ownerRoomTableRoute, validBranchId } from "./roomTable";
+import BranchStaffPage from "./pages/BranchStaffPage";
+import BranchReportsPage from "./pages/BranchReportsPage";
+import BranchActivityPage from "./pages/BranchActivityPage";
+import BranchSettingsPage from "./pages/BranchSettingsPage";
+import {
+  branchDetailPath, defaultBranchModule, managerBranchDetailRoute,
+  matchBranchDetailPath, ownerBranchDetailRoute,
+} from "./branchDetail";
+import { branchListPath, validBranchId } from "./roomTable";
 import type { BranchRecovery } from "./components/BranchForm";
 import RestaurantSettingsPage, { SettingsLoading } from "./pages/RestaurantSettingsPage";
 import { getOwnedRestaurant, RestaurantApiError, restaurantDashboard, restaurantErrorMessage } from "./restaurant";
@@ -57,17 +67,17 @@ export default function App() {
   const settingsRoute = matchPath("/:slug/dashboard/settings", pathname);
   const dashboardRoute = matchPath("/:slug/dashboard", pathname);
   const branchRoute = matchPath("/:slug/dashboard/branches", pathname);
-  const ownerRoomRoute = matchPath(ownerRoomTableRoute, pathname);
-  const managerRoomRoute = matchPath(managerRoomTableRoute, pathname);
+  const branchDetailMatch = matchBranchDetailPath(pathname);
   const inSettings = Boolean(settingsRoute || matchPath("/settings", pathname));
   const onLoginPage = Boolean(matchPath("/login", pathname));
   const token = session?.profile.role === "OWNER" ? session.accessToken : undefined;
   const dashboardPath = restaurant ? restaurantDashboard(restaurant.slug) : "/dashboard";
   const from = typeof state?.from === "string" ? state.from : "";
+  const fromBranchDetail = matchBranchDetailPath(from);
   const canReturn = ["/create-restaurant", "/settings", "/branches"].includes(from)
-    || matchPath("/:slug/dashboard", from) || matchPath("/:slug/dashboard/settings", from)
-    || matchPath("/:slug/dashboard/branches", from) || matchPath(ownerRoomTableRoute, from);
-  const canReturnAsManager = from === "/branches" || matchPath(managerRoomTableRoute, from);
+    || Boolean(matchPath("/:slug/dashboard", from) || matchPath("/:slug/dashboard/settings", from)
+      || matchPath("/:slug/dashboard/branches", from) || fromBranchDetail);
+  const canReturnAsManager = from === "/branches" || fromBranchDetail?.scope === "manager";
 
   useEffect(() => {
     if (!restoringToken) return;
@@ -243,31 +253,20 @@ export default function App() {
       onCreated={(profile) => afterCreate(profile, true)} onExisting={(profile) => afterCreate(profile, false)} />;
   }
 
-  function branches(roomTables = false) {
+  function branches() {
     if (!session) return toLogin;
     const owner = session.profile.role === "OWNER";
     if (!owner && session.profile.role !== "MANAGER") return <StatusPage title="Không có quyền truy cập"
       message="Tài khoản này không có quyền quản lý chi nhánh." dashboardPath={dashboardPath} />;
     if (owner && lookup.status !== "complete") return ownerStatus;
     if (owner && !restaurant) return <Navigate to="/create-restaurant" replace />;
-    if (roomTables) {
-      const route = owner ? ownerRoomRoute : managerRoomRoute;
-      if (!route || (owner && ownerRoomRoute?.params.slug !== restaurant?.slug)) return notFound;
-      const branchId = route.params.branchId;
-      if (!branchId || !validBranchId(branchId)) {
-        return <StatusPage title="Mã chi nhánh không hợp lệ"
-          message="Hãy chọn chi nhánh từ danh sách quản lý." dashboardPath={dashboardPath} />;
-      }
-      return <BranchRoomTablePage key={`${session.profile.id}/${branchId.toLowerCase()}`}
-        branchId={branchId.toLowerCase()} token={session.accessToken} dashboardPath={dashboardPath}
-        branchesPath={branchListPath(dashboardPath)} qrRestaurant={owner ? restaurant ?? undefined : undefined}
-        onExpired={expired} onNotice={setNotice} />;
-    }
     if (owner && !branchRoute) return <Navigate to={`${dashboardPath}/branches`} replace />;
     if (branchRoute && (!owner || branchRoute.params.slug !== restaurant?.slug)) return notFound;
     const profile = owner ? restaurant ?? undefined : undefined;
     const userId = session.profile.id;
-    const restored = branchRecovery.current?.userId === userId && branchRecovery.current.restaurantId === profile?.id
+    const restored = branchRecovery.current?.userId === userId
+      && branchRecovery.current.restaurantId === profile?.id
+      && !branchRecovery.current.draft.id
       ? branchRecovery.current.draft : undefined;
     return <BranchManagementPage key={`${userId}/${profile?.id ?? ""}`} token={session.accessToken}
       profile={profile} dashboardPath={dashboardPath} recovery={restored}
@@ -277,6 +276,63 @@ export default function App() {
         expired();
       }} onNotice={setNotice} />;
   }
+
+  function branchDetail(scoped: boolean) {
+    if (!session) return toLogin;
+    const owner = session.profile.role === "OWNER";
+    if (!owner && session.profile.role !== "MANAGER") return <StatusPage title="Không có quyền truy cập"
+      message="Tài khoản này không có quyền quản lý chi nhánh." dashboardPath={dashboardPath} />;
+    if (owner && lookup.status !== "complete") return ownerStatus;
+    if (owner && !restaurant) return <Navigate to="/create-restaurant" replace />;
+    if (!branchDetailMatch) return notFound;
+    if (scoped && (!owner || branchDetailMatch.slug !== restaurant?.slug)) return notFound;
+    if (!scoped && owner) {
+      return <Navigate to={branchDetailPath(dashboardPath, branchDetailMatch.branchId, branchDetailMatch.module)} replace />;
+    }
+    const branchId = branchDetailMatch.branchId;
+    if (!validBranchId(branchId)) {
+      return <StatusPage title="Mã chi nhánh không hợp lệ"
+        message="Hãy chọn chi nhánh từ danh sách quản lý." dashboardPath={dashboardPath} />;
+    }
+    const normalizedBranchId = branchId.toLowerCase();
+    const profile = owner ? restaurant ?? undefined : undefined;
+    const userId = session.profile.id;
+    const restored = branchRecovery.current?.userId === userId
+      && branchRecovery.current.restaurantId === profile?.id
+      && branchRecovery.current.draft.id === normalizedBranchId
+      ? branchRecovery.current.draft : undefined;
+    return (
+      <BranchDetailLayout
+        key={`${userId}/${normalizedBranchId}`}
+        branchId={normalizedBranchId}
+        token={session.accessToken}
+        role={session.profile.role}
+        restaurant={profile}
+        dashboardPath={dashboardPath}
+        branchesPath={branchListPath(dashboardPath)}
+        recovery={restored}
+        onRecoveryReady={() => { branchRecovery.current = null; }}
+        onExpired={(draft) => {
+          branchRecovery.current = draft ? { userId, restaurantId: profile?.id, draft } : null;
+          expired();
+        }}
+        onNotice={setNotice}
+      />
+    );
+  }
+
+  const branchDetailChildRoutes = (
+    <>
+      <Route index element={<Navigate to={defaultBranchModule} replace />} />
+      <Route path="menu" element={<BranchMenuPage />} />
+      <Route path="rooms-tables" element={<BranchRoomTablePage />} />
+      <Route path="staff" element={<BranchStaffPage />} />
+      <Route path="reports" element={<BranchReportsPage />} />
+      <Route path="activity" element={<BranchActivityPage />} />
+      <Route path="settings" element={<BranchSettingsPage />} />
+      <Route path="*" element={notFound} />
+    </>
+  );
 
   if (restoringToken) {
     return <main className="login-page"><section className="surface status-page">
@@ -310,8 +366,12 @@ export default function App() {
           <Route path="/:slug/dashboard/settings" element={settings()} />
           <Route path="/branches" element={branches()} />
           <Route path="/:slug/dashboard/branches" element={branches()} />
-          <Route path={ownerRoomTableRoute} element={branches(true)} />
-          <Route path={managerRoomTableRoute} element={branches(true)} />
+          <Route path={ownerBranchDetailRoute} element={branchDetail(true)}>
+            {branchDetailChildRoutes}
+          </Route>
+          <Route path={managerBranchDetailRoute} element={branchDetail(false)}>
+            {branchDetailChildRoutes}
+          </Route>
           <Route path="/rooms-tables" element={<Navigate to="/branches" replace />} />
           {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/rooms-tables"].includes(path)).map(({ path, label }) => (
             <Route key={path} path={path} element={

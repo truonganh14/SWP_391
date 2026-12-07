@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { matchPath, Outlet, useLocation } from "react-router-dom";
 import type { AdminProfile } from "../auth";
 import { pages } from "../navigation";
-import { managerRoomTableRoute, ownerRoomTableRoute } from "../roomTable";
+import { matchBranchDetailPath } from "../branchDetail";
 import Header from "./Header";
 import Sidebar from "./Sidebar";
 
@@ -25,8 +25,9 @@ function initialCollapsed() {
 
 export default function AdminLayout({ profile, dashboardPath, onLogout }: Props) {
   const { pathname } = useLocation();
+  const branchDetailMatch = matchBranchDetailPath(pathname);
   const pagePath = matchPath("/:slug/dashboard/settings", pathname) ? "/settings"
-    : matchPath(ownerRoomTableRoute, pathname) || matchPath(managerRoomTableRoute, pathname) ? "/rooms-tables"
+    : branchDetailMatch ? "/branches"
     : matchPath("/:slug/dashboard/branches", pathname) ? "/branches"
     : matchPath("/:slug/dashboard", pathname) ? "/dashboard" : pathname.replace(/\/$/, "").toLowerCase();
   const settingsPath = dashboardPath === "/dashboard" ? "/settings" : `${dashboardPath}/settings`;

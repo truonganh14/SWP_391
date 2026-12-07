@@ -1,9 +1,8 @@
-import { ArrowLeft, Building2, CalendarDays, ChevronRight, CircleCheck, Ellipsis, LayoutGrid, Plus, Search, UsersRound } from "lucide-react";
+import { Building2, CalendarDays, CircleCheck, Ellipsis, LayoutGrid, Plus, Search, UsersRound } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { Link } from "react-router-dom";
-import { BranchApiError, branchErrorMessage, branchService } from "../branch";
-import type { Branch } from "../branch";
+import { BranchApiError, branchErrorMessage } from "../branch";
+import { useBranchDetail } from "../components/BranchDetailLayout";
 import Dropdown from "../components/Dropdown";
 import RoomTableDialog from "../components/RoomTableDialog";
 import type { RoomTableAction } from "../components/RoomTableDialog";
@@ -11,17 +10,8 @@ import TableQrDialog from "../components/TableQrDialog";
 import { joinRoomTables, moveDestinations, mutationNeedsReload, roomTableService, tableIsFree, tableOperates } from "../roomTable";
 import type { RoomWithTables, Table } from "../roomTable";
 import { customerQrBase, tableQrEntries } from "../tableQr";
-import type { QrRestaurant, QrScope } from "../tableQr";
+import type { QrScope } from "../tableQr";
 import "../roomTable.css";
-
-const branchTabs = [
-  "Quản lý menu", "Quản lý phòng/bàn", "Quản lý nhân sự", "Báo cáo & thống kê", "Lịch sử hoạt động", "Cài đặt chi nhánh",
-];
-
-interface PageData {
-  branch: Branch;
-  rooms: RoomWithTables[];
-}
 
 function Summary({ rooms, active }: { rooms: RoomWithTables[]; active: boolean }) {
   const all = rooms.flatMap(({ tables }) => tables);
@@ -110,11 +100,10 @@ function RoomSection({ room, tables, branchActive, canMove, onAction, onQr }: {
   </article>;
 }
 
-export default function BranchRoomTablePage({ branchId, token, dashboardPath, branchesPath, qrRestaurant, onExpired, onNotice }: {
-  branchId: string; token: string; dashboardPath: string; branchesPath: string; qrRestaurant?: QrRestaurant;
-  onExpired: () => void; onNotice: (message: string) => void;
-}) {
-  const [data, setData] = useState<PageData>();
+export default function BranchRoomTablePage() {
+  const { branch, token, isOwner, restaurant, onExpired, onNotice } = useBranchDetail();
+  const qrRestaurant = isOwner ? restaurant : undefined;
+  const [rooms, setRooms] = useState<RoomWithTables[]>();
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [showHidden, setShowHidden] = useState(false);
@@ -126,18 +115,18 @@ export default function BranchRoomTablePage({ branchId, token, dashboardPath, br
   const [actionError, setActionError] = useState("");
   const [uncertain, setUncertain] = useState(false);
   const write = useRef<AbortController>(null);
-  const expire = useEffectEvent(onExpired);
+  const expire = useEffectEvent(() => onExpired());
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    setRooms(undefined);
+    setLoadError("");
     void (async () => {
       try {
-        const branch = await branchService.detail(token, signal, branchId);
-        if (branch?.id !== branchId || branch.isDeleted === true) throw new BranchApiError(404, "BRANCH_NOT_FOUND");
         const api = roomTableService(token, signal);
-        const [rooms, tables] = await Promise.all([api.rooms(branch.id), api.tables(branch.id)]);
-        if (!signal.aborted) setData({ branch, rooms: joinRoomTables(branch, rooms, tables) });
+        const [roomList, tableGroups] = await Promise.all([api.rooms(branch.id), api.tables(branch.id)]);
+        if (!signal.aborted) setRooms(joinRoomTables(branch, roomList, tableGroups));
       } catch (failure) {
         if (signal.aborted) return;
         if (failure instanceof BranchApiError && failure.status === 401) expire();
@@ -146,12 +135,12 @@ export default function BranchRoomTablePage({ branchId, token, dashboardPath, br
       }
     })();
     return () => controller.abort();
-  }, [token, branchId, attempt]);
+  }, [token, branch.id, branch.restaurantId, attempt]);
 
   useEffect(() => () => write.current?.abort(), []);
 
   function refresh() {
-    setData(undefined);
+    setRooms(undefined);
     setLoadError("");
     setAttempt((value) => value + 1);
   }
@@ -189,19 +178,19 @@ export default function BranchRoomTablePage({ branchId, token, dashboardPath, br
     }
   }
 
-  const branchActive = data?.branch.isActive === true;
-  const rooms = data?.rooms ?? [];
-  const canViewQr = !!data && !!qrRestaurant && data.branch.restaurantId === qrRestaurant.id;
+  const branchActive = branch.isActive === true;
+  const loadedRooms = rooms ?? [];
+  const canViewQr = Boolean(rooms && qrRestaurant && branch.restaurantId === qrRestaurant.id);
   const qrBase = customerQrBase(import.meta.env.VITE_CUSTOMER_BASE_URL, import.meta.env.PROD, window.location.origin);
-  const qrEntries = useMemo(() => qrBase && qrRestaurant && data && qrScope
-    ? tableQrEntries(qrBase, qrRestaurant, data.branch, data.rooms, qrScope) : [], [qrBase, qrRestaurant, data, qrScope]);
+  const qrEntries = useMemo(() => qrBase && qrRestaurant && rooms && qrScope
+    ? tableQrEntries(qrBase, qrRestaurant, branch, rooms, qrScope) : [], [qrBase, qrRestaurant, branch, rooms, qrScope]);
   const qrMode = qrScope?.tableId ? "table" : qrScope?.roomId ? "room" : "branch";
   const qrUnavailable = !qrBase ? "Chưa cấu hình địa chỉ Customer Frontend hợp lệ để tạo mã QR."
     : qrEntries.length ? "" : qrMode === "table" ? "Bàn này hiện chưa đủ điều kiện tạo mã QR."
       : "Không có bàn đang hoạt động đủ điều kiện tạo mã QR.";
   const normalize = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("đ", "d");
   const queryKey = normalize(query.trim());
-  const visible = rooms.filter((room) => showHidden || room.isActive === true).map((room) => ({
+  const visible = loadedRooms.filter((room) => showHidden || room.isActive === true).map((room) => ({
     room,
     matchesName: normalize(room.name).includes(queryKey),
     tables: room.tables.filter((table) => (showHidden || table.isActive === true)
@@ -212,28 +201,14 @@ export default function BranchRoomTablePage({ branchId, token, dashboardPath, br
   function sections(active: boolean) {
     return visible.filter(({ room }) => (room.isActive === true) === active).map(({ room, tables }) =>
       <RoomSection key={room.id} room={room} tables={tables} branchActive={branchActive}
-        canMove={branchActive && moveDestinations(rooms, room).length > 0} onAction={setAction}
+        canMove={branchActive && moveDestinations(loadedRooms, room).length > 0} onAction={setAction}
         onQr={canViewQr ? setQrScope : undefined} />);
   }
 
-  return <section className="branch-page room-table-page">
-    <nav className="branch-breadcrumb" aria-label="Đường dẫn">
-      <Link to={dashboardPath}>Dashboard</Link><ChevronRight size={14} aria-hidden="true" />
-      <Link to={branchesPath}>Chi Nhánh</Link><ChevronRight size={14} aria-hidden="true" />
-      <span aria-current="page">{data?.branch.name ?? "Quản lý phòng/bàn"}</span>
-    </nav>
-    <header className="rt-page-header">
-      <Link className="button" to={branchesPath}><ArrowLeft size={16} /> Quay lại danh sách chi nhánh</Link>
-      <h1>{data?.branch.name ?? "Quản lý phòng/bàn"}</h1>
-    </header>
-    <nav aria-label="Chức năng chi nhánh" className="rt-tabs">
-      {branchTabs.map((tab) => tab === "Quản lý phòng/bàn"
-        ? <span aria-current="page" key={tab}>{tab}</span>
-        : <span aria-disabled="true" title="Chưa triển khai" key={tab}>{tab}</span>)}
-    </nav>
+  return <div className="room-table-page bd-content">
     {loadError ? <div className="surface branch-empty"><p role="alert">{loadError}</p>
       <button type="button" className="button" onClick={refresh}>Thử lại</button>
-    </div> : !data ? <div className="surface rt-room" role="status" aria-label="Đang tải khu vực và bàn">
+    </div> : !rooms ? <div className="surface rt-room" role="status" aria-label="Đang tải khu vực và bàn">
       <div className="branch-skeleton" aria-hidden="true" />
       <div className="rt-table-grid" aria-hidden="true">{[1, 2, 3].map((item) => <div className="branch-skeleton" key={item} />)}</div>
     </div> : <>
@@ -264,11 +239,11 @@ export default function BranchRoomTablePage({ branchId, token, dashboardPath, br
         <h2 id="rt-hidden-title">Đã ẩn</h2>{sections(false)}
       </section>}
     </>}
-    {action && data && <RoomTableDialog action={action} rooms={rooms} branchId={data.branch.id} busy={busy}
+    {action && rooms && <RoomTableDialog action={action} rooms={rooms} branchId={branch.id} busy={busy}
       error={actionError} uncertain={uncertain} onClose={close} onSubmit={(request, message) => void mutate(request, message)} />}
-    {qrScope && canViewQr && qrRestaurant && data && <TableQrDialog mode={qrMode}
+    {qrScope && canViewQr && qrRestaurant && rooms && <TableQrDialog mode={qrMode}
       title={qrMode === "table" ? "QR gọi món theo bàn" : qrMode === "room" ? "QR khu vực" : "QR chi nhánh"}
-      entries={qrEntries} unavailable={qrUnavailable} restaurant={qrRestaurant} branchName={data.branch.name}
+      entries={qrEntries} unavailable={qrUnavailable} restaurant={qrRestaurant} branchName={branch.name}
       onClose={() => setQrScope(undefined)} />}
-  </section>;
+  </div>;
 }

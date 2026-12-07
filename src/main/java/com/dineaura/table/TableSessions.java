@@ -14,10 +14,12 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -28,6 +30,80 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 class TableSessions {
     private static final String SESSIONS = "guestsessions";
     private final MongoTemplate mongo;
+
+    record OpenSession(String id, String tableId, String branchId, double priority, Instant createdAt) {}
+
+    record OpenResult(OpenSession session, boolean created) {}
+
+    Map<String, OpenSession> openSessions(String restaurantId, String branchId, Collection<String> tableIds) {
+        if (tableIds.isEmpty()) {
+            return Map.of();
+        }
+        var filter = where("restaurantId").is(new ObjectId(restaurantId))
+                .and("branchId").is(new ObjectId(branchId))
+                .and("tableId").in(tableIds.stream().map(ObjectId::new).toList())
+                .and("endedAt").isNull();
+        var lookup = oldest(filter);
+        lookup.fields().include("_id", "tableId", "branchId", "priority", "createdAt");
+        Map<String, OpenSession> result = new HashMap<>();
+        for (Document session : mongo.find(lookup, Document.class, SESSIONS)) {
+            String tableId = id(session, "tableId");
+            if (branchId.equals(id(session, "branchId"))) {
+                result.putIfAbsent(tableId, toOpenSession(session));
+            }
+        }
+        return result;
+    }
+
+    Optional<OpenSession> openSession(Table table) {
+        var lookup = oldest(openScope(table));
+        lookup.fields().include("_id", "tableId", "branchId", "priority", "createdAt");
+        Document session = mongo.findOne(lookup, Document.class, SESSIONS);
+        return session == null ? Optional.empty() : Optional.of(toOpenSession(session));
+    }
+
+    OpenResult openIfAbsent(Table table) {
+        Optional<OpenSession> existing = openSession(table);
+        if (existing.isPresent()) {
+            return new OpenResult(existing.get(), false);
+        }
+        Document inserted = mongo.findAndModify(oldest(openScope(table)),
+                newSession().setOnInsert("updatedAt", new Date()),
+                FindAndModifyOptions.options().upsert(true).returnNew(true), Document.class, SESSIONS);
+        return new OpenResult(toOpenSession(inserted), true);
+    }
+
+    boolean closeOpenSession(Table table, String expectedSessionId, BranchMutationLock.Lease lease) {
+        Criteria scope = openScope(table);
+        if (expectedSessionId != null && !expectedSessionId.isBlank()) {
+            scope = scope.and("_id").is(new ObjectId(expectedSessionId));
+        }
+        Document session = mongo.findOne(oldest(scope), Document.class, SESSIONS);
+        if (session == null) {
+            return false;
+        }
+        ObjectId sessionId = session.getObjectId("_id");
+        List<ObjectId> orders = mongo.findDistinct(query(tenantBranch(table).and("guestSessionId").is(sessionId)),
+                "_id", "orders", ObjectId.class);
+        if (!orders.isEmpty() && mongo.exists(query(where("orderId").in(orders).and("status").ne("cancelled")),
+                "orderitems")) {
+            throw ApiException.conflict("NOT_PAYMENT_YET", "The table has active order items.");
+        }
+        lease.checkpoint();
+        var result = mongo.updateFirst(query(openScope(table).and("_id").is(sessionId)),
+                Update.update("endedAt", new Date()).currentDate("updatedAt"), SESSIONS);
+        return result.getModifiedCount() > 0;
+    }
+
+    private static OpenSession toOpenSession(Document session) {
+        return new OpenSession(
+                id(session, "_id"),
+                id(session, "tableId"),
+                id(session, "branchId"),
+                priority(session),
+                date(session, "createdAt")
+        );
+    }
 
     Map<String, Double> priorities(String restaurantId, List<Table> tables) {
         if (tables.isEmpty()) {

@@ -7,11 +7,14 @@ import com.dineaura.common.tenant.TenantContext;
 import com.dineaura.common.tenant.TenantService;
 import com.dineaura.restaurant.Restaurant;
 import com.dineaura.restaurant.RestaurantStatus;
+import com.dineaura.table.TableStatus;
+import com.dineaura.table.TableStatusService;
+import com.dineaura.table.TableStatusTrigger;
 import com.dineaura.user.Role;
 import com.dineaura.user.User;
-import lombok.RequiredArgsConstructor;
 import org.bson.Document;
 import org.bson.types.ObjectId;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.aggregation.AggregationUpdate;
@@ -32,7 +35,6 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 import static org.springframework.data.mongodb.core.query.Query.query;
 
 @Service
-@RequiredArgsConstructor
 public class BranchService {
     private static final List<String> BRANCH_REFERENCES = List.of("rooms", "tables", "users", "orders",
             "payments", "guestsessions", "branchmenuitems", "branchmenuitemsoldouts", "tasknotifs");
@@ -40,6 +42,22 @@ public class BranchService {
     private final TenantService tenants;
     private final BranchSubscription subscriptions;
     private final BranchMutationLock mutations;
+    private final TableStatusService tableStatus;
+
+    @Autowired
+    public BranchService(MongoTemplate mongo, TenantService tenants, BranchSubscription subscriptions,
+                         BranchMutationLock mutations, TableStatusService tableStatus) {
+        this.mongo = mongo;
+        this.tenants = tenants;
+        this.subscriptions = subscriptions;
+        this.mutations = mutations;
+        this.tableStatus = tableStatus;
+    }
+
+    BranchService(MongoTemplate mongo, TenantService tenants, BranchSubscription subscriptions,
+                  BranchMutationLock mutations) {
+        this(mongo, tenants, subscriptions, mutations, null);
+    }
 
     public List<BranchResponse<BranchResponse.Manager>> list() {
         TenantContext tenant = tenants.currentContext();
@@ -189,9 +207,16 @@ public class BranchService {
                         .and("isActive").is(true)), Branch.class);
                 subscriptions.requireAvailableSlot(plan, activeBranches);
             }
+            Map<String, TableStatus> previous = tableStatus == null
+                    ? Map.of()
+                    : tableStatus.captureBranchTableStatuses(tenant.restaurantId(), branch.getId());
             lease.checkpoint();
             change(branchQuery(tenant, branch.getId()), Update.update("isActive", active).currentDate("updatedAt"));
             syncCount(tenant, lease);
+            if (tableStatus != null) {
+                tableStatus.publishBranchTablesStatusChanged(tenant.restaurantId(), branch.getId(),
+                        previous, TableStatusTrigger.BRANCH_STATUS_CHANGED);
+            }
         }
     }
 

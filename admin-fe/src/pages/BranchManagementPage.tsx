@@ -1,19 +1,18 @@
 import { Building2, ChevronRight, CircleOff, CreditCard, MapPin, Monitor, Plus, Search, UsersRound, X } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { branchListPath } from "../roomTable";
-import { BranchApiError, branchErrorMessage, branchService, days } from "../branch";
+import { BranchApiError, branchErrorMessage, branchService } from "../branch";
 import type { Branch, BranchManager } from "../branch";
+import { branchDetailPath } from "../branchDetail";
 import { filterBranches } from "../branchForm";
 import type { BranchFilter } from "../branchForm";
-import BranchDialog, { BusyLabel } from "../components/BranchDialog";
+import BranchDialog from "../components/BranchDialog";
 import BranchForm from "../components/BranchForm";
 import type { BranchRecovery } from "../components/BranchForm";
 import { getOwnedRestaurant, RestaurantApiError } from "../restaurant";
 import type { RestaurantProfile } from "../restaurant";
 import "../branch.css";
 
-type Screen = { mode: "create" } | { mode: "detail" | "edit" | "status" | "delete" | "managers"; id: string };
 type ListState = { items: Branch<BranchManager>[] } | { error: unknown };
 
 const filters: [BranchFilter, string][] = [["all", "Tất cả"], ["active", "Hoạt động"], ["inactive", "Vô hiệu hóa"]];
@@ -63,17 +62,12 @@ export default function BranchManagementPage({ token, profile, dashboardPath, re
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<BranchFilter>("all");
   const [restored, setRestored] = useState(recovery);
-  const [screen, setScreen] = useState<Screen | undefined>(() => recovery
-    ? recovery.id ? { mode: "edit", id: recovery.id } : { mode: "create" } : undefined);
-  const [detail, setDetail] = useState<Branch>();
-  const [detailError, setDetailError] = useState("");
-  const [detailAttempt, setDetailAttempt] = useState(0);
+  const [creating, setCreating] = useState(() => Boolean(recovery && !recovery.id));
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const mutation = useRef<AbortController>(null);
   const liveDraft = useRef<BranchRecovery>(undefined);
   const onDraftChange = useCallback((draft?: BranchRecovery) => { liveDraft.current = draft; }, []);
-  const selectedId = screen && "id" in screen ? screen.id : undefined;
   const expire = useEffectEvent(() => onExpired(liveDraft.current ?? restored));
   const consumeRecovery = useEffectEvent(onRecoveryReady);
   const items = list && "items" in list ? list.items : undefined;
@@ -116,19 +110,6 @@ export default function BranchManagementPage({ token, profile, dashboardPath, re
     return () => controller.abort();
   }, [token, owner, listAttempt]);
 
-  useEffect(() => {
-    if (!selectedId) return;
-    const controller = new AbortController();
-    void branchService.detail(token, controller.signal, selectedId).then((result) => {
-      if (!controller.signal.aborted) setDetail(result);
-    }).catch((failure: unknown) => {
-      if (controller.signal.aborted) return;
-      if (failure instanceof BranchApiError && failure.status === 401) expire();
-      else setDetailError(branchErrorMessage(failure));
-    });
-    return () => controller.abort();
-  }, [token, selectedId, detailAttempt]);
-
   function refresh() {
     setList(undefined);
     setQuotaError("");
@@ -136,32 +117,33 @@ export default function BranchManagementPage({ token, profile, dashboardPath, re
     setListAttempt((attempt) => attempt + 1);
   }
 
-  function open(next?: Screen) {
+  function openCreate() {
     if (mutation.current) return;
-    const nextId = next && "id" in next ? next.id : undefined;
-    if (nextId !== selectedId) {
-      setDetail(undefined);
-      setDetailError("");
-    }
     setRestored(undefined);
     setError("");
-    setScreen(next);
+    setCreating(true);
   }
 
-  async function mutate(action: (signal: AbortSignal) => Promise<unknown>, notice: string, draft?: BranchRecovery) {
+  function closeCreate() {
+    if (mutation.current) return;
+    setRestored(undefined);
+    setError("");
+    setCreating(false);
+  }
+
+  async function createBranch(changes: Parameters<typeof branchService.create>[2], draft?: BranchRecovery) {
     if (mutation.current) return;
     const controller = new AbortController();
     mutation.current = controller;
     setError("");
     setBusy(true);
     try {
-      await action(controller.signal);
+      await branchService.create(token, controller.signal, changes);
       if (controller.signal.aborted) return;
-      setScreen(undefined);
-      setDetail(undefined);
+      setCreating(false);
       setRestored(undefined);
       refresh();
-      onNotice(notice);
+      onNotice("Đã tạo chi nhánh.");
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof BranchApiError && failure.status === 401) onExpired(draft);
@@ -176,12 +158,6 @@ export default function BranchManagementPage({ token, profile, dashboardPath, re
   const expired = expiry && expiry.getTime() <= Date.now();
   const createBlocked = Boolean(expired || quota?.status === "inactive"
     || (listError instanceof BranchApiError && (listError.status === 403 || listError.code?.startsWith("SUBSCRIPTION_"))));
-  const add = () => open({ mode: "create" });
-  const managers = items?.find(({ id }) => id === selectedId)?.managerIds ?? [];
-  const statusAction = detail?.isActive ? "Khóa chi nhánh" : "Mở khóa chi nhánh";
-  const title = screen?.mode === "create" ? "Thêm Chi Nhánh Mới" : screen?.mode === "edit" ? "Chỉnh sửa chi nhánh"
-    : screen?.mode === "delete" ? "Xóa chi nhánh" : screen?.mode === "status" ? statusAction
-      : screen?.mode === "managers" ? "Phân công Manager" : "Chi tiết chi nhánh";
 
   return <section className="branch-page">
     <nav className="branch-breadcrumb" aria-label="Đường dẫn">
@@ -190,7 +166,7 @@ export default function BranchManagementPage({ token, profile, dashboardPath, re
     <header className="branch-page-header">
       <div><p className="branch-eyebrow">Hệ thống</p><h1>Quản Lý Chi Nhánh</h1>
         <p>Tổng quan trạng thái, nhân sự và thiết bị của toàn hệ thống chi nhánh.</p></div>
-      {owner && <button type="button" className="button primary" disabled={createBlocked} onClick={add}>
+      {owner && <button type="button" className="button primary" disabled={createBlocked} onClick={openCreate}>
         <Plus size={18} /> Thêm Chi Nhánh
       </button>}
     </header>
@@ -233,73 +209,18 @@ export default function BranchManagementPage({ token, profile, dashboardPath, re
             {branch.address && <p><MapPin size={15} aria-hidden="true" />{branch.address}</p>}
             {branch.managerIds.length > 0 && <p><UsersRound size={15} aria-hidden="true" /><ManagerNames managers={branch.managerIds} /></p>}
           </div>
-          <button className="button" type="button" aria-label={`Quản lý ${branch.name}`} onClick={() => open({ mode: "detail", id: branch.id })}>
+          <Link className="button" to={branchDetailPath(dashboardPath, branch.id)} aria-label={`Quản lý ${branch.name}`}>
             Quản lý <ChevronRight size={16} />
-          </button>
+          </Link>
         </li>)}
       </ul> : matching && <div className="surface branch-empty">
         <p>{items?.length ? "Không tìm thấy chi nhánh phù hợp." : owner
           ? "Nhà hàng chưa có chi nhánh nào." : "Bạn chưa được phân công chi nhánh nào."}</p>
-        {!items?.length && owner && <button className="button primary" type="button" disabled={createBlocked} onClick={add}>Tạo chi nhánh đầu tiên</button>}
+        {!items?.length && owner && <button className="button primary" type="button" disabled={createBlocked} onClick={openCreate}>Tạo chi nhánh đầu tiên</button>}
       </div>}
-    {screen && <BranchDialog title={title} busy={busy} onClose={() => open()}>
-      {screen.mode === "create" ? <BranchForm owner={owner} recovery={restored} busy={busy} error={error} onCancel={() => open()} onDraftChange={onDraftChange}
-        onSubmit={(changes, draft) => void mutate((signal) => branchService.create(token, signal, changes), "Đã tạo chi nhánh.", draft)} />
-      : !detail ? <div className="branch-dialog-body">
-        {detailError ? <><p role="alert">{detailError}</p><button className="button" type="button"
-          onClick={() => { setDetailError(""); setDetailAttempt((attempt) => attempt + 1); }}>Thử lại</button></>
-          : <p role="status">Đang tải chi tiết chi nhánh…</p>}
-      </div> : screen.mode === "edit" ? <BranchForm branch={detail} owner={owner} recovery={restored} busy={busy} error={error}
-        onCancel={() => open({ mode: "detail", id: detail.id })} onDraftChange={onDraftChange}
-        onSubmit={(changes, draft) => void mutate((signal) => branchService.update(token, signal, detail.id, changes), "Đã lưu chi nhánh.", draft)} />
-      : screen.mode === "detail" ? <>
-        <div className="branch-dialog-body">
-          <div className="branch-detail-heading"><h3>{detail.name}</h3><StatusBadge active={detail.isActive} /></div>
-          <dl className="branch-details">
-            <div><dt>Địa chỉ</dt><dd>{detail.address || "—"}</dd></div>
-            <div><dt>Số điện thoại</dt><dd>{detail.phone || "—"}</dd></div>
-            <div><dt>Manager</dt><dd><ManagerNames managers={managers} /></dd></div>
-            <div><dt>Tài khoản ngân hàng</dt><dd>{[detail.customBankAccount?.bankName, detail.customBankAccount?.accountName]
-              .filter(Boolean).join(" · ") || "Chưa có thông tin"}</dd></div>
-          </dl>
-          <h3>Giờ mở cửa</h3>
-          <dl className="branch-details branch-detail-hours">{days.map(([day, label]) => {
-            const hour = detail.openningHours?.find(({ dayOfWeek }) => dayOfWeek === day);
-            return <div key={day}><dt>{label}</dt><dd>{hour ? `${hour.openTime} – ${hour.closeTime}` : "Đóng cửa"}</dd></div>;
-          })}</dl>
-        </div>
-        <footer className="branch-dialog-footer">
-          <Link className="button" to={`${branchListPath(dashboardPath)}/${encodeURIComponent(detail.id)}/rooms-tables`}>Quản lý phòng/bàn</Link>
-          {owner && <>
-            <button className="button branch-danger" type="button" onClick={() => open({ mode: "delete", id: detail.id })}>Xóa</button>
-            <button className="button" type="button" onClick={() => open({ mode: "status", id: detail.id })}>{statusAction}</button>
-            <button className="button" type="button" onClick={() => open({ mode: "managers", id: detail.id })}>Phân công Manager</button>
-          </>}
-          <button className="button primary" type="button" onClick={() => open({ mode: "edit", id: detail.id })}>Chỉnh sửa</button>
-        </footer>
-      </> : screen.mode === "managers" ? <>
-        <div className="branch-dialog-body"><h3>{detail.name}</h3>
-          <p>Manager hiện tại · <ManagerNames managers={managers} /></p>
-          <p>Để chọn Manager mới, cần API tìm kiếm tài khoản đủ điều kiện trong nhà hàng. API hiện tại hỗ trợ ghi nhận phân công khi có tài khoản hợp lệ.</p>
-        </div>
-        <footer className="branch-dialog-footer"><button type="button" className="button"
-          onClick={() => open({ mode: "detail", id: detail.id })}>Quay lại</button></footer>
-      </> : <>
-        <div className="branch-dialog-body">
-          <p><strong>{detail.name}</strong></p>
-          <p>{screen.mode === "delete" ? "Chi nhánh sẽ được xóa mềm và biến mất khỏi danh sách. Backend sẽ kiểm tra dữ liệu liên quan trước khi xóa."
-            : detail.isActive ? "Chi nhánh sẽ chuyển sang trạng thái vô hiệu hóa." : "Chi nhánh sẽ trở lại trạng thái hoạt động nếu gói dịch vụ cho phép."}</p>
-          {error && <p className="branch-issue" role="alert">{error}</p>}
-        </div>
-        <footer className="branch-dialog-footer">
-          <button className="button" type="button" disabled={busy} onClick={() => open({ mode: "detail", id: detail.id })}>Hủy</button>
-          <button className="button primary" type="button" disabled={busy} onClick={() => {
-            if (screen.mode === "delete") void mutate((signal) => branchService.remove(token, signal, detail.id), "Đã xóa chi nhánh.");
-            else void mutate((signal) => branchService.status(token, signal, detail.id, !detail.isActive),
-              detail.isActive ? "Đã khóa chi nhánh." : "Đã mở khóa chi nhánh.");
-          }}><BusyLabel busy={busy}>{screen.mode === "delete" ? "Xác nhận xóa" : statusAction}</BusyLabel></button>
-        </footer>
-      </>}
+    {creating && <BranchDialog title="Thêm Chi Nhánh Mới" busy={busy} onClose={closeCreate}>
+      <BranchForm owner={owner} recovery={restored} busy={busy} error={error} onCancel={closeCreate} onDraftChange={onDraftChange}
+        onSubmit={(changes, draft) => void createBranch(changes, draft)} />
     </BranchDialog>}
   </section>;
 }

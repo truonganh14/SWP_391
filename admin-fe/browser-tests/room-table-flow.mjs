@@ -84,8 +84,7 @@ try {
   await button("Đăng nhập").click();
   await page.waitForURL(/\/dashboard$/);
   await page.getByRole("link", { name: "Chi Nhánh", exact: true }).click();
-  await button(`Quản lý ${owner.branch.name}`).click();
-  await dialog.getByRole("link", { name: "Quản lý phòng/bàn" }).click();
+  await page.getByRole("link", { name: `Quản lý ${owner.branch.name}`, exact: true }).click();
   await page.waitForURL(/\/rooms-tables$/);
   await page.getByRole("heading", { name: owner.branch.name, level: 1, exact: true }).waitFor();
   const roomUrl = page.url();

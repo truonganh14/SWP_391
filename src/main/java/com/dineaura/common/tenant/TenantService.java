@@ -72,6 +72,14 @@ public class TenantService {
         return access.requireBranch(id);
     }
 
+    public Branch requireBranchForUser(com.dineaura.security.AuthUser user, String id) {
+        return access.requireBranchForUser(user, id);
+    }
+
+    public TenantContext resolveContextForUser(com.dineaura.security.AuthUser user) {
+        return resolver.resolveForUser(user);
+    }
+
     public Room requireRoom(String id) {
         return access.requireRoom(id);
     }

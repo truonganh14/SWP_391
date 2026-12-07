@@ -34,6 +34,13 @@ class TenantResolver {
         return context;
     }
 
+    TenantContext resolveForUser(AuthUser user) {
+        if (user == null) {
+            throw denied();
+        }
+        return resolve(user);
+    }
+
     private TenantContext resolve(AuthUser user) {
         String userId = objectId(user.id());
         if (user.role() == null) {

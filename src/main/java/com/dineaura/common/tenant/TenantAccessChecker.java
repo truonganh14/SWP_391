@@ -62,6 +62,16 @@ public class TenantAccessChecker {
         return requireScopedBranch(operationalTenant(), id);
     }
 
+    Branch requireBranchForUser(com.dineaura.security.AuthUser user, String id) {
+        TenantContext tenant = resolver.resolveForUser(user);
+        if (tenant.scope() != TenantContext.Scope.RESTAURANT
+                && tenant.scope() != TenantContext.Scope.ASSIGNED_BRANCHES
+                && tenant.scope() != TenantContext.Scope.KITCHEN) {
+            throw denied();
+        }
+        return requireScopedBranch(tenant, id);
+    }
+
     Room requireRoom(String id) {
         TenantContext tenant = operationalTenant();
         Room room = requireFound(queries.room(objectId(id), tenant));

@@ -67,17 +67,17 @@ try {
   await dialog.getByLabel("Số tài khoản").fill("000001");
   const before = branchRequests.filter((method) => method === "POST").length;
   await button("Tạo chi nhánh").dblclick();
-  await button("Quản lý Hội An").waitFor();
+  await page.getByRole("link", { name: "Quản lý Hội An", exact: true }).waitFor();
   assert.equal(branchRequests.filter((method) => method === "POST").length, before + 1);
   assert.equal(await page.locator(".branch-stat").filter({ hasText: "Chi nhánh hoạt động" }).locator("strong").textContent(), "1");
   await page.getByText("Đã tạo chi nhánh.", { exact: true }).waitFor();
 
   await page.getByRole("searchbox", { name: "Tìm chi nhánh" }).fill("nguyen hue");
-  await button("Quản lý Hội An").waitFor();
+  await page.getByRole("link", { name: "Quản lý Hội An", exact: true }).waitFor();
   await button("Vô hiệu hóa").click();
   await page.getByText("Không tìm thấy chi nhánh phù hợp.").waitFor();
   await button("Hoạt động").click();
-  await button("Quản lý Hội An").waitFor();
+  await page.getByRole("link", { name: "Quản lý Hội An", exact: true }).waitFor();
   await button("Xóa tìm kiếm").click();
   await button("Tất cả").click();
 
@@ -103,38 +103,33 @@ try {
   assert.equal(await dialog.getByLabel("Địa chỉ").inputValue(), "Đường khác");
   await dialog.getByLabel("Tên chi nhánh").fill("Đà Nẵng");
   await button("Tạo chi nhánh").click();
-  await button("Quản lý Đà Nẵng").waitFor();
+  await page.getByRole("link", { name: "Quản lý Đà Nẵng", exact: true }).waitFor();
 
-  await button("Quản lý Hội An").click();
-  await dialog.getByText("09:00 – 19:00").waitFor();
-  await dialog.getByText("Ngân hàng kiểm thử · DineAura").waitFor();
-  assert.equal(await dialog.getByText("000001", { exact: true }).count(), 0);
-  await button("Chỉnh sửa").click();
-  assert.equal(await button("Lưu").isDisabled(), true);
-  await dialog.getByLabel("Địa chỉ").fill("Bến Bạch Đằng");
-  await dialog.getByLabel("Giờ mở cửa Thứ Hai").fill("10:00");
-  await dialog.getByLabel("Cập nhật tài khoản ngân hàng").check();
-  await dialog.getByLabel("Tên chủ tài khoản").fill("DineAura Hội An");
-  await button("Lưu").click();
-  await page.getByText("Bến Bạch Đằng").waitFor();
+  await page.getByRole("link", { name: "Quản lý Hội An", exact: true }).click();
+  await page.waitForURL(/\/rooms-tables$/);
+  await page.getByRole("link", { name: "Cài đặt chi nhánh", exact: true }).click();
+  await page.waitForURL(/\/settings$/);
+  await page.getByText("Ngân hàng kiểm thử").first().waitFor();
+  assert.equal(await page.getByText("000001", { exact: true }).count(), 0);
+  assert.equal(await button("Lưu thay đổi").isDisabled(), true);
+  await page.getByLabel("Địa chỉ *").fill("Bến Bạch Đằng");
+  await page.getByLabel("Giờ mở cửa Thứ Hai").fill("10:00");
+  await button("Lưu thay đổi").click();
+  await page.getByText("Đã lưu thông tin chi nhánh.", { exact: true }).waitFor();
+  await page.getByText("Bến Bạch Đằng").first().waitFor();
 
-  await button("Quản lý Hội An").click();
-  await dialog.getByText("10:00 – 19:00").waitFor();
-  await dialog.getByText("Ngân hàng kiểm thử · DineAura Hội An").waitFor();
   await button("Khóa chi nhánh").click();
-  await button("Khóa chi nhánh").click();
-  await button("Vô hiệu hóa").click();
-  await page.locator(".branch-stat").filter({ hasText: "Vô hiệu hóa" }).getByText("1", { exact: true }).waitFor();
-  await button("Quản lý Hội An").click();
+  await button("Khóa chi nhánh", dialog).click();
+  await page.getByText("Đã khóa chi nhánh.", { exact: true }).waitFor();
   await button("Mở khóa chi nhánh").click();
-  await button("Mở khóa chi nhánh").click();
-  await button("Hoạt động").click();
-  await button("Quản lý Hội An").click();
-  await button("Xóa").click();
-  await button("Xác nhận xóa").click();
+  await button("Mở khóa chi nhánh", dialog).click();
+  await page.getByText("Đã mở khóa chi nhánh.", { exact: true }).waitFor();
+  await button("Xóa chi nhánh").click();
+  await button("Xác nhận xóa", dialog).click();
   await page.getByText("Đã xóa chi nhánh.", { exact: true }).waitFor();
-  await button("Quản lý Đà Nẵng").waitFor();
-  assert.equal(await button("Quản lý Hội An").count(), 0);
+  await page.waitForURL(/\/dashboard\/branches$/);
+  await page.getByRole("link", { name: "Quản lý Đà Nẵng", exact: true }).waitFor();
+  assert.equal(await page.getByRole("link", { name: "Quản lý Hội An", exact: true }).count(), 0);
   await page.getByText("2 suất chi nhánh đã dùng").waitFor();
 
   const wrongUrl = new URL("/different-tenant/dashboard/branches", frontend);
@@ -143,7 +138,7 @@ try {
   await page.getByRole("heading", { name: "Không tìm thấy trang" }).waitFor();
   assert.equal(branchRequests.length, count);
   await page.goto(branchUrl);
-  await button("Quản lý Đà Nẵng").waitFor();
+  await page.getByRole("link", { name: "Quản lý Đà Nẵng", exact: true }).waitFor();
 
   const listEndpoint = `${backend}/api/branches/`;
   const disconnectList = (route) => route.request().method() === "GET" ? route.abort() : route.continue();
@@ -152,7 +147,7 @@ try {
   await page.getByRole("alert").filter({ hasText: "Không thể kết nối máy chủ" }).waitFor();
   await page.unroute(listEndpoint, disconnectList);
   await button("Thử lại").click();
-  await button("Quản lý Đà Nẵng").waitFor();
+  await page.getByRole("link", { name: "Quản lý Đà Nẵng", exact: true }).waitFor();
 
   await button("Thêm Chi Nhánh").click();
   await dialog.getByLabel("Tên chi nhánh").fill("Chi nhánh khôi phục");
@@ -172,7 +167,7 @@ try {
   assert.equal(await dialog.getByLabel("Tên chi nhánh").inputValue(), "Chi nhánh khôi phục");
   assert.equal(await dialog.getByLabel("Địa chỉ").inputValue(), "Địa chỉ khôi phục");
   await button("Tạo chi nhánh").click();
-  await button("Quản lý Chi nhánh khôi phục").waitFor();
+  await page.getByRole("link", { name: "Quản lý Chi nhánh khôi phục", exact: true }).waitFor();
 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.getByRole("link", { name: "Cài Đặt Hệ Thống", exact: true }).click();
