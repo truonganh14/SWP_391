@@ -47,6 +47,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/liveness",
                                 "/actuator/health/readiness", "/actuator/health/mongo").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/restaurants/bank-account").hasRole("OWNER")
                         .requestMatchers(HttpMethod.POST, "/api/restaurants/").hasRole("OWNER")
                         .requestMatchers(HttpMethod.PUT, "/api/restaurants/").hasRole("OWNER")
                         .requestMatchers(HttpMethod.GET, "/api/restaurants/owned").hasRole("OWNER")

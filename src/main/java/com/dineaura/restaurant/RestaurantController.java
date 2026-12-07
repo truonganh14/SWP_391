@@ -1,6 +1,8 @@
 package com.dineaura.restaurant;
 
 import com.dineaura.common.ApiResponse;
+import com.dineaura.restaurant.dto.DefaultBankAccountRequest;
+import com.dineaura.restaurant.dto.DefaultBankAccountResponse;
 import com.dineaura.restaurant.dto.RestaurantProfileRequest;
 import com.dineaura.restaurant.dto.RestaurantResponse;
 import io.swagger.v3.oas.annotations.Operation;
@@ -13,6 +15,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.groups.Default;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -60,6 +63,11 @@ public class RestaurantController {
             {"code":200,"success":true,"message":"Success",
              "data":{"id":"6748762d9758a962e4dfbd81","name":"Bếp Nhà","slug":"bep-nha","status":"active",
              "settings":{"currency":"VND","timezone":"Asia/Ho_Chi_Minh","taxRate":8}}}
+            """;
+    private static final String BANK_ACCOUNT = """
+            {"code":200,"success":true,"message":"Success",
+             "data":{"bankName":"Ngân hàng mẫu","accountName":"NGUYEN VAN A","bankPin":"970400",
+             "maskedAccountNumber":"****7890","cassoConfigured":true}}
             """;
     private final RestaurantService restaurants;
 
@@ -121,11 +129,49 @@ public class RestaurantController {
         return ApiResponse.ok(restaurants.update(request));
     }
 
+    @Operation(summary = "Get the owned restaurant's default bank account",
+            description = "Owner only. Returns masked account details, or null if unconfigured.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Default bank account",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = BankAccountBody.class),
+                    examples = @ExampleObject(value = BANK_ACCOUNT)))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "RESTAURANT_NOT_FOUND",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorBody.class)))
+    @GetMapping("/bank-account")
+    public ResponseEntity<Map<String, Object>> defaultBankAccount() {
+        return bankResponse(restaurants.defaultBankAccount());
+    }
+
+    @Operation(summary = "Replace default bank account details for the owned restaurant",
+            description = "Owner only. An optional Casso token is write-only and encrypted before storage. Omitting it preserves the existing token.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = DefaultBankAccountRequest.class),
+                            examples = @ExampleObject(value = """
+                                    {"bankName":"Ngân hàng mẫu","accountName":"NGUYEN VAN A","accountNumber":"001234567890","bankPin":"970400"}
+                                    """))))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Updated default bank account",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = BankAccountBody.class),
+                    examples = @ExampleObject(value = BANK_ACCOUNT)))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "VALIDATION_ERROR, BAD_REQUEST, or INVALID_CASSO_TOKEN",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorBody.class)))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "RESTAURANT_NOT_FOUND",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorBody.class)))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "CASSO_KEY_UNAVAILABLE or DATABASE_UNAVAILABLE",
+            content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorBody.class)))
+    @PutMapping(path = "/bank-account", consumes = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Map<String, Object>> updateDefaultBankAccount(@Valid @RequestBody DefaultBankAccountRequest request) {
+        return bankResponse(restaurants.updateDefaultBankAccount(request));
+    }
+
+    private static ResponseEntity<Map<String, Object>> bankResponse(DefaultBankAccountResponse account) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.body(HttpStatus.OK, "Success", account));
+    }
+
     // Swagger schemas for create-only validation and the envelopes produced by ApiResponse.
     @Schema(allOf = RestaurantProfileRequest.class, requiredProperties = "name")
     interface CreateProfileBody {}
 
     record ProfileBody(int code, boolean success, String message, RestaurantResponse data) {}
+    record BankAccountBody(int code, boolean success, String message, DefaultBankAccountResponse data) {}
 
     record ErrorBody(int code, boolean success, String message, String errorCode) {}
 }

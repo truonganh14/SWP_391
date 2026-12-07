@@ -3,9 +3,12 @@ package com.dineaura.restaurant;
 import com.dineaura.common.ApiException;
 import com.dineaura.common.StarterSubscription;
 import com.dineaura.common.tenant.TenantService;
+import com.dineaura.restaurant.dto.DefaultBankAccountRequest;
+import com.dineaura.restaurant.dto.DefaultBankAccountResponse;
 import com.dineaura.restaurant.dto.RestaurantProfileRequest;
 import com.dineaura.restaurant.dto.RestaurantResponse;
 import com.dineaura.security.CurrentUser;
+import com.dineaura.security.CassoTokenEncryptionService;
 import com.dineaura.user.Role;
 import com.dineaura.user.User;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +44,7 @@ public class RestaurantService {
     private final TenantService tenants;
     private final MongoTemplate mongo;
     private final StarterSubscription starter;
+    private final CassoTokenEncryptionService casso;
 
     public RestaurantResponse create(RestaurantProfileRequest request) {
         String ownerId = ownerId();
@@ -81,6 +85,32 @@ public class RestaurantService {
     public RestaurantResponse owned() {
         Restaurant restaurant = currentRestaurant(ownerId());
         return RestaurantResponse.from(restaurant, tenants.getAccessibleBranchIds().size());
+    }
+
+    public DefaultBankAccountResponse defaultBankAccount() {
+        return DefaultBankAccountResponse.from(currentRestaurant(ownerId()).getDefaultBankAccount());
+    }
+
+    public DefaultBankAccountResponse updateDefaultBankAccount(DefaultBankAccountRequest request) {
+        String ownerId = ownerId();
+        Restaurant current = currentRestaurant(ownerId);
+        Document bank = new Document("bankName", request.bankName()).append("accountName", request.accountName())
+                .append("accountNumber", request.accountNumber());
+        put(bank, "bankPin", request.bankPin());
+        if (request.cassoSecretToken() != null) {
+            var encrypted = casso.encrypt(request.cassoSecretToken());
+            bank.append("cassoSecretToken", encrypted.ciphertext()).append("iv", encrypted.iv())
+                    .append("authTag", encrypted.authTag()).append("cassoEncryptionVersion", CassoTokenEncryptionService.FORMAT_VERSION);
+        }
+
+        // Merge atomically so optional fields, future metadata, and concurrent profile updates are preserved.
+        Document fields = new Document("updatedAt", "$$NOW");
+        mergeProfileFields(fields, "defaultBankAccount", bank);
+        var filter = query(where("id").is(current.getId()).and("ownerId").is(ownerId));
+        var update = AggregationUpdate.from(List.of(context -> new Document("$set", fields)));
+        Restaurant updated = mongo.findAndModify(filter, update, FindAndModifyOptions.options().returnNew(true), Restaurant.class);
+        if (updated == null) throw notFound();
+        return DefaultBankAccountResponse.from(updated.getDefaultBankAccount());
     }
 
     public RestaurantResponse update(RestaurantProfileRequest request) {

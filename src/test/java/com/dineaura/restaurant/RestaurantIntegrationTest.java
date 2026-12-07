@@ -3,6 +3,7 @@ package com.dineaura.restaurant;
 import com.dineaura.branch.Branch;
 
 import com.dineaura.DineauraApplication;
+import com.dineaura.security.CassoTokenEncryptionService;
 import com.dineaura.security.JwtService;
 import com.dineaura.user.Role;
 import com.dineaura.user.User;
@@ -30,9 +31,11 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.HexFormat;
 import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -45,6 +48,7 @@ class RestaurantIntegrationTest {
     private static final String TEST_JWT_KEY = "dineaura-restaurant-tests-signing-key";
     private static final String PROFILE = "/api/restaurants/";
     private static final String OWNED = PROFILE + "owned";
+    private static final String BANK = PROFILE + "bank-account";
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final ObjectMapper JSON = new ObjectMapper();
 
@@ -68,6 +72,7 @@ class RestaurantIntegrationTest {
         app = (ServletWebServerApplicationContext) new SpringApplicationBuilder(DineauraApplication.class)
                 .run("--server.address=127.0.0.1", "--server.port=0",
                         "--app.jwt.secret=" + TEST_JWT_KEY,
+                        "--app.casso.master-key=" + HexFormat.of().formatHex(new SecureRandom().generateSeed(32)),
                         "--spring.data.mongodb.uri=mongodb://127.0.0.1:" + port + "/" + DATABASE);
         mongo = app.getBean(MongoTemplate.class);
         assertThat(mongo.getDb().getName()).isEqualTo(DATABASE);
@@ -85,6 +90,113 @@ class RestaurantIntegrationTest {
                 assertThat(mongoProcess.destroyForcibly().waitFor(10, TimeUnit.SECONDS)).isTrue();
             }
         }
+    }
+
+    @Test
+    void savesBankAccountForOwnerWithoutExposingCredentialsOrChangingOtherTenants() throws Exception {
+        String owner = jwt.accessToken(user(Role.OWNER));
+        String other = jwt.accessToken(user(Role.OWNER));
+        JsonNode before = success(send("POST", PROFILE, owner, "{\"name\":\"Bank API owner\"}"), 201);
+        String ownerId = before.path("id").asText();
+        String otherId = success(send("POST", PROFILE, other, "{\"name\":\"Other bank API owner\"}"), 201).path("id").asText();
+        assertThat(success(send("GET", BANK, owner, null), 200).isNull()).isTrue();
+        String secret = "synthetic-casso-token-" + new ObjectId();
+        String number = "001234567890";
+        var response = send("PUT", BANK, owner, """
+                {"bankName":"  Sample Bank  ","accountName":"  NGUYEN VAN A  ","accountNumber":" %s ","bankPin":"970400",
+                 "cassoSecretToken":"%s","restaurantId":"%s","ownerId":"%s","subscriptionId":"%s","authTag":"forged"}
+                """.formatted(number, secret, otherId, new ObjectId(), new ObjectId()));
+        JsonNode bank = success(response, 200);
+        assertThat(response.headers().firstValue("cache-control").orElse("")).contains("no-store");
+        assertThat(bank.path("bankName").asText()).isEqualTo("Sample Bank");
+        assertThat(bank.path("accountName").asText()).isEqualTo("NGUYEN VAN A");
+        assertThat(bank.path("maskedAccountNumber").asText()).isEqualTo("****7890");
+        assertThat(bank.path("cassoConfigured").asBoolean()).isTrue();
+
+        Restaurant saved = mongo.findById(ownerId, Restaurant.class);
+        assertThat(saved).isNotNull();
+        assertThat(saved.getDefaultBankAccount().getAccountNumber()).isEqualTo(number);
+        Document bson = mongo.getCollection("restaurants").find(new Document("_id", new ObjectId(ownerId))).first();
+        Document stored = bson.get("defaultBankAccount", Document.class);
+        assertThat(bson.toJson()).doesNotContain(secret, "forged");
+        assertThat(stored.getInteger("cassoEncryptionVersion")).isEqualTo(1);
+        assertThat(app.getBean(CassoTokenEncryptionService.class).decrypt(saved.getDefaultBankAccount())).isEqualTo(secret);
+        for (var safe : List.of(response, send("GET", BANK, owner, null), send("GET", OWNED, owner, null))) {
+            assertThat(safe.body()).doesNotContain(number, secret, stored.getString("cassoSecretToken"),
+                    stored.getString("iv"), stored.getString("authTag"), "\"cassoSecretToken\"", "\"authTag\"", "\"iv\"");
+        }
+
+        assertThat(success(send("GET", BANK + "?restaurantId=" + ownerId, other, null), 200).isNull()).isTrue();
+        assertThat(mongo.findById(otherId, Restaurant.class).getDefaultBankAccount()).isNull();
+        assertThat(saved.getSubscriptionId()).isEqualTo(before.path("subscriptionId").asText());
+        assertThat(saved.getOwnerId()).isEqualTo(before.path("ownerId").asText());
+        var updated = success(send("PUT", BANK, owner,
+                "{\"bankName\":\"Updated\",\"accountName\":\"NGUYEN VAN A\",\"accountNumber\":\"01234567\"}"), 200);
+        assertThat(updated.path("maskedAccountNumber").asText()).isEqualTo("****4567");
+        var after = mongo.findById(ownerId, Restaurant.class).getDefaultBankAccount();
+        assertThat(after.getCassoSecretToken()).isEqualTo(stored.getString("cassoSecretToken"));
+        assertThat(after.getIv()).isEqualTo(stored.getString("iv"));
+        assertThat(after.getAuthTag()).isEqualTo(stored.getString("authTag"));
+        assertThat(after.getBankPin()).isEqualTo("970400");
+
+        String replacement = "synthetic-replacement-" + new ObjectId();
+        var replacementResponse = send("PUT", BANK, owner, """
+                {"bankName":"Updated","accountName":"NGUYEN VAN A","accountNumber":"01234567","cassoSecretToken":"%s"}
+                """.formatted(replacement));
+        assertThat(success(replacementResponse, 200).path("cassoConfigured").asBoolean()).isTrue();
+        assertThat(replacementResponse.body()).doesNotContain(replacement);
+        var replaced = mongo.findById(ownerId, Restaurant.class).getDefaultBankAccount();
+        assertThat(replaced.getIv()).isNotEqualTo(after.getIv());
+        assertThat(app.getBean(CassoTokenEncryptionService.class).decrypt(replaced)).isEqualTo(replacement);
+
+        // Ensure restaurant bank update does not touch branch customBankAccount (ID 14 isolation).
+        var branch = new Branch();
+        branch.setRestaurantId(ownerId);
+        branch.setName("Bank isolation branch");
+        var branchBank = new com.dineaura.common.BankAccount();
+        branchBank.setBankName("Branch Bank");
+        branchBank.setAccountName("BRANCH ACCOUNT");
+        branchBank.setAccountNumber("9988776655");
+        branch.setCustomBankAccount(branchBank);
+        mongo.insert(branch);
+        success(send("PUT", BANK, owner,
+                "{\"bankName\":\"Restaurant Only\",\"accountName\":\"NGUYEN VAN A\",\"accountNumber\":\"01234567\"}"), 200);
+        var branchAfter = mongo.findById(branch.getId(), Branch.class);
+        assertThat(branchAfter.getCustomBankAccount().getBankName()).isEqualTo("Branch Bank");
+        assertThat(branchAfter.getCustomBankAccount().getAccountNumber()).isEqualTo("9988776655");
+    }
+
+    @Test
+    void rejectsInvalidAndUnauthorizedBankRequestsWithoutWriting() throws Exception {
+        User ownerUser = user(Role.OWNER);
+        String owner = jwt.accessToken(ownerUser);
+        error(send("GET", BANK, owner, null), 404, "RESTAURANT_NOT_FOUND");
+        String valid = "{\"bankName\":\"Sample Bank\",\"accountName\":\"NGUYEN VAN A\",\"accountNumber\":\"01234567\"}";
+        error(send("PUT", BANK, owner, valid), 404, "RESTAURANT_NOT_FOUND");
+        String id = success(send("POST", PROFILE, owner, "{\"name\":\"Bank validation owner\"}"), 201).path("id").asText();
+        for (String method : List.of("GET", "PUT")) {
+            String body = method.equals("GET") ? null : valid;
+            error(send(method, BANK, null, body), 401, "NOT_LOGGED_IN");
+            for (Role role : List.of(Role.MANAGER, Role.STAFF, Role.KDS, Role.ADMIN)) {
+                error(send(method, BANK, jwt.accessToken(user(role)), body), 403, "FORBIDDEN");
+            }
+        }
+        error(send("PUT", BANK, owner, "{}"), 400, "VALIDATION_ERROR");
+        error(send("PUT", BANK, owner, valid.replace("01234567", "ab34567")), 400, "VALIDATION_ERROR");
+        error(send("PUT", BANK, owner, valid.replace("01234567", "12345")), 400, "VALIDATION_ERROR");
+        error(send("PUT", BANK, owner, valid.replace("01234567", "1".repeat(21))), 400, "VALIDATION_ERROR");
+        error(send("PUT", BANK, owner, valid.replace("\"01234567\"", "1234567")), 400, "BAD_REQUEST");
+        error(send("PUT", BANK, owner, valid.replace("}", ",\"bankPin\":\"12345\"}")), 400, "VALIDATION_ERROR");
+        error(send("PUT", BANK, owner, valid.replace("}", ",\"cassoSecretToken\":\"  \"}")), 400, "INVALID_CASSO_TOKEN");
+        assertThat(mongo.findById(id, Restaurant.class).getDefaultBankAccount()).isNull();
+
+        // Cross-tenant link mismatch must be rejected with 403 on both GET and PUT.
+        String foreignId = success(send("POST", PROFILE, jwt.accessToken(user(Role.OWNER)),
+                "{\"name\":\"Bank foreign tenant\"}"), 201).path("id").asText();
+        mongo.updateFirst(query(where("id").is(ownerUser.getId())),
+                Update.update("restaurantId", foreignId), User.class);
+        error(send("GET", BANK, owner, null), 403, "FORBIDDEN");
+        error(send("PUT", BANK, owner, valid), 403, "FORBIDDEN");
     }
 
     @Test
@@ -355,7 +467,7 @@ class RestaurantIntegrationTest {
         var post = paths.path(PROFILE).path("post");
         var put = paths.path(PROFILE).path("put");
         var owned = paths.path(OWNED).path("get");
-        for (var operation : List.of(post, put, owned)) {
+        for (var operation : List.of(post, put, owned, paths.path(BANK).path("get"), paths.path(BANK).path("put"))) {
             assertThat(operation.path("security").get(0).has("bearerAuth")).isTrue();
             assertThat(operation.path("responses").has("401")).isTrue();
         }
@@ -366,6 +478,8 @@ class RestaurantIntegrationTest {
                 .endsWith("/RestaurantProfileRequest");
         assertThat(owned.at("/responses/200/content/application~1json/schema/$ref").asText())
                 .endsWith("/ProfileBody");
+        assertThat(openApi.at("/components/schemas/DefaultBankAccountRequest/properties/cassoSecretToken/writeOnly").asBoolean()).isTrue();
+        assertThat(openApi.at("/components/schemas/DefaultBankAccountResponse/properties").has("cassoSecretToken")).isFalse();
     }
 
     private static User user(Role role) {
