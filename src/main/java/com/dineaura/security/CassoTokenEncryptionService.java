@@ -1,7 +1,7 @@
 package com.dineaura.security;
 
 import com.dineaura.common.ApiException;
-import com.dineaura.restaurant.DefaultBankAccount;
+import com.dineaura.common.BankAccount;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -61,7 +61,7 @@ public class CassoTokenEncryptionService {
     }
 
     // Internal use only. The caller must resolve and validate the tenant before loading this account.
-    public String decrypt(DefaultBankAccount account) {
+    public String decrypt(BankAccount account) {
         requireKey();
         if (!hasEncryptedToken(account)) {
             log.warn("Casso token has unsupported or incomplete encryption metadata.");
@@ -80,7 +80,7 @@ public class CassoTokenEncryptionService {
         }
     }
 
-    public static boolean hasEncryptedToken(DefaultBankAccount account) {
+    public static boolean hasEncryptedToken(BankAccount account) {
         return account != null && (account.getCassoEncryptionVersion() == null
                 || account.getCassoEncryptionVersion() == FORMAT_VERSION)
                 && isHex(account.getIv(), IV_BYTES * 2) && isHex(account.getAuthTag(), TAG_BYTES * 2)

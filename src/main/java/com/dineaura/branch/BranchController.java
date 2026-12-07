@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.groups.Default;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -66,8 +67,25 @@ public class BranchController {
     private static final String DUPLICATE_BRANCH_JSON = """
             {"code":409,"success":false,"message":"A branch already has this name.","data":null,"errorCode":"DUPLICATE_BRANCH"}
             """;
+    private static final String BRANCH_BANK_ACCOUNT_JSON = """
+            {"code":200,"success":true,"message":"Success",
+             "data":{"branchId":"6748762d9758a962e4dfbd81","source":"CUSTOM","hasCustomBankAccount":true,
+             "usingDefaultBankAccount":false,"configured":true,
+             "effectiveAccount":{"bankName":"Ngân hàng chi nhánh mẫu","accountName":"NGUYEN VAN B","bankPin":"970415","maskedAccountNumber":"****3210","cassoConfigured":true},
+             "customAccount":{"bankName":"Ngân hàng chi nhánh mẫu","accountName":"NGUYEN VAN B","bankPin":"970415","maskedAccountNumber":"****3210","cassoConfigured":true},
+             "defaultAccount":{"bankName":"Ngân hàng mẫu","accountName":"NGUYEN VAN A","bankPin":"970400","maskedAccountNumber":"****7890","cassoConfigured":true}}}
+            """;
+    private static final String BRANCH_BANK_INHERITED_JSON = """
+            {"code":200,"success":true,"message":"Success",
+             "data":{"branchId":"6748762d9758a962e4dfbd81","source":"INHERITED","hasCustomBankAccount":false,
+             "usingDefaultBankAccount":true,"configured":true,
+             "effectiveAccount":{"bankName":"Ngân hàng mẫu","accountName":"NGUYEN VAN A","bankPin":"970400","maskedAccountNumber":"****7890","cassoConfigured":true},
+             "customAccount":null,
+             "defaultAccount":{"bankName":"Ngân hàng mẫu","accountName":"NGUYEN VAN A","bankPin":"970400","maskedAccountNumber":"****7890","cassoConfigured":true}}}
+            """;
     private static final String BRANCH_WRITE_CONFLICT = "Duplicate name, state, subscription or concurrency conflict";
     private final BranchService branches;
+    private final BranchBankAccountService bankAccounts;
 
     @Target(ElementType.METHOD)
     @Retention(RetentionPolicy.RUNTIME)
@@ -174,8 +192,55 @@ public class BranchController {
         return ApiResponse.message(request.isActive() ? "Branch activated successfully!" : "Branch deactivated successfully!");
     }
 
+    @GetMapping("/{branchId}/bank-account")
+    @PreAuthorize(OWNED_OR_ASSIGNED)
+    @Operation(summary = "Get branch bank account configuration",
+            description = "Owner or assigned manager. Returns the branch's masked custom account, restaurant default account, and effective source (CUSTOM, INHERITED, or NONE) without exposing secrets.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Branch bank account configuration",
+            content = @Content(mediaType = APPLICATION_JSON_VALUE, schema = @Schema(implementation = BranchBankAccountBody.class),
+                    examples = @ExampleObject(value = BRANCH_BANK_ACCOUNT_JSON)))
+    public ResponseEntity<Map<String, Object>> bankAccount(@PathVariable String branchId) {
+        return bankAccountResponse(bankAccounts.get(branchId));
+    }
+
+    @PutMapping(value = "/{branchId}/bank-account", consumes = APPLICATION_JSON_VALUE)
+    @PreAuthorize(OWNER)
+    @Operation(summary = "Configure or update branch custom bank account",
+            description = "Owner only. Saves a custom bank account for the verified branch. Optional Casso token is write-only and encrypted with AES-256-GCM before storage. Omitting bankPin or cassoSecretToken preserves existing branch values. Does not affect the restaurant default bank account.",
+            requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
+                    content = @Content(mediaType = APPLICATION_JSON_VALUE, schema = @Schema(implementation = BranchBankAccountRequest.class),
+                            examples = @ExampleObject(value = """
+                                    {"bankName":"Ngân hàng chi nhánh mẫu","accountName":"NGUYEN VAN B","accountNumber":"009876543210","bankPin":"970415"}
+                                    """))))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Updated branch bank account",
+            content = @Content(mediaType = APPLICATION_JSON_VALUE, schema = @Schema(implementation = BranchBankAccountBody.class),
+                    examples = @ExampleObject(value = BRANCH_BANK_ACCOUNT_JSON)))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "CASSO_KEY_UNAVAILABLE or DATABASE_UNAVAILABLE",
+            content = @Content(mediaType = APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorBody.class)))
+    public ResponseEntity<Map<String, Object>> updateBankAccount(@PathVariable String branchId,
+            @Valid @RequestBody BranchBankAccountRequest request) {
+        return bankAccountResponse(bankAccounts.update(branchId, request));
+    }
+
+    @DeleteMapping("/{branchId}/bank-account")
+    @PreAuthorize(OWNER)
+    @Operation(summary = "Remove branch custom bank account and revert to restaurant default",
+            description = "Owner only. Clears branches.customBankAccount so the branch inherits the restaurant default bank account if configured. Does not modify the restaurant default bank account or payment history.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Branch custom bank account cleared",
+            content = @Content(mediaType = APPLICATION_JSON_VALUE, schema = @Schema(implementation = BranchBankAccountBody.class),
+                    examples = @ExampleObject(value = BRANCH_BANK_INHERITED_JSON)))
+    public ResponseEntity<Map<String, Object>> clearBankAccount(@PathVariable String branchId) {
+        return bankAccountResponse(bankAccounts.clear(branchId));
+    }
+
+    private static ResponseEntity<Map<String, Object>> bankAccountResponse(BranchBankAccountResponse account) {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ApiResponse.body(HttpStatus.OK, "Success", account));
+    }
+
     record ListBody(int code, boolean success, String message, List<BranchResponse<BranchResponse.Manager>> data) {}
     record BranchBody(int code, boolean success, String message, BranchResponse<String> data) {}
+    record BranchBankAccountBody(int code, boolean success, String message, BranchBankAccountResponse data) {}
     record MessageBody(int code, boolean success, String message, Void data) {}
     record ErrorBody(int code, boolean success, String message, Void data, String errorCode) {}
 }

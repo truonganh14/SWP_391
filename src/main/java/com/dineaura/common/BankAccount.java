@@ -23,4 +23,7 @@ public class BankAccount {
 
     @JsonIgnore
     private String authTag;
+
+    @JsonIgnore
+    private Integer cassoEncryptionVersion;
 }
