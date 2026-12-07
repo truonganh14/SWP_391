@@ -1,13 +1,20 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
+import jsQR from "jsqr";
+import { PNG } from "pngjs";
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.DINEAURA_PLAYWRIGHT_MODULE || "playwright");
 const frontend = process.env.DINEAURA_TEST_FRONTEND || "http://localhost:3001";
 const backend = process.env.DINEAURA_TEST_BACKEND;
+const customerBase = process.env.DINEAURA_TEST_CUSTOMER_BASE;
+const wf4Backend = process.env.DINEAURA_TEST_WF4_BACKEND;
 assert.ok(backend && ["localhost", "127.0.0.1"].includes(new URL(backend).hostname),
   "Set DINEAURA_TEST_BACKEND to a local Spring Boot instance using a disposable database.");
+if (wf4Backend) assert.ok(customerBase && ["localhost", "127.0.0.1"].includes(new URL(wf4Backend).hostname)
+  && ["localhost", "127.0.0.1"].includes(new URL(customerBase).hostname), "WF4 checks require local test servers.");
 const run = randomUUID().slice(0, 12);
 
 async function provision(label) {
@@ -28,7 +35,7 @@ async function provision(label) {
     name: branchName, address: "Đường Nguyễn Huệ", phone: "0901234567",
     openningHours: [{ dayOfWeek: "Monday", openTime: "09:00", closeTime: "18:00" }],
   }, 201, accessToken);
-  return { email, password, restaurant, branch };
+  return { email, password, restaurant, branch, accessToken };
 }
 
 const owner = await provision("Chính");
@@ -112,7 +119,118 @@ try {
   assert.equal(await stat("Đang trống").textContent(), "2");
   assert.equal(await stat("Đang có khách").textContent(), "—");
   assert.equal(await stat("Đã đặt trước").textContent(), "—");
-  await card("Bàn 01").getByText("Chưa tạo mã QR").waitFor();
+  await button("Xem QR", card("Bàn 01")).waitFor();
+
+  if (customerBase) {
+    const response = await fetch(`${backend}/api/tables/?branchId=${owner.branch.id}`, {
+      headers: { Authorization: `Bearer ${owner.accessToken}` },
+    });
+    assert.equal(response.status, 200);
+    const { data: groups } = await response.json();
+    const room = groups.find((group) => group.roomName === "Khu Máy Lạnh");
+    const expectedTable = room.tables.find((table) => table.name === "Bàn 01");
+    const checkPrint = async (label, count, minPages = 1) => {
+      await page.evaluate(() => { window.print = () => { document.body.dataset.printInvoked = "true"; }; });
+      await button(label, dialog).click();
+      await page.waitForFunction(() => document.body.dataset.printInvoked === "true");
+      await page.evaluate(() => { delete document.body.dataset.printInvoked; });
+      await page.emulateMedia({ media: "print" });
+      assert.equal(await page.locator("#root").isVisible(), false);
+      const cards = page.locator(".table-qr-print .table-qr-card");
+      assert.equal(await cards.count(), count);
+      assert.ok(await cards.first().isVisible());
+      assert.equal(await cards.first().evaluate((element) => getComputedStyle(element).breakInside), "avoid");
+      const pdf = (await page.pdf({ preferCSSPageSize: true })).toString("latin1");
+      assert.match(pdf, /\/MediaBox\s*\[0 0 59[45](?:\.\d+)? 84[012](?:\.\d+)?\]/);
+      assert.ok((pdf.match(/\/Type\s*\/Page\b/g)?.length ?? 0) >= minPages);
+      await page.emulateMedia({ media: "screen" });
+    };
+
+    for (const width of [1440, 1280, 1024, 768, 390]) {
+      await page.setViewportSize({ width, height: 850 });
+      await button("Xem QR", card("Bàn 01")).click();
+      await dialog.getByRole("img", { name: "Mã QR của Bàn 01" }).waitFor();
+      assert.ok(await dialog.evaluate((element) => element.scrollWidth - element.clientWidth <= 1), `QR overflow at ${width}px`);
+      if (width === 1440) {
+        const [download] = await Promise.all([page.waitForEvent("download"), dialog.getByRole("link", { name: "Tải PNG" }).click()]);
+        assert.equal(download.suggestedFilename(), `DineAura_${owner.branch.name}_Khu Máy Lạnh_Bàn 01.png`);
+        const img = PNG.sync.read(await readFile(await download.path()));
+        const decoded = jsQR(new Uint8ClampedArray(img.data), img.width, img.height)?.data;
+        assert.equal(decoded, await dialog.getByRole("link", { name: "Mở trang khách" }).getAttribute("href"));
+        const url = new URL(decoded);
+        assert.equal(url.origin, new URL(customerBase).origin);
+        assert.deepEqual(Object.fromEntries(url.searchParams), {
+          restaurantId: owner.restaurant.id, branchId: owner.branch.id, roomId: room.id, tableId: expectedTable.id,
+        });
+        await checkPrint("In QR", 1);
+        if (wf4Backend) {
+          const customer = await browser.newPage({ viewport: { width: 390, height: 850 } });
+          try {
+            await customer.goto(url.href);
+            await customer.getByText("Khu Máy Lạnh · Bàn 01", { exact: true }).first().waitFor();
+            const guestUrl = `${wf4Backend}/api/customer/auth/${owner.restaurant.id}/${owner.branch.id}/${expectedTable.id}`;
+            await customer.locator("#guest-name").fill("QR browser guest");
+            const [guest] = await Promise.all([
+              customer.waitForResponse((response) => response.url() === guestUrl && response.request().method() === "POST"),
+              customer.locator('form button[type="submit"]').click(),
+            ]);
+            assert.equal(guest.status(), 201);
+            const { data } = await guest.json();
+            assert.equal(data.session.tableId, expectedTable.id);
+            assert.equal(data.session.restaurantId, owner.restaurant.id);
+            assert.equal(data.session.branchId, owner.branch.id);
+            assert.ok(data.session.id ?? data.session._id);
+            assert.ok(data.guestToken);
+
+            const headers = { "Content-Type": "application/json" };
+            const sessionRequest = { method: "POST", headers, body: JSON.stringify({ name: "QR second guest" }) };
+            const second = await fetch(guestUrl, sessionRequest);
+            assert.equal(second.status, 201);
+            const secondSession = (await second.json()).data.session;
+            assert.equal(secondSession.id ?? secondSession._id, data.session.id ?? data.session._id);
+            const wrongTenant = await fetch(guestUrl.replace(owner.restaurant.id, other.restaurant.id), sessionRequest);
+            assert.equal(wrongTenant.status, 404);
+          } finally { await customer.close(); }
+        }
+      }
+      await button("Đóng", dialog).click();
+    }
+    await button("In QR khu vực", area("Khu Máy Lạnh")).click();
+    await dialog.getByText("2 mã QR sẽ in").waitFor();
+    await checkPrint("In toàn bộ mã đã chọn", 2);
+    await button("Đóng", dialog).click();
+
+    await button("In toàn bộ QR chi nhánh").click();
+    await dialog.getByText("2 mã QR sẽ in").waitFor();
+    await dialog.getByRole("checkbox", { name: "Khu Máy Lạnh", exact: true }).uncheck();
+    assert.equal(await button("In toàn bộ mã đã chọn", dialog).isDisabled(), true);
+    await dialog.getByRole("checkbox", { name: "In Bàn 02", exact: true }).check();
+    await dialog.getByText("1 mã QR sẽ in").waitFor();
+    await checkPrint("In toàn bộ mã đã chọn", 1);
+    await button("Đóng", dialog).click();
+    await page.setViewportSize({ width: 1440, height: 900 });
+
+    // Exercise pagination using real tables in a separate disposable test branch.
+    const headers = { "Content-Type": "application/json", Authorization: `Bearer ${owner.accessToken}` };
+    const create = async (path, body, status) => {
+      const result = await fetch(`${backend}${path}`, { method: "POST", headers, body: JSON.stringify(body) });
+      assert.equal(result.status, status);
+      return (await result.json()).data;
+    };
+    const printBranch = await create("/api/branches/", { name: "Chi nhánh kiểm thử in", address: "Đường thử",
+      phone: "0901234567", openningHours: [{ dayOfWeek: "Monday", openTime: "09:00", closeTime: "18:00" }] }, 201);
+    const printRoom = await create("/api/rooms/", { name: "Phòng kiểm thử in", branchId: printBranch.id }, 200);
+    for (let index = 1; index <= 12; index++) {
+      await create("/api/tables/", { name: `Bàn in ${index}`, branchId: printBranch.id, roomId: printRoom.id, capacity: 4 }, 201);
+    }
+    await page.goto(roomUrl.replace(owner.branch.id, printBranch.id));
+    await button("In toàn bộ QR chi nhánh").click();
+    await dialog.getByText("12 mã QR sẽ in").waitFor();
+    await checkPrint("In toàn bộ mã đã chọn", 12, 2);
+    console.log(`QR PNG and A4 print passed, including 12 tables across multiple pages${wf4Backend ? "; WF4 guest session handoff passed" : ""}.`);
+    await page.goto(roomUrl);
+    await card("Bàn 01").waitFor();
+  }
 
   await menu("Bàn 01", "Chỉnh sửa bàn");
   assert.equal(await dialog.getByLabel("Sức chứa (người)").inputValue(), "4");
@@ -147,6 +265,12 @@ try {
   await card("Bàn 02").waitFor();
   await showHidden.check();
   await card("Bàn 01").getByText("Đã ẩn", { exact: true }).waitFor();
+  if (customerBase) {
+    await button("Xem QR", card("Bàn 01")).click();
+    await dialog.getByText("Bàn này hiện chưa đủ điều kiện tạo mã QR.").waitFor();
+    assert.equal(await dialog.getByRole("link", { name: "Tải PNG" }).count(), 0);
+    await button("Đóng", dialog).click();
+  }
   await menu("Bàn 01", "Kích hoạt bàn");
   await button("Xác nhận kích hoạt bàn", dialog).click();
   await card("Bàn 01").getByText("Trống", { exact: true }).waitFor();

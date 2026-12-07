@@ -260,7 +260,8 @@ export default function App() {
       }
       return <BranchRoomTablePage key={`${session.profile.id}/${branchId.toLowerCase()}`}
         branchId={branchId.toLowerCase()} token={session.accessToken} dashboardPath={dashboardPath}
-        branchesPath={branchListPath(dashboardPath)} onExpired={expired} onNotice={setNotice} />;
+        branchesPath={branchListPath(dashboardPath)} qrRestaurant={owner ? restaurant ?? undefined : undefined}
+        onExpired={expired} onNotice={setNotice} />;
     }
     if (owner && !branchRoute) return <Navigate to={`${dashboardPath}/branches`} replace />;
     if (branchRoute && (!owner || branchRoute.params.slug !== restaurant?.slug)) return notFound;

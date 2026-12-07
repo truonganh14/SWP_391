@@ -19,6 +19,7 @@ export interface Table extends Omit<Room, "numberOfTable"> {
   roomId: string;
   capacity: number | null;
   isAvailable: boolean | null;
+  isDeleted?: boolean;
   priority?: number;
 }
 

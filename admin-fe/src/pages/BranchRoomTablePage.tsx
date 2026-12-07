@@ -1,5 +1,5 @@
 import { ArrowLeft, Building2, CalendarDays, ChevronRight, CircleCheck, Ellipsis, LayoutGrid, Plus, Search, UsersRound } from "lucide-react";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { BranchApiError, branchErrorMessage, branchService } from "../branch";
@@ -7,8 +7,11 @@ import type { Branch } from "../branch";
 import Dropdown from "../components/Dropdown";
 import RoomTableDialog from "../components/RoomTableDialog";
 import type { RoomTableAction } from "../components/RoomTableDialog";
+import TableQrDialog from "../components/TableQrDialog";
 import { joinRoomTables, moveDestinations, mutationNeedsReload, roomTableService, tableIsFree, tableOperates } from "../roomTable";
 import type { RoomWithTables, Table } from "../roomTable";
+import { customerQrBase, tableQrEntries } from "../tableQr";
+import type { QrRestaurant, QrScope } from "../tableQr";
 import "../roomTable.css";
 
 const branchTabs = [
@@ -42,8 +45,9 @@ function Actions({ name, children }: { name: string; children: (close: () => voi
   return <Dropdown label={`Thao tác ${name}`} trigger={<Ellipsis size={20} aria-hidden="true" />} variant="rt-actions">{children}</Dropdown>;
 }
 
-function TableCard({ table, room, branchActive, canMove, onAction }: {
+function TableCard({ table, room, branchActive, canMove, onAction, onQr }: {
   table: Table; room: RoomWithTables; branchActive: boolean; canMove: boolean; onAction: (action: RoomTableAction) => void;
+  onQr?: (scope: QrScope) => void;
 }) {
   const free = tableIsFree(room, table, branchActive);
   const label = table.isActive !== true ? "Đã ẩn" : room.isActive !== true ? "Khu vực đã ẩn"
@@ -66,12 +70,14 @@ function TableCard({ table, room, branchActive, canMove, onAction }: {
     </div>
     <p>{table.capacity == null ? "Chưa có sức chứa" : `${table.capacity} người`}</p>
     <span className={`branch-badge ${free ? "branch-active" : ""}`}>{label}</span>
-    <small className="rt-qr">Chưa tạo mã QR</small>
+    {onQr && table.isDeleted !== true && <button type="button" className="button rt-qr"
+      onClick={() => onQr({ roomId: room.id, tableId: table.id })}>Xem QR</button>}
   </li>;
 }
 
-function RoomSection({ room, tables, branchActive, canMove, onAction }: {
+function RoomSection({ room, tables, branchActive, canMove, onAction, onQr }: {
   room: RoomWithTables; tables: Table[]; branchActive: boolean; canMove: boolean; onAction: (action: RoomTableAction) => void;
+  onQr?: (scope: QrScope) => void;
 }) {
   const available = room.tables.filter((table) => tableIsFree(room, table, branchActive)).length;
   const canAdd = branchActive && room.isActive === true;
@@ -84,6 +90,7 @@ function RoomSection({ room, tables, branchActive, canMove, onAction }: {
       </div>
       <span className={`branch-badge ${room.isActive === true ? "branch-active" : ""}`}>{room.isActive === true ? "Hoạt động" : "Đã ẩn"}</span>
       <div className="rt-room-controls">
+        {onQr && <button className="button" type="button" onClick={() => onQr({ roomId: room.id })}>In QR khu vực</button>}
         {canAdd && <button className="button" type="button" onClick={() => onAction({ kind: "tableCreate", room })}><Plus size={16} /> Thêm Bàn</button>}
         {room.isActive !== true && <button className="button" type="button" onClick={() => onAction({ kind: "roomStatus", room })}>Kích hoạt khu vực</button>}
         <Actions name={room.name}>{(close) => <>
@@ -95,7 +102,7 @@ function RoomSection({ room, tables, branchActive, canMove, onAction }: {
       </div>
     </header>
     {tables.length ? <ul className="rt-table-grid">
-      {tables.map((table) => <TableCard key={table.id} table={table} room={room} branchActive={branchActive} canMove={canMove} onAction={onAction} />)}
+      {tables.map((table) => <TableCard key={table.id} table={table} room={room} branchActive={branchActive} canMove={canMove} onAction={onAction} onQr={onQr} />)}
     </ul> : <div className="rt-room-empty">
       <p>{room.tables.length ? "Không có bàn phù hợp với bộ lọc." : "Khu vực này chưa có bàn nào."}</p>
       {!room.tables.length && canAdd && <button className="button" type="button" onClick={() => onAction({ kind: "tableCreate", room })}>Thêm bàn</button>}
@@ -103,8 +110,9 @@ function RoomSection({ room, tables, branchActive, canMove, onAction }: {
   </article>;
 }
 
-export default function BranchRoomTablePage({ branchId, token, dashboardPath, branchesPath, onExpired, onNotice }: {
-  branchId: string; token: string; dashboardPath: string; branchesPath: string; onExpired: () => void; onNotice: (message: string) => void;
+export default function BranchRoomTablePage({ branchId, token, dashboardPath, branchesPath, qrRestaurant, onExpired, onNotice }: {
+  branchId: string; token: string; dashboardPath: string; branchesPath: string; qrRestaurant?: QrRestaurant;
+  onExpired: () => void; onNotice: (message: string) => void;
 }) {
   const [data, setData] = useState<PageData>();
   const [loadError, setLoadError] = useState("");
@@ -113,6 +121,7 @@ export default function BranchRoomTablePage({ branchId, token, dashboardPath, br
   const [filter, setFilter] = useState<"all" | "free">("all");
   const [query, setQuery] = useState("");
   const [action, setAction] = useState<RoomTableAction>();
+  const [qrScope, setQrScope] = useState<QrScope>();
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const [uncertain, setUncertain] = useState(false);
@@ -182,6 +191,14 @@ export default function BranchRoomTablePage({ branchId, token, dashboardPath, br
 
   const branchActive = data?.branch.isActive === true;
   const rooms = data?.rooms ?? [];
+  const canViewQr = !!data && !!qrRestaurant && data.branch.restaurantId === qrRestaurant.id;
+  const qrBase = customerQrBase(import.meta.env.VITE_CUSTOMER_BASE_URL, import.meta.env.PROD, window.location.origin);
+  const qrEntries = useMemo(() => qrBase && qrRestaurant && data && qrScope
+    ? tableQrEntries(qrBase, qrRestaurant, data.branch, data.rooms, qrScope) : [], [qrBase, qrRestaurant, data, qrScope]);
+  const qrMode = qrScope?.tableId ? "table" : qrScope?.roomId ? "room" : "branch";
+  const qrUnavailable = !qrBase ? "Chưa cấu hình địa chỉ Customer Frontend hợp lệ để tạo mã QR."
+    : qrEntries.length ? "" : qrMode === "table" ? "Bàn này hiện chưa đủ điều kiện tạo mã QR."
+      : "Không có bàn đang hoạt động đủ điều kiện tạo mã QR.";
   const normalize = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("đ", "d");
   const queryKey = normalize(query.trim());
   const visible = rooms.filter((room) => showHidden || room.isActive === true).map((room) => ({
@@ -195,7 +212,8 @@ export default function BranchRoomTablePage({ branchId, token, dashboardPath, br
   function sections(active: boolean) {
     return visible.filter(({ room }) => (room.isActive === true) === active).map(({ room, tables }) =>
       <RoomSection key={room.id} room={room} tables={tables} branchActive={branchActive}
-        canMove={branchActive && moveDestinations(rooms, room).length > 0} onAction={setAction} />);
+        canMove={branchActive && moveDestinations(rooms, room).length > 0} onAction={setAction}
+        onQr={canViewQr ? setQrScope : undefined} />);
   }
 
   return <section className="branch-page room-table-page">
@@ -231,6 +249,7 @@ export default function BranchRoomTablePage({ branchId, token, dashboardPath, br
         <label className="branch-check"><input type="checkbox" checked={showHidden} onChange={(event) => setShowHidden(event.target.checked)} />
           Hiển thị khu vực / bàn đã ẩn
         </label>
+        {canViewQr && <button className="button" type="button" onClick={() => setQrScope({})}>In toàn bộ QR chi nhánh</button>}
         <button className="button primary" type="button" disabled={!branchActive} onClick={() => setAction({ kind: "roomCreate" })}>
           <Plus size={17} /> Thêm Khu Vực
         </button>
@@ -247,5 +266,9 @@ export default function BranchRoomTablePage({ branchId, token, dashboardPath, br
     </>}
     {action && data && <RoomTableDialog action={action} rooms={rooms} branchId={data.branch.id} busy={busy}
       error={actionError} uncertain={uncertain} onClose={close} onSubmit={(request, message) => void mutate(request, message)} />}
+    {qrScope && canViewQr && qrRestaurant && data && <TableQrDialog mode={qrMode}
+      title={qrMode === "table" ? "QR gọi món theo bàn" : qrMode === "room" ? "QR khu vực" : "QR chi nhánh"}
+      entries={qrEntries} unavailable={qrUnavailable} restaurant={qrRestaurant} branchName={data.branch.name}
+      onClose={() => setQrScope(undefined)} />}
   </section>;
 }

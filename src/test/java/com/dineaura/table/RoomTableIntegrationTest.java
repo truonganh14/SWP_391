@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.StreamSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
@@ -112,6 +113,22 @@ class RoomTableIntegrationTest {
         destination = room(a.branch());
         mongo.updateFirst(query(where("id").is(a.branch().getId())),
                 new Update().addToSet("managerIds", manager.getId()), Branch.class);
+    }
+
+    @Test
+    void exposesExistingSoftDeleteFlagForQrEligibilityWithoutWritingItForNewTables() throws Exception {
+        JsonNode created = data(send("POST", TABLES, a.owner(), Map.of("roomId", a.room().getId(),
+                "name", "QR table", "capacity", 4, "isDeleted", true)), 201);
+        assertThat(created.has("isDeleted")).isFalse();
+        assertThat(raw("tables", created)).doesNotContainKey("isDeleted");
+
+        var id = new ObjectId(created.path("id").asText());
+        mongo.getCollection("tables").updateOne(new Document("_id", id), new Document("$set", new Document("isDeleted", true)));
+        JsonNode tables = data(send("GET", TABLES + a.room().getId(), a.owner(), null), 200);
+        JsonNode listed = StreamSupport.stream(tables.spliterator(), false)
+                .filter(table -> id.toHexString().equals(table.path("id").asText())).findFirst().orElseThrow();
+        assertThat(listed.path("isDeleted").asBoolean()).isTrue();
+        error(send("GET", TABLES + a.room().getId(), b.owner(), null), 404);
     }
 
     @Test

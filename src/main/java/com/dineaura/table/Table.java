@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.Setter;
+import org.springframework.data.annotation.ReadOnlyProperty;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
 import org.springframework.data.mongodb.core.mapping.FieldType;
@@ -31,4 +32,6 @@ public class Table extends BaseDocument {
     private Boolean isAvailable = true;
     private Boolean isActive = true;
     private Boolean isSeed;
+    @ReadOnlyProperty
+    private Boolean isDeleted;
 }
