@@ -1,14 +1,14 @@
 package com.dineaura.realtime;
 
-import com.dineaura.common.ApiException;
 import com.dineaura.config.AppProperties;
-import com.dineaura.customer.GuestPrincipal;
-import com.dineaura.customer.GuestSession;
-import com.dineaura.customer.GuestSessionRepository;
-import com.dineaura.customer.GuestTokenService;
-import com.dineaura.security.JwtService;
-import com.dineaura.user.User;
-import com.dineaura.user.UserRepository;
+import com.dineaura.exception.ApiException;
+import com.dineaura.model.GuestSession;
+import com.dineaura.model.User;
+import com.dineaura.repository.GuestSessionRepository;
+import com.dineaura.repository.UserRepository;
+import com.dineaura.security.GuestPrincipal;
+import com.dineaura.service.GuestTokenService;
+import com.dineaura.service.JwtService;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Claims;
@@ -290,7 +290,16 @@ public class SocketServer {
         emitToRooms(event, payload, Set.of(SocketRooms.session(c.principal().sessionId())));
     }
 
+    /**
+     * Origin cho phep dang pattern giong CORS cua Spring. Dau "*" o cuoi ("http://localhost:*") chi khop so cong
+     * (chu so), cac "*" khac (vd https://*.dineaura.vn) khop bat ky chuoi nao.
+     */
     private static Pattern wildcard(String origin) {
-        return Pattern.compile(Pattern.quote(origin.trim()).replace("*", "\\E.*\\Q"));
+        String o = origin.trim();
+        if (o.endsWith(":*")) {
+            String hostPart = Pattern.quote(o.substring(0, o.length() - 1)).replace("*", "\\E.*\\Q");
+            return Pattern.compile(hostPart + "\\d+");
+        }
+        return Pattern.compile(Pattern.quote(o).replace("*", "\\E.*\\Q"));
     }
 }

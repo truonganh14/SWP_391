@@ -1,6 +1,6 @@
 package com.dineaura.realtime;
 
-import com.dineaura.user.Role;
+import com.dineaura.model.enums.Role;
 
 import java.time.Instant;
 

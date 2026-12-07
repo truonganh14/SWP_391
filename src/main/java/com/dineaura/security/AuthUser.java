@@ -1,7 +1,7 @@
 package com.dineaura.security;
 
-import com.dineaura.user.Role;
-import com.dineaura.user.User;
+import com.dineaura.model.User;
+import com.dineaura.model.enums.Role;
 
 /** Nguoi dung dang dang nhap (gan vao SecurityContext moi request). */
 public record AuthUser(String id, String email, String name, Role role, String restaurantId, String branchId) {

@@ -1,9 +1,10 @@
 package com.dineaura.security;
 
-import com.dineaura.common.ApiException;
-import com.dineaura.common.ApiResponse;
-import com.dineaura.user.User;
-import com.dineaura.user.UserRepository;
+import com.dineaura.dto.response.ApiResponse;
+import com.dineaura.exception.ApiException;
+import com.dineaura.model.User;
+import com.dineaura.repository.UserRepository;
+import com.dineaura.service.JwtService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
@@ -48,6 +49,10 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             if (!user.accountActive()) {
                 throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "ACCOUNT_BANNED",
                         "Tai khoan da bi khoa.");
+            }
+            if (user.tokenRevoked(JwtService.issuedAt(claims))) {
+                // Da doi mat khau / dang xuat moi noi sau khi token nay duoc cap.
+                throw ApiException.unauthorized("TOKEN_REVOKED", "Phien dang nhap da bi thu hoi. Vui long dang nhap lai.");
             }
             AuthUser principal = AuthUser.of(user);
             var auth = new UsernamePasswordAuthenticationToken(principal, null,
