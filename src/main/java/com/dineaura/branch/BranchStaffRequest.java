@@ -65,7 +65,7 @@ public final class BranchStaffRequest {
             String avatar,
 
             @StrictText
-            @Schema(description = "Optional operational role update (STAFF <-> KDS only; no privilege escalation)", example = "KDS")
+            @Schema(description = "Optional operational role update (OWNER only: STAFF <-> KDS; MANAGER cannot change roles; no privilege escalation)", example = "KDS")
             String role,
 
             @StrictText
@@ -99,12 +99,12 @@ public final class BranchStaffRequest {
     public record StatusUpdate(
             @JsonAlias("status")
             @StrictText
-            @Schema(description = "Target WF1 account status: ACTIVE, INACTIVE, or LOCKED (alias mapped to WF1 inactive)",
+            @Schema(description = "Target WF1 account status: ACTIVE or INACTIVE (BANNED is Super-Admin-only and cannot be set here)",
                     example = "INACTIVE")
             String accountStatus,
 
             @JsonDeserialize(using = BranchRequest.StrictBoolean.class)
-            @Schema(description = "Boolean shorthand: true (ACTIVE) or false (INACTIVE/locked)",
+            @Schema(description = "Boolean shorthand: true (ACTIVE) or false (INACTIVE)",
                     example = "false")
             Boolean isActive,
 

@@ -10,11 +10,9 @@ import com.dineaura.restaurant.RestaurantStatus;
 import com.dineaura.user.Role;
 import com.dineaura.user.User;
 import com.dineaura.user.UserService;
-import com.mongodb.MongoException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.bson.types.ObjectId;
-import org.springframework.dao.DataAccessException;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -83,8 +81,7 @@ public class BranchStaffService {
                     tenant.restaurantId(), branchManagerIds, List.of(Role.MANAGER));
             for (User manager : managers) {
                 BranchStaffAssignment meta = metadataByUser.get(manager.getId());
-                Instant assignedAt = meta != null && meta.getAssignedAt() != null
-                        ? meta.getAssignedAt() : fallbackAssignedAt(manager);
+                Instant assignedAt = activeAssignedAt(meta, manager);
                 rows.put(manager.getId(), BranchStaffResponse.from(
                         manager, branch.getId(), BranchAssignmentStatus.ACTIVE.name(), assignedAt, null));
             }
@@ -94,8 +91,7 @@ public class BranchStaffService {
         List<User> branchStaff = userService.findBranchAssignedUsers(tenant.restaurantId(), branch.getId());
         for (User member : branchStaff) {
             BranchStaffAssignment meta = metadataByUser.get(member.getId());
-            Instant assignedAt = meta != null && meta.getAssignedAt() != null
-                    ? meta.getAssignedAt() : fallbackAssignedAt(member);
+            Instant assignedAt = activeAssignedAt(meta, member);
             rows.put(member.getId(), BranchStaffResponse.from(
                     member, branch.getId(), BranchAssignmentStatus.ACTIVE.name(), assignedAt, null));
         }
@@ -184,8 +180,7 @@ public class BranchStaffService {
 
         User user = requireAssignedOperationalUser(tenant, branch, validUserId);
         BranchStaffAssignment meta = findAssignment(tenant.restaurantId(), branch.getId(), validUserId);
-        Instant assignedAt = meta != null && meta.getAssignedAt() != null
-                ? meta.getAssignedAt() : fallbackAssignedAt(user);
+        Instant assignedAt = activeAssignedAt(meta, user);
         return BranchStaffResponse.from(user, branch.getId(), BranchAssignmentStatus.ACTIVE.name(), assignedAt, null);
     }
 
@@ -241,8 +236,17 @@ public class BranchStaffService {
             }
 
             Instant now = Instant.now();
-            upsertActiveAssignmentSafely(tenant.restaurantId(), branch.getId(), created.getId(), targetRole,
-                    tenant.userId(), now);
+            try {
+                upsertActiveAssignmentWithRetry(tenant.restaurantId(), branch.getId(), created.getId(), targetRole,
+                        tenant.userId(), now);
+            } catch (RuntimeException ex) {
+                if (targetRole == Role.MANAGER) {
+                    compensateNewManager(tenant.restaurantId(), branch.getId(), created.getId(), true);
+                } else {
+                    compensateNewOperationalUser(tenant.restaurantId(), created.getId(), targetRole, branch.getId());
+                }
+                throw ex;
+            }
             return BranchStaffResponse.from(created, branch.getId(), BranchAssignmentStatus.ACTIVE.name(), now, null);
         }
     }
@@ -278,6 +282,10 @@ public class BranchStaffService {
             Role effectiveRole = existing.getRole();
             Role roleUpdate = null;
             if (requestedRole != null && requestedRole != existing.getRole()) {
+                // Only OWNER may switch peer operational roles (STAFF <-> KDS); MANAGER cannot change any role.
+                if (tenant.role() != Role.OWNER) {
+                    throw ApiException.forbidden("Only an owner can change an operational role between STAFF and KDS.");
+                }
                 // Prevent unauthorized role-tier escalation/demotion across WF1 role boundaries.
                 if (existing.getRole() == Role.MANAGER || requestedRole == Role.MANAGER) {
                     throw ApiException.conflict("ROLE_CONFLICT",
@@ -300,6 +308,9 @@ public class BranchStaffService {
                 }
                 destinationBranch = requireBranch(targetBranchId);
             }
+
+            BranchStaffAssignment priorSourceMeta = transferring
+                    ? findAssignment(tenant.restaurantId(), branch.getId(), existing.getId()) : null;
 
             lease.checkpoint();
             String expectedBranchId = existing.getRole() == Role.MANAGER ? null : branch.getId();
@@ -335,18 +346,33 @@ public class BranchStaffService {
             Instant assignedAt;
             if (transferring) {
                 Instant now = Instant.now();
-                markAssignmentRemovedSafely(tenant.restaurantId(), branch.getId(), updated.getId(),
-                        existing.getRole(), tenant.userId(), now);
-                upsertActiveAssignmentSafely(tenant.restaurantId(), destinationBranch.getId(), updated.getId(),
-                        effectiveRole, tenant.userId(), now);
+                boolean sourceMarkedRemoved = false;
+                try {
+                    markAssignmentRemovedWithRetry(tenant.restaurantId(), branch.getId(), updated.getId(),
+                            existing.getRole(), tenant.userId(), now);
+                    sourceMarkedRemoved = true;
+                    upsertActiveAssignmentWithRetry(tenant.restaurantId(), destinationBranch.getId(), updated.getId(),
+                            effectiveRole, tenant.userId(), now);
+                } catch (RuntimeException ex) {
+                    if (sourceMarkedRemoved) {
+                        compensateRestoreActiveAssignment(tenant.restaurantId(), branch.getId(), existing.getId(),
+                                existing.getRole(), priorSourceMeta, tenant.userId());
+                    }
+                    compensateUserSnapshot(tenant.restaurantId(), existing, updated);
+                    throw ex;
+                }
                 assignedAt = now;
             } else {
                 BranchStaffAssignment meta = findAssignment(tenant.restaurantId(), branch.getId(), updated.getId());
                 if (meta != null && roleUpdate != null) {
-                    updateAssignmentRoleSafely(meta.getId(), tenant.restaurantId(), effectiveRole);
+                    try {
+                        updateAssignmentRoleWithRetry(meta.getId(), tenant.restaurantId(), effectiveRole);
+                    } catch (RuntimeException ex) {
+                        compensateUserSnapshot(tenant.restaurantId(), existing, updated);
+                        throw ex;
+                    }
                 }
-                assignedAt = meta != null && meta.getAssignedAt() != null
-                        ? meta.getAssignedAt() : fallbackAssignedAt(updated);
+                assignedAt = activeAssignedAt(meta, updated);
             }
 
             return BranchStaffResponse.from(updated, destinationBranch.getId(),
@@ -422,6 +448,9 @@ public class BranchStaffService {
                 }
             }
 
+            BranchStaffAssignment priorSourceMeta = currentBranchId != null
+                    ? findAssignment(tenant.restaurantId(), currentBranchId, validUserId) : null;
+
             lease.checkpoint();
             User updated = userService.assignSingleBranch(
                     validUserId, tenant.restaurantId(), user.getRole(), currentBranchId, branch.getId())
@@ -429,12 +458,24 @@ public class BranchStaffService {
                             "Assignment or account status changed concurrently. Please refresh and retry."));
 
             Instant now = Instant.now();
-            if (currentBranchId != null) {
-                markAssignmentRemovedSafely(tenant.restaurantId(), currentBranchId, validUserId,
+            boolean sourceMarkedRemoved = false;
+            try {
+                if (currentBranchId != null) {
+                    markAssignmentRemovedWithRetry(tenant.restaurantId(), currentBranchId, validUserId,
+                            updated.getRole(), tenant.userId(), now);
+                    sourceMarkedRemoved = true;
+                }
+                upsertActiveAssignmentWithRetry(tenant.restaurantId(), branch.getId(), validUserId,
                         updated.getRole(), tenant.userId(), now);
+            } catch (RuntimeException ex) {
+                if (sourceMarkedRemoved) {
+                    compensateRestoreActiveAssignment(tenant.restaurantId(), currentBranchId, validUserId,
+                            updated.getRole(), priorSourceMeta, tenant.userId());
+                }
+                compensateSingleBranchAssignment(tenant.restaurantId(), validUserId, updated.getRole(),
+                        branch.getId(), currentBranchId);
+                throw ex;
             }
-            upsertActiveAssignmentSafely(tenant.restaurantId(), branch.getId(), validUserId,
-                    updated.getRole(), tenant.userId(), now);
             return BranchStaffResponse.from(updated, branch.getId(), BranchAssignmentStatus.ACTIVE.name(), now, null);
         }
     }
@@ -479,8 +520,14 @@ public class BranchStaffService {
             }
 
             Instant now = Instant.now();
-            BranchStaffAssignment record = markAssignmentRemovedSafely(
-                    tenant.restaurantId(), branch.getId(), validUserId, user.getRole(), tenant.userId(), now);
+            BranchStaffAssignment record;
+            try {
+                record = markAssignmentRemovedWithRetry(
+                        tenant.restaurantId(), branch.getId(), validUserId, user.getRole(), tenant.userId(), now);
+            } catch (RuntimeException ex) {
+                compensateFailedRemoval(tenant.restaurantId(), branch.getId(), validUserId, user.getRole());
+                throw ex;
+            }
             Instant assignedAt = record != null && record.getAssignedAt() != null
                     ? record.getAssignedAt() : fallbackAssignedAt(user);
             return BranchStaffResponse.from(user, branch.getId(), BranchAssignmentStatus.REMOVED.name(),
@@ -530,8 +577,7 @@ public class BranchStaffService {
                             tenant.restaurantId(), existing.getId(), branch.getId(), existing.getRole(), false));
 
             BranchStaffAssignment meta = findAssignment(tenant.restaurantId(), branch.getId(), updated.getId());
-            Instant assignedAt = meta != null && meta.getAssignedAt() != null
-                    ? meta.getAssignedAt() : fallbackAssignedAt(updated);
+            Instant assignedAt = activeAssignedAt(meta, updated);
             return BranchStaffResponse.from(updated, branch.getId(),
                     BranchAssignmentStatus.ACTIVE.name(), assignedAt, null);
         }
@@ -615,8 +661,13 @@ public class BranchStaffService {
             throw ApiException.conflict("USER_ALREADY_ASSIGNED", "The manager is already assigned to this branch.");
         }
         Instant now = Instant.now();
-        upsertActiveAssignmentSafely(tenant.restaurantId(), branch.getId(), manager.getId(),
-                Role.MANAGER, tenant.userId(), now);
+        try {
+            upsertActiveAssignmentWithRetry(tenant.restaurantId(), branch.getId(), manager.getId(),
+                    Role.MANAGER, tenant.userId(), now);
+        } catch (RuntimeException ex) {
+            compensateManagerAttachment(tenant.restaurantId(), branch.getId(), manager.getId());
+            throw ex;
+        }
         return BranchStaffResponse.from(manager, branch.getId(), BranchAssignmentStatus.ACTIVE.name(), now, null);
     }
 
@@ -633,6 +684,92 @@ public class BranchStaffService {
         } catch (RuntimeException rollbackEx) {
             log.warn("Failed to compensate unassigned new manager restaurantId={} branchId={} userId={} error={}",
                     restaurantId, branchId, managerId, rollbackEx.getClass().getSimpleName());
+        }
+    }
+
+    private void compensateNewOperationalUser(String restaurantId, String userId, Role role, String branchId) {
+        try {
+            userService.rollbackNewlyCreatedOperationalUser(userId, restaurantId, role, branchId);
+        } catch (RuntimeException rollbackEx) {
+            log.warn("Failed to compensate newly created operational user restaurantId={} branchId={} userId={} error={}",
+                    restaurantId, branchId, userId, rollbackEx.getClass().getSimpleName());
+        }
+    }
+
+    private void compensateManagerAttachment(String restaurantId, String branchId, String managerId) {
+        try {
+            mongo.updateFirst(
+                    query(where("id").is(branchId).and("restaurantId").is(restaurantId)),
+                    new Update().pull("managerIds", managerId).currentDate("updatedAt"),
+                    Branch.class
+            );
+        } catch (RuntimeException rollbackEx) {
+            log.warn("Failed to compensate manager attachment restaurantId={} branchId={} userId={} error={}",
+                    restaurantId, branchId, managerId, rollbackEx.getClass().getSimpleName());
+        }
+    }
+
+    private void compensateSingleBranchAssignment(String restaurantId, String userId, Role role,
+                                                  String assignedBranchId, String previousBranchId) {
+        try {
+            if (previousBranchId == null) {
+                userService.clearSingleBranch(userId, restaurantId, role, assignedBranchId);
+            } else {
+                userService.assignSingleBranch(userId, restaurantId, role, assignedBranchId, previousBranchId);
+            }
+        } catch (RuntimeException rollbackEx) {
+            log.warn("Failed to compensate single-branch assignment restaurantId={} userId={} assignedBranchId={} previousBranchId={} error={}",
+                    restaurantId, userId, assignedBranchId, previousBranchId, rollbackEx.getClass().getSimpleName());
+        }
+    }
+
+    private void compensateUserSnapshot(String restaurantId, User original, User mutated) {
+        try {
+            userService.restoreOperationalAccountSnapshot(
+                    original.getId(),
+                    restaurantId,
+                    mutated.getRole(),
+                    mutated.getBranchId(),
+                    original.getName(),
+                    original.getPhone(),
+                    original.getAvatar(),
+                    original.getRole(),
+                    original.getBranchId()
+            );
+        } catch (RuntimeException rollbackEx) {
+            log.warn("Failed to compensate operational user update restaurantId={} userId={} error={}",
+                    restaurantId, original.getId(), rollbackEx.getClass().getSimpleName());
+        }
+    }
+
+    private void compensateRestoreActiveAssignment(String restaurantId, String branchId, String userId,
+                                                   Role role, BranchStaffAssignment priorMeta, String actorId) {
+        try {
+            Instant assignedAt = priorMeta != null && priorMeta.getAssignedAt() != null
+                    ? priorMeta.getAssignedAt() : Instant.now();
+            String assignedBy = priorMeta != null && priorMeta.getAssignedBy() != null
+                    ? priorMeta.getAssignedBy() : actorId;
+            upsertActiveAssignment(restaurantId, branchId, userId, role, assignedBy, assignedAt);
+        } catch (RuntimeException rollbackEx) {
+            log.warn("Failed to restore active assignment metadata restaurantId={} branchId={} userId={} error={}",
+                    restaurantId, branchId, userId, rollbackEx.getClass().getSimpleName());
+        }
+    }
+
+    private void compensateFailedRemoval(String restaurantId, String branchId, String userId, Role role) {
+        try {
+            if (role == Role.MANAGER) {
+                mongo.updateFirst(
+                        query(where("id").is(branchId).and("restaurantId").is(restaurantId).and("isDeleted").ne(true)),
+                        new Update().addToSet("managerIds", userId).currentDate("updatedAt"),
+                        Branch.class
+                );
+            } else {
+                userService.assignSingleBranch(userId, restaurantId, role, null, branchId);
+            }
+        } catch (RuntimeException rollbackEx) {
+            log.warn("Failed to compensate assignment removal restaurantId={} branchId={} userId={} error={}",
+                    restaurantId, branchId, userId, rollbackEx.getClass().getSimpleName());
         }
     }
 
@@ -679,47 +816,37 @@ public class BranchStaffService {
         return new ApiException(HttpStatus.FORBIDDEN, "ACCOUNT_BANNED_BY_ADMIN", message);
     }
 
-    private void upsertActiveAssignmentSafely(String restaurantId, String branchId, String userId,
-                                              Role role, String actorId, Instant now) {
+    private void upsertActiveAssignmentWithRetry(String restaurantId, String branchId, String userId,
+                                                 Role role, String actorId, Instant now) {
         try {
-            try {
-                upsertActiveAssignment(restaurantId, branchId, userId, role, actorId, now);
-            } catch (DuplicateKeyException collision) {
-                upsertActiveAssignment(restaurantId, branchId, userId, role, actorId, now);
-            }
-        } catch (DataAccessException | MongoException ex) {
-            // Authoritative state (Branch.managerIds / User.branchId) is already committed; log and self-heal on read.
-            log.warn("Non-authoritative assignment metadata upsert failed restaurantId={} branchId={} userId={} error={}",
-                    restaurantId, branchId, userId, ex.getClass().getSimpleName());
+            upsertActiveAssignment(restaurantId, branchId, userId, role, actorId, now);
+        } catch (DuplicateKeyException collision) {
+            upsertActiveAssignment(restaurantId, branchId, userId, role, actorId, now);
         }
     }
 
-    private BranchStaffAssignment markAssignmentRemovedSafely(String restaurantId, String branchId, String userId,
-                                                              Role role, String actorId, Instant now) {
+    private BranchStaffAssignment markAssignmentRemovedWithRetry(String restaurantId, String branchId, String userId,
+                                                                 Role role, String actorId, Instant now) {
         try {
-            try {
-                return markAssignmentRemoved(restaurantId, branchId, userId, role, actorId, now);
-            } catch (DuplicateKeyException collision) {
-                return markAssignmentRemoved(restaurantId, branchId, userId, role, actorId, now);
-            }
-        } catch (DataAccessException | MongoException ex) {
-            log.warn("Non-authoritative assignment metadata removal sync failed restaurantId={} branchId={} userId={} error={}",
-                    restaurantId, branchId, userId, ex.getClass().getSimpleName());
-            return null;
+            return markAssignmentRemoved(restaurantId, branchId, userId, role, actorId, now);
+        } catch (DuplicateKeyException collision) {
+            return markAssignmentRemoved(restaurantId, branchId, userId, role, actorId, now);
         }
     }
 
-    private void updateAssignmentRoleSafely(String assignmentId, String restaurantId, Role effectiveRole) {
-        try {
-            mongo.updateFirst(
-                    query(where("id").is(assignmentId).and("restaurantId").is(restaurantId)),
-                    Update.update("role", effectiveRole).currentDate("updatedAt"),
-                    BranchStaffAssignment.class
-            );
-        } catch (DataAccessException | MongoException ex) {
-            log.warn("Non-authoritative assignment metadata role sync failed restaurantId={} assignmentId={} error={}",
-                    restaurantId, assignmentId, ex.getClass().getSimpleName());
+    private void updateAssignmentRoleWithRetry(String assignmentId, String restaurantId, Role effectiveRole) {
+        mongo.updateFirst(
+                query(where("id").is(assignmentId).and("restaurantId").is(restaurantId)),
+                Update.update("role", effectiveRole).currentDate("updatedAt"),
+                BranchStaffAssignment.class
+        );
+    }
+
+    private static Instant activeAssignedAt(BranchStaffAssignment meta, User user) {
+        if (meta != null && meta.getStatus() == BranchAssignmentStatus.ACTIVE && meta.getAssignedAt() != null) {
+            return meta.getAssignedAt();
         }
+        return fallbackAssignedAt(user);
     }
 
     private void upsertActiveAssignment(String restaurantId, String branchId, String userId,
@@ -797,9 +924,9 @@ public class BranchStaffService {
         }
         String normalized = raw.trim().toUpperCase(Locale.ROOT);
         return switch (normalized) {
-            case "ACTIVE", "INACTIVE", "LOCKED", "BANNED" -> normalized;
+            case "ACTIVE", "INACTIVE", "BANNED" -> normalized;
             default -> throw ApiException.badRequest("INVALID_STATUS",
-                    "Status filter must be ACTIVE, INACTIVE, LOCKED, or BANNED.");
+                    "Status filter must strictly match WF1 User.status: ACTIVE, INACTIVE, or BANNED.");
         };
     }
 
@@ -818,16 +945,16 @@ public class BranchStaffService {
     private static String resolveTargetAccountStatus(BranchStaffRequest.StatusUpdate request) {
         if (request == null || (request.accountStatus() == null && request.isActive() == null)) {
             throw ApiException.badRequest("INVALID_REQUEST",
-                    "Either accountStatus (ACTIVE/INACTIVE/LOCKED) or isActive (true/false) is required.");
+                    "Either accountStatus (ACTIVE/INACTIVE) or isActive (true/false) is required.");
         }
         String fromString = null;
         if (request.accountStatus() != null) {
             String normalized = request.accountStatus().trim().toUpperCase(Locale.ROOT);
             fromString = switch (normalized) {
                 case "ACTIVE" -> User.STATUS_ACTIVE;
-                case "INACTIVE", "LOCKED" -> User.STATUS_INACTIVE;
+                case "INACTIVE" -> User.STATUS_INACTIVE;
                 default -> throw ApiException.badRequest("INVALID_STATUS",
-                        "Target accountStatus must be ACTIVE, INACTIVE, or LOCKED.");
+                        "Target accountStatus must strictly be ACTIVE or INACTIVE (BANNED is Super-Admin-only).");
             };
         }
         String fromBool = null;
@@ -843,9 +970,6 @@ public class BranchStaffService {
     private static boolean matchesAccountStatusFilter(String actualAccountStatus, String filter) {
         if (filter == null) {
             return true;
-        }
-        if ("LOCKED".equals(filter)) {
-            return "INACTIVE".equals(actualAccountStatus) || "BANNED".equals(actualAccountStatus);
         }
         return filter.equals(actualAccountStatus);
     }

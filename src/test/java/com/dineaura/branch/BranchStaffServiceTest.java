@@ -68,25 +68,32 @@ class BranchStaffServiceTest {
     void listFiltersByRoleStatusSearchAndPaginates() {
         User manager = user(MANAGER_ID, "Tran Manager", "mgr@test.vn", "0901111111", Role.MANAGER, User.STATUS_ACTIVE, null);
         User staff = user(STAFF_ID, "Nguyen Staff", "staff@test.vn", "0902222222", Role.STAFF, User.STATUS_INACTIVE, BRANCH_A);
-        User kds = user(KDS_ID, "Le Kitchen", "kds@test.vn", "0903333333", Role.KDS, User.STATUS_ACTIVE, BRANCH_A);
+        User bannedKds = user(KDS_ID, "Le Kitchen", "kds@test.vn", "0903333333", Role.KDS, User.STATUS_BANNED, BRANCH_A);
 
         when(userService.findUsersByIdsInRestaurant(eq(RESTAURANT_ID), any(), eq(List.of(Role.MANAGER))))
                 .thenReturn(List.of(manager));
-        when(userService.findBranchAssignedUsers(RESTAURANT_ID, BRANCH_A)).thenReturn(List.of(staff, kds));
+        when(userService.findBranchAssignedUsers(RESTAURANT_ID, BRANCH_A)).thenReturn(List.of(staff, bannedKds));
 
         var all = service.list(BRANCH_A, null, null, null, null, 1, 20);
         assertThat(all.total()).isEqualTo(3);
         assertThat(all.items()).extracting(BranchStaffResponse::role)
                 .containsExactly("MANAGER", "STAFF", "KDS");
 
-        var onlyKds = service.list(BRANCH_A, "KDS", "ACTIVE", "ACTIVE", "kitchen", 1, 20);
+        var onlyKds = service.list(BRANCH_A, "KDS", "BANNED", "ACTIVE", "kitchen", 1, 20);
         assertThat(onlyKds.total()).isEqualTo(1);
         assertThat(onlyKds.items().get(0).userId()).isEqualTo(KDS_ID);
+        assertThat(onlyKds.items().get(0).accountStatus()).isEqualTo("BANNED");
 
-        var lockedOnly = service.list(BRANCH_A, null, "LOCKED", "ACTIVE", null, 1, 20);
-        assertThat(lockedOnly.total()).isEqualTo(1);
-        assertThat(lockedOnly.items().get(0).userId()).isEqualTo(STAFF_ID);
-        assertThat(lockedOnly.items().get(0).accountStatus()).isEqualTo("INACTIVE");
+        var inactiveOnly = service.list(BRANCH_A, null, "INACTIVE", "ACTIVE", null, 1, 20);
+        assertThat(inactiveOnly.total()).isEqualTo(1);
+        assertThat(inactiveOnly.items().get(0).userId()).isEqualTo(STAFF_ID);
+        assertThat(inactiveOnly.items().get(0).accountStatus()).isEqualTo("INACTIVE");
+
+        assertThatThrownBy(() -> service.list(BRANCH_A, null, "LOCKED", "ACTIVE", null, 1, 20))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(ex.getErrorCode()).isEqualTo("INVALID_STATUS");
+                });
     }
 
     @Test
@@ -222,6 +229,63 @@ class BranchStaffServiceTest {
         assertThat(response.fullName()).isEqualTo("Kitchen A");
         assertThat(response.role()).isEqualTo("KDS");
         assertThat(response.branchId()).isEqualTo(BRANCH_A);
+
+        // Manager cannot change operational role (not even STAFF -> KDS) because BM03 is unconfirmed.
+        asManager(BRANCH_A);
+        Restaurant r = new Restaurant();
+        r.setId(RESTAURANT_ID);
+        when(mongo.findOne(any(Query.class), eq(Restaurant.class))).thenReturn(r);
+        assertThatThrownBy(() -> service.update(BRANCH_A, STAFF_ID,
+                new BranchStaffRequest.Update(null, null, null, "KDS", null)))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.FORBIDDEN);
+                    assertThat(ex.getErrorCode()).isEqualTo("FORBIDDEN");
+                });
+    }
+
+    @Test
+    void compensatesPrimaryWriteWhenBranchStaffAssignmentPersistenceFails() {
+        // 1. Create STAFF -> assignment metadata write fails -> newly created User is rolled back.
+        User newStaff = user(STAFF_ID, "New Staff", "new.staff@test.vn", null, Role.STAFF, User.STATUS_ACTIVE, BRANCH_A);
+        when(userService.createOperationalAccount("new.staff@test.vn", "Secret123", "New Staff",
+                null, null, Role.STAFF, RESTAURANT_ID, BRANCH_A)).thenReturn(newStaff);
+        when(mongo.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
+                eq(BranchStaffAssignment.class))).thenThrow(new RuntimeException("assignment store down"));
+
+        assertThatThrownBy(() -> service.create(BRANCH_A,
+                new BranchStaffRequest.Create("New Staff", "new.staff@test.vn", "Secret123", null, null, "STAFF")))
+                .isInstanceOf(RuntimeException.class);
+        verify(userService).rollbackNewlyCreatedOperationalUser(STAFF_ID, RESTAURANT_ID, Role.STAFF, BRANCH_A);
+
+        // 2. Assign STAFF -> assignment metadata write fails -> User.branchId is cleared back.
+        User unassigned = user(STAFF_ID, "Free Staff", "free@test.vn", null, Role.STAFF, User.STATUS_ACTIVE, null);
+        when(userService.findOperationalUserInRestaurant(STAFF_ID, RESTAURANT_ID)).thenReturn(Optional.of(unassigned));
+        when(userService.assignSingleBranch(STAFF_ID, RESTAURANT_ID, Role.STAFF, null, BRANCH_A))
+                .thenReturn(Optional.of(newStaff));
+
+        assertThatThrownBy(() -> service.assignStaff(BRANCH_A, STAFF_ID, new BranchStaffRequest.AssignStaff("STAFF", false)))
+                .isInstanceOf(RuntimeException.class);
+        verify(userService).clearSingleBranch(STAFF_ID, RESTAURANT_ID, Role.STAFF, BRANCH_A);
+
+        // 3. Remove assignment -> metadata write fails -> User.branchId is restored.
+        when(userService.findOperationalUserInRestaurant(STAFF_ID, RESTAURANT_ID)).thenReturn(Optional.of(newStaff));
+        when(userService.clearSingleBranch(STAFF_ID, RESTAURANT_ID, Role.STAFF, BRANCH_A))
+                .thenReturn(Optional.of(unassigned));
+        assertThatThrownBy(() -> service.removeAssignment(BRANCH_A, STAFF_ID))
+                .isInstanceOf(RuntimeException.class);
+        verify(userService, org.mockito.Mockito.times(2))
+                .assignSingleBranch(STAFF_ID, RESTAURANT_ID, Role.STAFF, null, BRANCH_A);
+
+        // 4. Transfer in update -> metadata write fails -> User snapshot is restored.
+        User moved = user(STAFF_ID, "Renamed", "new.staff@test.vn", null, Role.STAFF, User.STATUS_ACTIVE, BRANCH_B);
+        when(userService.updateOperationalAccountProfile(STAFF_ID, RESTAURANT_ID, Role.STAFF, BRANCH_A,
+                "Renamed", null, null, null, BRANCH_B)).thenReturn(Optional.of(moved));
+        assertThatThrownBy(() -> service.update(BRANCH_A, STAFF_ID,
+                new BranchStaffRequest.Update("Renamed", null, null, null, BRANCH_B)))
+                .isInstanceOf(RuntimeException.class);
+        verify(userService).restoreOperationalAccountSnapshot(
+                STAFF_ID, RESTAURANT_ID, Role.STAFF, BRANCH_B,
+                "New Staff", null, null, Role.STAFF, BRANCH_A);
     }
 
     @Test
@@ -280,6 +344,20 @@ class BranchStaffServiceTest {
                 .isInstanceOfSatisfying(ApiException.class, ex -> {
                     assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
                     assertThat(ex.getErrorCode()).isEqualTo("INVALID_REQUEST");
+                });
+
+        assertThatThrownBy(() -> service.updateAccountStatus(BRANCH_A, STAFF_ID,
+                new BranchStaffRequest.StatusUpdate("LOCKED", null)))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(ex.getErrorCode()).isEqualTo("INVALID_STATUS");
+                });
+
+        assertThatThrownBy(() -> service.updateAccountStatus(BRANCH_A, STAFF_ID,
+                new BranchStaffRequest.StatusUpdate("BANNED", null)))
+                .isInstanceOfSatisfying(ApiException.class, ex -> {
+                    assertThat(ex.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(ex.getErrorCode()).isEqualTo("INVALID_STATUS");
                 });
 
         User bannedStaff = user(STAFF_ID, "Banned", "ban@test.vn", null, Role.STAFF, User.STATUS_BANNED, BRANCH_A);

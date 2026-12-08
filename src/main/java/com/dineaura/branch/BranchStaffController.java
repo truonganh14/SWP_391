@@ -102,9 +102,9 @@ public class BranchStaffController {
             @PathVariable String branchId,
             @Parameter(description = "Filter by operational role: MANAGER, STAFF, or KDS")
             @RequestParam(required = false) String role,
-            @Parameter(description = "Filter by WF1 account status: ACTIVE, INACTIVE, LOCKED, or BANNED")
+            @Parameter(description = "Filter by WF1 account status: ACTIVE, INACTIVE, or BANNED")
             @RequestParam(required = false) String status,
-            @Parameter(description = "Alias for status filter: ACTIVE, INACTIVE, LOCKED, or BANNED")
+            @Parameter(description = "Alias for status filter: ACTIVE, INACTIVE, or BANNED")
             @RequestParam(required = false) String accountStatus,
             @Parameter(description = "Filter by WF2 assignment status: ACTIVE (default), REMOVED, or ALL")
             @RequestParam(required = false) String assignmentStatus,
@@ -187,8 +187,9 @@ public class BranchStaffController {
     @PreAuthorize(OWNER_OR_MANAGER)
     @Operation(
             summary = "Update branch staff info and allowed assignment fields",
-            description = "Roles: OWNER (MANAGER/STAFF/KDS in branch), assigned MANAGER (STAFF/KDS only). "
-                    + "Atomically updates WF1 profile fields via UserService and optionally switches STAFF<->KDS or transfers an active STAFF/KDS to targetBranchId. "
+            description = "Roles: OWNER (MANAGER/STAFF/KDS in branch), assigned MANAGER (STAFF/KDS profile only). "
+                    + "Atomically updates WF1 profile fields via UserService. Only OWNER may switch peer roles STAFF<->KDS; "
+                    + "MANAGER cannot change any role (403 FORBIDDEN). Optionally transfers an active STAFF/KDS to targetBranchId. "
                     + "Refuses to modify Super Admin BANNED accounts, refuses to transfer INACTIVE accounts, and never accepts ownerId, restaurantId, email change, or role escalation."
     )
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Updated staff record",
@@ -272,7 +273,7 @@ public class BranchStaffController {
     @Operation(
             summary = "Lock or unlock operational account via WF1 policy",
             description = "Roles: OWNER (MANAGER, STAFF, KDS in branch), assigned MANAGER (STAFF, KDS only). "
-                    + "Delegates account status toggle (ACTIVE <-> INACTIVE; LOCKED accepted as alias for INACTIVE) to WF1 UserService. "
+                    + "Delegates account status toggle (ACTIVE <-> INACTIVE strictly matching WF1 User.status) to WF1 UserService. "
                     + "Cannot lock self, cannot override Super Admin BANNED accounts (403 ACCOUNT_BANNED_BY_ADMIN), "
                     + "requires confirmMultiBranch=true when locking a multi-branch MANAGER (409 MULTI_BRANCH_MANAGER_LOCK_REQUIRES_CONFIRMATION), "
                     + "and preserves branch assignment integrity."

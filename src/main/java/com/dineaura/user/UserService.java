@@ -100,13 +100,29 @@ public class UserService {
     }
 
     /**
-     * Compensation rollback if a newly provisioned Manager fails to attach to Branch.managerIds.
+     * Compensation rollback if a newly provisioned Manager fails to attach to Branch.managerIds
+     * or fails to persist its initial BranchStaffAssignment metadata.
      */
     public void rollbackUnassignedNewManager(String userId, String restaurantId) {
         mongo.remove(query(where("id").is(userId)
                 .and("restaurantId").is(restaurantId)
                 .and("role").is(Role.MANAGER)
                 .and("branchId").isNull()), User.class);
+    }
+
+    /**
+     * Compensation rollback if a newly provisioned STAFF/KDS account fails to persist
+     * its initial BranchStaffAssignment metadata. Scoped strictly to the newly inserted record.
+     */
+    public void rollbackNewlyCreatedOperationalUser(String userId, String restaurantId,
+                                                    Role expectedRole, String expectedBranchId) {
+        if (expectedRole != Role.STAFF && expectedRole != Role.KDS) {
+            return;
+        }
+        mongo.remove(query(where("id").is(userId)
+                .and("restaurantId").is(restaurantId)
+                .and("role").is(expectedRole)
+                .and("branchId").is(expectedBranchId)), User.class);
     }
 
     public Optional<User> findOperationalUserInRestaurant(String userId, String restaurantId) {
@@ -157,9 +173,9 @@ public class UserService {
                                                           String expectedBranchId, String fullName, String phone,
                                                           String avatar, Role newRole, String targetBranchId) {
         requireOperationalRole(expectedRole);
-        if (newRole != null && newRole != expectedRole) {
+        if (newRole != null) {
             requireOperationalRole(newRole);
-            if (expectedRole == Role.MANAGER || newRole == Role.MANAGER) {
+            if (newRole != expectedRole && (expectedRole == Role.MANAGER || newRole == Role.MANAGER)) {
                 throw ApiException.conflict("ROLE_CONFLICT",
                         "Khong duoc chuyen doi vai tro lien quan den MANAGER qua cap nhat nhan su chi nhanh.");
             }
@@ -206,7 +222,7 @@ public class UserService {
                 update.set("avatar", trimmed);
             }
         }
-        if (newRole != null) {
+        if (newRole != null && newRole != expectedRole) {
             update.set("role", newRole);
         }
         if (targetBranchId != null) {
@@ -214,6 +230,42 @@ public class UserService {
         }
         return Optional.ofNullable(mongo.findAndModify(query(scope), update,
                 FindAndModifyOptions.options().returnNew(true), User.class));
+    }
+
+    /**
+     * Compensation restore for standalone MongoDB when a secondary BranchStaffAssignment update
+     * fails after an atomic User profile/role/transfer update.
+     */
+    public void restoreOperationalAccountSnapshot(String userId, String restaurantId,
+                                                  Role currentRole, String currentBranchId,
+                                                  String originalName, String originalPhone, String originalAvatar,
+                                                  Role originalRole, String originalBranchId) {
+        Criteria scope = where("id").is(userId)
+                .and("restaurantId").is(restaurantId)
+                .and("role").is(currentRole);
+        if (currentBranchId != null) {
+            scope.and("branchId").is(currentBranchId);
+        }
+        Update restore = new Update()
+                .set("name", originalName)
+                .set("role", originalRole)
+                .currentDate("updatedAt");
+        if (originalPhone == null) {
+            restore.unset("phone");
+        } else {
+            restore.set("phone", originalPhone);
+        }
+        if (originalAvatar == null) {
+            restore.unset("avatar");
+        } else {
+            restore.set("avatar", originalAvatar);
+        }
+        if (originalBranchId == null) {
+            restore.unset("branchId");
+        } else {
+            restore.set("branchId", originalBranchId);
+        }
+        mongo.updateFirst(query(scope), restore, User.class);
     }
 
     /**

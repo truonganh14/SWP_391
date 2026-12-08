@@ -127,10 +127,18 @@ class BranchStaffIntegrationTest {
         assertThat(kdsOnly.path("total").asInt()).isEqualTo(1);
         assertThat(kdsOnly.path("data").get(0).path("email").asText()).isEqualTo("kds.list@test.vn");
 
-        // TEST 04: Filter by status
+        // TEST 04: Filter by status strictly distinguishes ACTIVE, INACTIVE, and BANNED (rejects non-WF1 LOCKED)
+        User bannedKds = rawUser(tenantA.id(), branchA.getId(), "banned.list@test.vn", "Pass1234", "Banned KDS", Role.KDS, User.STATUS_BANNED);
         JsonNode inactiveOnly = root(send("GET", "/api/branches/" + branchA.getId() + "/staff?status=INACTIVE", tenantA.owner(), null), 200);
         assertThat(inactiveOnly.path("total").asInt()).isEqualTo(1);
         assertThat(inactiveOnly.path("data").get(0).path("userId").asText()).isEqualTo(staffId);
+
+        JsonNode bannedOnly = root(send("GET", "/api/branches/" + branchA.getId() + "/staff?status=BANNED", tenantA.owner(), null), 200);
+        assertThat(bannedOnly.path("total").asInt()).isEqualTo(1);
+        assertThat(bannedOnly.path("data").get(0).path("userId").asText()).isEqualTo(bannedKds.getId());
+        assertThat(bannedOnly.path("data").get(0).path("accountStatus").asText()).isEqualTo("BANNED");
+
+        error(send("GET", "/api/branches/" + branchA.getId() + "/staff?status=LOCKED", tenantA.owner(), null), 400, "INVALID_STATUS");
 
         // TEST 05: Search by name / email / phone
         JsonNode byName = root(send("GET", "/api/branches/" + branchA.getId() + "/staff?search=bep", tenantA.owner(), null), 200);
@@ -337,9 +345,13 @@ class BranchStaffIntegrationTest {
         User activeStaff = mongo.findById(existingStaff.getId(), User.class);
         String staffToken = jwt.accessToken(activeStaff);
 
-        // TEST 30: Lock account via WF1
+        // TEST 30: Lock account via WF1 (only ACTIVE / INACTIVE allowed; LOCKED / BANNED rejected)
+        error(send("PATCH", "/api/branches/" + branch1.getId() + "/staff/" + existingStaff.getId() + "/status",
+                tenantA.owner(), "{\"accountStatus\":\"LOCKED\"}"), 400, "INVALID_STATUS");
+        error(send("PATCH", "/api/branches/" + branch1.getId() + "/staff/" + existingStaff.getId() + "/status",
+                tenantA.owner(), "{\"accountStatus\":\"BANNED\"}"), 400, "INVALID_STATUS");
         JsonNode locked = ok(send("PATCH", "/api/branches/" + branch1.getId() + "/staff/" + existingStaff.getId() + "/status",
-                tenantA.owner(), "{\"accountStatus\":\"LOCKED\"}"), 200);
+                tenantA.owner(), "{\"accountStatus\":\"INACTIVE\"}"), 200);
         assertThat(locked.path("accountStatus").asText()).isEqualTo("INACTIVE");
         assertThat(locked.path("assignmentStatus").asText()).isEqualTo("ACTIVE");
 
@@ -411,11 +423,13 @@ class BranchStaffIntegrationTest {
                 .compact();
         error(send("GET", "/api/branches/" + branchA1.getId() + "/staff", expired, null), 401, "TOKEN_EXPIRED");
 
-        // TEST 34: Manager calling Owner-only endpoints -> 403
+        // TEST 34: Manager calling Owner-only endpoints or attempting role change -> 403
         error(send("PUT", "/api/branches/" + branchA1.getId() + "/manager", mgrA1,
                 "{\"managerId\":\"" + mgrA1.getId() + "\"}"), 403, "FORBIDDEN");
         error(send("POST", "/api/branches/" + branchA1.getId() + "/staff", mgrA1,
                 "{\"fullName\":\"Mgr2\",\"email\":\"sec.mgr2@test.vn\",\"password\":\"Pass1234\",\"role\":\"MANAGER\"}"), 403, "FORBIDDEN");
+        error(send("PUT", "/api/branches/" + branchA1.getId() + "/staff/" + staffA1.getId(), mgrA1,
+                "{\"role\":\"KDS\"}"), 403, "FORBIDDEN");
 
         // TEST 35: Manager operating outside assigned branch -> 404 BRANCH_NOT_FOUND
         error(send("GET", "/api/branches/" + branchA2.getId() + "/staff", mgrA1, null), 404, "BRANCH_NOT_FOUND");
