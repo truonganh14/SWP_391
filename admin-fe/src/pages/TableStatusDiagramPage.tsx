@@ -13,7 +13,7 @@ import TableStatusDetailPanel from "../components/TableStatusDetailPanel";
 import type { RestaurantProfile } from "../restaurant";
 import { roomTableService } from "../roomTable";
 import type { Room } from "../roomTable";
-import { customerQrBase } from "../tableQr";
+import { customerQrBase, resolveQrRestaurant } from "../tableQr";
 import {
   applyTableStatusEvent, buildRoomTabs, filterTableStatusItems, qrEntryForTableStatus,
   reconcileSnapshot, tableStatusLabels, tableStatusService,
@@ -334,19 +334,23 @@ export default function TableStatusDiagramPage({
     [tables, selectedTableId],
   );
 
-  // QR Integration (reusing WF2-09 TableQrDialog & tableQrEntries)
+  // QR Integration (reusing WF2-09 TableQrDialog & tableQrEntries for Owner and assigned Manager)
   const qrBase = customerQrBase(import.meta.env.VITE_CUSTOMER_BASE_URL, import.meta.env.PROD, window.location.origin);
-  const canViewQr = Boolean(isOwner && restaurant && selectedBranch && selectedBranch.restaurantId === restaurant.id);
+  const qrRestaurant = useMemo(
+    () => resolveQrRestaurant(profile.role, restaurant, selectedBranch, profile.restaurantId),
+    [profile.role, restaurant, selectedBranch, profile.restaurantId],
+  );
+  const canViewQr = Boolean(qrRestaurant && selectedBranch && selectedBranch.restaurantId === qrRestaurant.id);
 
   const selectedTableQrUrl = useMemo(() => {
-    if (!canViewQr || !qrBase || !restaurant || !selectedBranch || !selectedTable) return undefined;
-    return qrEntryForTableStatus(qrBase, restaurant, selectedBranch, selectedTable)[0]?.url;
-  }, [canViewQr, qrBase, restaurant, selectedBranch, selectedTable]);
+    if (!canViewQr || !qrBase || !qrRestaurant || !selectedBranch || !selectedTable) return undefined;
+    return qrEntryForTableStatus(qrBase, qrRestaurant, selectedBranch, selectedTable)[0]?.url;
+  }, [canViewQr, qrBase, qrRestaurant, selectedBranch, selectedTable]);
 
   const qrDialogEntries = useMemo(() => {
-    if (!canViewQr || !qrBase || !restaurant || !selectedBranch || !qrTable) return [];
-    return qrEntryForTableStatus(qrBase, restaurant, selectedBranch, qrTable);
-  }, [canViewQr, qrBase, restaurant, selectedBranch, qrTable]);
+    if (!canViewQr || !qrBase || !qrRestaurant || !selectedBranch || !qrTable) return [];
+    return qrEntryForTableStatus(qrBase, qrRestaurant, selectedBranch, qrTable);
+  }, [canViewQr, qrBase, qrRestaurant, selectedBranch, qrTable]);
 
   const qrUnavailable = !qrBase
     ? "Chưa cấu hình địa chỉ Customer Frontend hợp lệ để tạo mã QR."
@@ -674,20 +678,22 @@ export default function TableStatusDiagramPage({
               onClose={handleCloseDetail}
               onOpenQr={handleOpenQr}
               onRequestRelease={(item) => { setReleaseError(""); setReleaseTarget(item); }}
+              onNotice={onNotice}
             />
           </div>
         </div>
       )}
 
       {/* WF2-09 QR Modal */}
-      {qrTable && canViewQr && restaurant && selectedBranch && (
+      {qrTable && canViewQr && qrRestaurant && selectedBranch && (
         <TableQrDialog
           mode="table"
-          title="QR gọi món theo bàn"
+          title={`QR – ${qrTable.tableName}`}
           entries={qrDialogEntries}
           unavailable={qrUnavailable}
-          restaurant={restaurant}
+          restaurant={qrRestaurant}
           branchName={selectedBranch.name}
+          onNotice={onNotice}
           onClose={() => setQrTable(undefined)}
         />
       )}

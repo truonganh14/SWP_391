@@ -40,11 +40,12 @@ interface Props {
   onClose: () => void;
   onOpenQr: (table: TableStatusItem) => void;
   onRequestRelease: (table: TableStatusItem) => void;
+  onNotice?: (message: string) => void;
 }
 
 export default function TableStatusDetailPanel({
   table, branchName, branchActive, canViewQr, qrUrl, canReleaseUnavailable,
-  onClose, onOpenQr, onRequestRelease,
+  onClose, onOpenQr, onRequestRelease, onNotice,
 }: Props) {
   const [copied, setCopied] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -65,6 +66,7 @@ export default function TableStatusDetailPanel({
     try {
       await navigator.clipboard.writeText(qrUrl);
       setCopied(true);
+      onNotice?.("Đã sao chép đường link QR.");
       window.setTimeout(() => setCopied(false), 2500);
     } catch {
       // Clipboard may be blocked in non-secure contexts.

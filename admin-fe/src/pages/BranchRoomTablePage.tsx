@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, CircleCheck, Ellipsis, LayoutGrid, Plus, Search, UsersRound } from "lucide-react";
+import { Building2, CalendarDays, CircleCheck, Ellipsis, LayoutGrid, Plus, QrCode, Search, UsersRound } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { BranchApiError, branchErrorMessage } from "../branch";
@@ -9,8 +9,9 @@ import type { RoomTableAction } from "../components/RoomTableDialog";
 import TableQrDialog from "../components/TableQrDialog";
 import { joinRoomTables, moveDestinations, mutationNeedsReload, roomTableService, tableIsFree, tableOperates } from "../roomTable";
 import type { RoomWithTables, Table } from "../roomTable";
-import { customerQrBase, tableQrEntries } from "../tableQr";
-import type { QrScope } from "../tableQr";
+import { copyTextToClipboard, downloadTableQrPng } from "../services/tableQrService";
+import { analyzeQrScope, customerQrBase, resolveQrRestaurant, tableQrEntries } from "../tableQr";
+import type { QrScope, TableQrEntry } from "../tableQr";
 import "../roomTable.css";
 
 function Summary({ rooms, active }: { rooms: RoomWithTables[]; active: boolean }) {
@@ -35,9 +36,12 @@ function Actions({ name, children }: { name: string; children: (close: () => voi
   return <Dropdown label={`Thao tác ${name}`} trigger={<Ellipsis size={20} aria-hidden="true" />} variant="rt-actions">{children}</Dropdown>;
 }
 
-function TableCard({ table, room, branchActive, canMove, onAction, onQr }: {
+function TableCard({ table, room, branchActive, canMove, onAction, onQr, qrEntry, onQuickCopyQr, onQuickDownloadQr }: {
   table: Table; room: RoomWithTables; branchActive: boolean; canMove: boolean; onAction: (action: RoomTableAction) => void;
   onQr?: (scope: QrScope) => void;
+  qrEntry?: TableQrEntry;
+  onQuickCopyQr?: (entry: TableQrEntry) => void;
+  onQuickDownloadQr?: (entry: TableQrEntry) => void;
 }) {
   const free = tableIsFree(room, table, branchActive);
   const label = table.isActive !== true ? "Đã ẩn" : room.isActive !== true ? "Khu vực đã ẩn"
@@ -56,18 +60,28 @@ function TableCard({ table, room, branchActive, canMove, onAction, onQr }: {
           <button type="button" onClick={() => { close(); onAction({ kind: "availability", room, table }); }}>
             {free ? "Giữ bàn" : "Giải phóng bàn"}
           </button>}
+        {onQr && qrEntry && <>
+          <button type="button" onClick={() => { close(); onQuickCopyQr?.(qrEntry); }}>Sao chép link QR</button>
+          <button type="button" onClick={() => { close(); onQuickDownloadQr?.(qrEntry); }}>Tải QR (PNG)</button>
+          <button type="button" onClick={() => { close(); onQr({ roomId: room.id, tableId: table.id }); }}>In QR bàn</button>
+        </>}
       </>}</Actions>
     </div>
     <p>{table.capacity == null ? "Chưa có sức chứa" : `${table.capacity} người`}</p>
     <span className={`branch-badge ${free ? "branch-active" : ""}`}>{label}</span>
     {onQr && table.isDeleted !== true && <button type="button" className="button rt-qr"
-      onClick={() => onQr({ roomId: room.id, tableId: table.id })}>Xem QR</button>}
+      onClick={() => onQr({ roomId: room.id, tableId: table.id })}>
+      <QrCode size={14} aria-hidden="true" /> Xem QR
+    </button>}
   </li>;
 }
 
-function RoomSection({ room, tables, branchActive, canMove, onAction, onQr }: {
+function RoomSection({ room, tables, branchActive, canMove, onAction, onQr, qrByTableId, onQuickCopyQr, onQuickDownloadQr }: {
   room: RoomWithTables; tables: Table[]; branchActive: boolean; canMove: boolean; onAction: (action: RoomTableAction) => void;
   onQr?: (scope: QrScope) => void;
+  qrByTableId?: Map<string, TableQrEntry>;
+  onQuickCopyQr?: (entry: TableQrEntry) => void;
+  onQuickDownloadQr?: (entry: TableQrEntry) => void;
 }) {
   const available = room.tables.filter((table) => tableIsFree(room, table, branchActive)).length;
   const canAdd = branchActive && room.isActive === true;
@@ -92,7 +106,9 @@ function RoomSection({ room, tables, branchActive, canMove, onAction, onQr }: {
       </div>
     </header>
     {tables.length ? <ul className="rt-table-grid">
-      {tables.map((table) => <TableCard key={table.id} table={table} room={room} branchActive={branchActive} canMove={canMove} onAction={onAction} onQr={onQr} />)}
+      {tables.map((table) => <TableCard key={table.id} table={table} room={room} branchActive={branchActive} canMove={canMove}
+        onAction={onAction} onQr={onQr} qrEntry={qrByTableId?.get(table.id)}
+        onQuickCopyQr={onQuickCopyQr} onQuickDownloadQr={onQuickDownloadQr} />)}
     </ul> : <div className="rt-room-empty">
       <p>{room.tables.length ? "Không có bàn phù hợp với bộ lọc." : "Khu vực này chưa có bàn nào."}</p>
       {!room.tables.length && canAdd && <button className="button" type="button" onClick={() => onAction({ kind: "tableCreate", room })}>Thêm bàn</button>}
@@ -101,8 +117,11 @@ function RoomSection({ room, tables, branchActive, canMove, onAction, onQr }: {
 }
 
 export default function BranchRoomTablePage() {
-  const { branch, token, isOwner, restaurant, onExpired, onNotice } = useBranchDetail();
-  const qrRestaurant = isOwner ? restaurant : undefined;
+  const { branch, token, role, userRestaurantId, restaurant, onExpired, onNotice } = useBranchDetail();
+  const qrRestaurant = useMemo(
+    () => resolveQrRestaurant(role, restaurant, branch, userRestaurantId),
+    [role, restaurant, branch, userRestaurantId],
+  );
   const [rooms, setRooms] = useState<RoomWithTables[]>();
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -182,12 +201,35 @@ export default function BranchRoomTablePage() {
   const loadedRooms = rooms ?? [];
   const canViewQr = Boolean(rooms && qrRestaurant && branch.restaurantId === qrRestaurant.id);
   const qrBase = customerQrBase(import.meta.env.VITE_CUSTOMER_BASE_URL, import.meta.env.PROD, window.location.origin);
-  const qrEntries = useMemo(() => qrBase && qrRestaurant && rooms && qrScope
-    ? tableQrEntries(qrBase, qrRestaurant, branch, rooms, qrScope) : [], [qrBase, qrRestaurant, branch, rooms, qrScope]);
-  const qrMode = qrScope?.tableId ? "table" : qrScope?.roomId ? "room" : "branch";
-  const qrUnavailable = !qrBase ? "Chưa cấu hình địa chỉ Customer Frontend hợp lệ để tạo mã QR."
-    : qrEntries.length ? "" : qrMode === "table" ? "Bàn này hiện chưa đủ điều kiện tạo mã QR."
-      : "Không có bàn đang hoạt động đủ điều kiện tạo mã QR.";
+  const qrByTableId = useMemo(() => {
+    if (!qrBase || !qrRestaurant || !rooms) return new Map<string, TableQrEntry>();
+    return new Map(tableQrEntries(qrBase, qrRestaurant, branch, rooms, {}).map((entry) => [entry.table.id, entry]));
+  }, [qrBase, qrRestaurant, branch, rooms]);
+  const qrAnalysis = useMemo(
+    () => (qrScope && rooms ? analyzeQrScope(qrBase, qrRestaurant, branch, rooms, qrScope) : undefined),
+    [qrBase, qrRestaurant, branch, rooms, qrScope],
+  );
+  const qrSelectedRoom = useMemo(
+    () => (qrScope?.roomId ? loadedRooms.find((room) => room.id === qrScope.roomId) : undefined),
+    [loadedRooms, qrScope],
+  );
+  const qrSelectedTable = useMemo(
+    () => (qrScope?.tableId
+      ? loadedRooms.flatMap((room) => room.tables).find((table) => table.id === qrScope.tableId)
+      : undefined),
+    [loadedRooms, qrScope],
+  );
+
+  async function handleQuickCopyQr(entry: TableQrEntry) {
+    const ok = await copyTextToClipboard(entry.url);
+    onNotice(ok ? "Đã sao chép đường link QR." : "Không thể tự động sao chép đường link QR.");
+  }
+
+  async function handleQuickDownloadQr(entry: TableQrEntry) {
+    const ok = await downloadTableQrPng(entry);
+    onNotice(ok ? `Đã tải mã QR của ${entry.table.name}.` : "Không thể tạo ảnh PNG mã QR. Vui lòng thử lại.");
+  }
+
   const normalize = (value: string) => value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replaceAll("đ", "d");
   const queryKey = normalize(query.trim());
   const visible = loadedRooms.filter((room) => showHidden || room.isActive === true).map((room) => ({
@@ -202,7 +244,9 @@ export default function BranchRoomTablePage() {
     return visible.filter(({ room }) => (room.isActive === true) === active).map(({ room, tables }) =>
       <RoomSection key={room.id} room={room} tables={tables} branchActive={branchActive}
         canMove={branchActive && moveDestinations(loadedRooms, room).length > 0} onAction={setAction}
-        onQr={canViewQr ? setQrScope : undefined} />);
+        onQr={canViewQr ? setQrScope : undefined} qrByTableId={qrByTableId}
+        onQuickCopyQr={(entry) => void handleQuickCopyQr(entry)}
+        onQuickDownloadQr={(entry) => void handleQuickDownloadQr(entry)} />);
   }
 
   return <div className="room-table-page bd-content">
@@ -241,9 +285,20 @@ export default function BranchRoomTablePage() {
     </>}
     {action && rooms && <RoomTableDialog action={action} rooms={rooms} branchId={branch.id} busy={busy}
       error={actionError} uncertain={uncertain} onClose={close} onSubmit={(request, message) => void mutate(request, message)} />}
-    {qrScope && canViewQr && qrRestaurant && rooms && <TableQrDialog mode={qrMode}
-      title={qrMode === "table" ? "QR gọi món theo bàn" : qrMode === "room" ? "QR khu vực" : "QR chi nhánh"}
-      entries={qrEntries} unavailable={qrUnavailable} restaurant={qrRestaurant} branchName={branch.name}
+    {qrScope && qrAnalysis && canViewQr && qrRestaurant && rooms && <TableQrDialog
+      mode={qrAnalysis.mode}
+      title={qrAnalysis.mode === "table"
+        ? (qrSelectedTable ? `QR – ${qrSelectedTable.name}` : "QR gọi món theo bàn")
+        : qrAnalysis.mode === "room"
+          ? `In QR khu vực – ${qrSelectedRoom?.name ?? "Khu vực"}`
+          : `In toàn bộ QR chi nhánh – ${branch.name}`}
+      roomName={qrSelectedRoom?.name}
+      entries={qrAnalysis.entries}
+      excludedCount={qrAnalysis.excludedInactive + qrAnalysis.excludedDeleted + qrAnalysis.excludedInvalid}
+      unavailable={qrAnalysis.unavailableReason}
+      restaurant={qrRestaurant}
+      branchName={branch.name}
+      onNotice={onNotice}
       onClose={() => setQrScope(undefined)} />}
   </div>;
 }

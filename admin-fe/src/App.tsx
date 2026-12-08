@@ -315,6 +315,7 @@ export default function App() {
         token={session.accessToken}
         role={session.profile.role}
         currentUserId={userId}
+        userRestaurantId={session.profile.restaurantId ?? undefined}
         restaurant={profile}
         dashboardPath={dashboardPath}
         branchesPath={branchListPath(dashboardPath)}
