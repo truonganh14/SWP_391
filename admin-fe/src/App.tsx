@@ -314,6 +314,7 @@ export default function App() {
         branchId={normalizedBranchId}
         token={session.accessToken}
         role={session.profile.role}
+        currentUserId={userId}
         restaurant={profile}
         dashboardPath={dashboardPath}
         branchesPath={branchListPath(dashboardPath)}
@@ -407,6 +408,8 @@ export default function App() {
           <Route path="/dashboard/tables" element={tableStatusDiagram(false)} />
           <Route path="/:slug/dashboard/tables" element={tableStatusDiagram(true)} />
           <Route path="/rooms-tables" element={<Navigate to={tablesDiagramPath(dashboardPath)} replace />} />
+          <Route path="/dashboard/staff" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
+          <Route path="/dashboard/workers" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
           {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables"].includes(path)).map(({ path, label }) => (
             <Route key={path} path={path} element={
               <StatusPage title={label} dashboardPath={dashboardPath} message="Tính năng này sẽ được triển khai ở các nhiệm vụ tiếp theo." />

@@ -30,6 +30,7 @@ export interface BranchDetailContextValue {
   branchId: string;
   token: string;
   role: AdminProfile["role"];
+  currentUserId?: string;
   isOwner: boolean;
   restaurant?: RestaurantProfile;
   dashboardPath: string;
@@ -50,6 +51,7 @@ interface Props {
   branchId: string;
   token: string;
   role: AdminProfile["role"];
+  currentUserId?: string;
   restaurant?: RestaurantProfile;
   dashboardPath: string;
   branchesPath: string;
@@ -60,7 +62,7 @@ interface Props {
 }
 
 export default function BranchDetailLayout({
-  branchId, token, role, restaurant, dashboardPath, branchesPath,
+  branchId, token, role, currentUserId, restaurant, dashboardPath, branchesPath,
   recovery, onRecoveryReady, onExpired, onNotice,
 }: Props) {
   const isOwner = role === "OWNER";
@@ -130,6 +132,7 @@ export default function BranchDetailLayout({
     branchId: branch.id,
     token,
     role,
+    currentUserId,
     isOwner,
     restaurant,
     dashboardPath,
@@ -141,7 +144,7 @@ export default function BranchDetailLayout({
     onExpired: expire,
     onNotice,
   } : undefined, [
-    branch, token, role, isOwner, restaurant, dashboardPath, branchesPath,
+    branch, token, role, currentUserId, isOwner, restaurant, dashboardPath, branchesPath,
     settingsDraft, setSettingsDraft, refreshBranch, updateBranchState, onNotice,
   ]);
 
