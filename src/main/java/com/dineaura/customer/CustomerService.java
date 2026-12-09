@@ -71,7 +71,7 @@ public class CustomerService {
         r.put("name", restaurant.getName());
         r.put("slug", restaurant.getSlug());
         r.put("logoLink", restaurant.getLogoLink());
-        r.put("defaultBankAccount", restaurant.getDefaultBankAccount());
+        r.put("defaultBankAccount", PublicBankAccount.of(restaurant.getDefaultBankAccount()));
         r.put("status", restaurant.getStatus());
 
         Map<String, Object> b = new LinkedHashMap<>();
@@ -79,7 +79,7 @@ public class CustomerService {
         b.put("name", branch.getName());
         b.put("address", branch.getAddress());
         b.put("phone", branch.getPhone());
-        b.put("customBankAccount", branch.getCustomBankAccount());
+        b.put("customBankAccount", PublicBankAccount.of(branch.getCustomBankAccount()));
         b.put("openingHours", branch.getOpeningHours());
         b.put("isActive", branch.getIsActive());
 

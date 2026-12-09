@@ -28,7 +28,10 @@ public class GuestTokenService {
     private final SecretKey key;
 
     public GuestTokenService(AppProperties props) {
-        this.key = Keys.hmacShaKeyFor(props.jwt().secret().getBytes(StandardCharsets.UTF_8));
+        String secret = props.jwt().secret();
+        // Giong security.JwtService: JWT_SECRET trong (dev) thi dung khoa tam, token khach het hieu luc khi restart.
+        this.key = secret == null || secret.isBlank() ? Jwts.SIG.HS256.key().build()
+                : Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
     public String generate(Guest guest, boolean seeding) {
