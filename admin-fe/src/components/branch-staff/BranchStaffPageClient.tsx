@@ -8,6 +8,7 @@ import {
   branchStaffService,
   canManageMember,
   canRemoveMemberAssignment,
+  isBranchStaffNetworkError,
 } from "../../services/branchStaffService";
 import type {
   BranchStaffMember,
@@ -18,7 +19,6 @@ import type {
   StaffAccountStatusFilter,
   StaffAssignmentFilter,
   StaffRoleFilter,
-  UpdateBranchStaffPayload,
 } from "../../types/branchStaff";
 import AddBranchUserDialog from "./AddBranchUserDialog";
 import AssignBranchManagerDialog from "./AssignBranchManagerDialog";
@@ -35,6 +35,7 @@ import BranchStaffStatsBar from "./BranchStaffStatsBar";
 import BranchStaffTable from "./BranchStaffTable";
 import BranchUserDetailSheet from "./BranchUserDetailSheet";
 import EditBranchUserDialog from "./EditBranchUserDialog";
+import type { EditBranchUserSubmission } from "./EditBranchUserDialog";
 import LockBranchUserDialog from "./LockBranchUserDialog";
 import RemoveAssignmentDialog from "./RemoveAssignmentDialog";
 import TablePagination from "./TablePagination";
@@ -93,6 +94,7 @@ export default function BranchStaffPageClient({
   onNotice,
 }: Props) {
   const [reloadTick, setReloadTick] = useState(0);
+  const [kdsReloadTick, setKdsReloadTick] = useState(0);
 
   // Statistics + Managers (independent of table search/page)
   const [stats, setStats] = useState<BranchStaffStats>();
@@ -119,9 +121,11 @@ export default function BranchStaffPageClient({
   const [kdsResult, setKdsResult] = useState<BranchStaffPageResult>();
   const [kdsLoading, setKdsLoading] = useState(true);
   const [kdsError, setKdsError] = useState("");
+  const [kdsIsNetworkError, setKdsIsNetworkError] = useState(false);
 
   // Detail Sheet & Modals
   const [detailMember, setDetailMember] = useState<BranchStaffMember>();
+  const [detailActionError, setDetailActionError] = useState("");
   const [modal, setModal] = useState<ModalState>();
   const [modalBusy, setModalBusy] = useState(false);
   const [modalError, setModalError] = useState<unknown>();
@@ -134,13 +138,22 @@ export default function BranchStaffPageClient({
   const showKdsSection = roleFilter === "ALL" || roleFilter === "KDS";
   const isRefreshing = statsLoading || (showStaffSection && staffLoading) || (showKdsSection && kdsLoading);
   const canCreateOperational = canManageMember(role, "STAFF");
-  const hasActiveFilters = Boolean(debouncedSearch || statusFilter !== "ALL" || roleFilter !== "ALL");
+  // Role filter only toggles section visibility; "no match" messaging depends on search/status only.
+  const hasSearchOrStatusFilter = Boolean(debouncedSearch || statusFilter !== "ALL");
 
-  // Reset pagination & state when branch changes
+  // Reset pagination & branch-scoped data when branch changes (prevents cross-branch leakage)
   useEffect(() => {
+    setStats(undefined);
+    setStatsError("");
+    setStaffResult(undefined);
+    setStaffError("");
+    setKdsResult(undefined);
+    setKdsError("");
+    setKdsIsNetworkError(false);
     setStaffPage(1);
     setKdsPage(1);
     setDetailMember(undefined);
+    setDetailActionError("");
     setModal(undefined);
     setModalError(undefined);
   }, [branch.id]);
@@ -240,6 +253,7 @@ export default function BranchStaffPageClient({
     const controller = new AbortController();
     setKdsLoading(true);
     setKdsError("");
+    setKdsIsNetworkError(false);
     void branchStaffService
       .listStaff(token, controller.signal, branch.id, {
         role: "KDS",
@@ -252,6 +266,8 @@ export default function BranchStaffPageClient({
       .then((result) => {
         if (controller.signal.aborted) return;
         setKdsResult(result);
+        setKdsError("");
+        setKdsIsNetworkError(false);
         setKdsLoading(false);
       })
       .catch((failure: unknown) => {
@@ -260,6 +276,8 @@ export default function BranchStaffPageClient({
           expire();
           return;
         }
+        // Keep previously loaded KDS cards on network failures; never replace with a fake empty list.
+        setKdsIsNetworkError(isBranchStaffNetworkError(failure));
         setKdsError(branchStaffErrorMessage(failure));
         setKdsLoading(false);
       });
@@ -274,11 +292,21 @@ export default function BranchStaffPageClient({
     kdsPage,
     kdsLimit,
     reloadTick,
+    kdsReloadTick,
   ]);
 
   const refreshAll = useCallback(() => {
     setReloadTick((prev) => prev + 1);
   }, []);
+
+  const retryKds = useCallback(() => {
+    setKdsReloadTick((prev) => prev + 1);
+  }, []);
+
+  function openDetail(member: BranchStaffMember) {
+    setDetailActionError("");
+    setDetailMember(member);
+  }
 
   function handleRoleFilterChange(next: StaffRoleFilter) {
     setRoleFilter(next);
@@ -321,7 +349,11 @@ export default function BranchStaffPageClient({
       if (controller.signal.aborted) return;
       setModal(undefined);
       refreshAll();
-      onNotice(`Đã tạo tài khoản ${created.fullName} thành công.`);
+      onNotice(
+        payload.role === "KDS"
+          ? "Đã thêm màn hình KDS."
+          : `Đã tạo tài khoản ${created.fullName} thành công.`,
+      );
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof BranchStaffApiError && failure.status === 401) expire();
@@ -400,32 +432,67 @@ export default function BranchStaffPageClient({
     }
   }
 
-  async function handleEditSubmit(member: BranchStaffMember, payload: UpdateBranchStaffPayload) {
+  async function handleEditSubmit(member: BranchStaffMember, submission: EditBranchUserSubmission) {
     if (mutationRef.current) return;
+    if (!submission.profilePayload && !submission.targetAccountStatus) return;
     const controller = new AbortController();
     mutationRef.current = controller;
     setModalBusy(true);
+    setBusyUserId(member.userId);
     setModalError(undefined);
+    let latest: BranchStaffMember | undefined;
     try {
-      const updated = await branchStaffService.updateStaff(
-        token,
-        controller.signal,
-        branch.id,
-        member.userId,
-        payload,
-      );
+      // PUT /api/branches/{branchId}/staff/{userId} (BranchStaffRequest.Update) — only changed fields
+      if (submission.profilePayload) {
+        latest = await branchStaffService.updateStaff(
+          token,
+          controller.signal,
+          branch.id,
+          member.userId,
+          submission.profilePayload,
+        );
+      }
       if (controller.signal.aborted) return;
+      // PATCH /api/branches/{branchId}/staff/{userId}/status (BranchStaffRequest.StatusUpdate)
+      if (submission.targetAccountStatus) {
+        latest = await branchStaffService.updateAccountStatus(
+          token,
+          controller.signal,
+          branch.id,
+          member.userId,
+          { accountStatus: submission.targetAccountStatus },
+        );
+      }
+      if (controller.signal.aborted) return;
+      const updated = latest ?? member;
       setModal(undefined);
+      setDetailActionError("");
       setDetailMember((prev) => (prev?.userId === updated.userId ? updated : prev));
       refreshAll();
-      onNotice(`Đã cập nhật thông tin ${updated.fullName}.`);
+      if (!submission.profilePayload && submission.targetAccountStatus) {
+        onNotice(
+          submission.targetAccountStatus === "ACTIVE"
+            ? "Đã kích hoạt tài khoản."
+            : `Đã tạm khóa tài khoản ${updated.fullName}.`,
+        );
+      } else {
+        onNotice(`Đã cập nhật thông tin ${updated.fullName}.`);
+      }
     } catch (failure) {
       if (controller.signal.aborted) return;
+      if (latest) {
+        const partial = latest;
+        setDetailMember((prev) => (prev?.userId === partial.userId ? partial : prev));
+        refreshAll();
+      }
       if (failure instanceof BranchStaffApiError && failure.status === 401) expire();
       else setModalError(failure);
     } finally {
       mutationRef.current = null;
-      if (!controller.signal.aborted) setModalBusy(false);
+      if (!controller.signal.aborted) {
+        setModalBusy(false);
+        setBusyUserId(undefined);
+      }
     }
   }
 
@@ -449,6 +516,7 @@ export default function BranchStaffPageClient({
       );
       if (controller.signal.aborted) return;
       setModal(undefined);
+      setDetailActionError("");
       setDetailMember((prev) => (prev?.userId === updated.userId ? updated : prev));
       refreshAll();
       onNotice(`Đã tạm khóa tài khoản ${updated.fullName}.`);
@@ -470,6 +538,7 @@ export default function BranchStaffPageClient({
     const controller = new AbortController();
     mutationRef.current = controller;
     setBusyUserId(member.userId);
+    setDetailActionError("");
     try {
       const updated = await branchStaffService.updateAccountStatus(
         token,
@@ -481,11 +550,16 @@ export default function BranchStaffPageClient({
       if (controller.signal.aborted) return;
       setDetailMember((prev) => (prev?.userId === updated.userId ? updated : prev));
       refreshAll();
-      onNotice(`Đã kích hoạt lại tài khoản ${updated.fullName}.`);
+      onNotice("Đã kích hoạt tài khoản.");
     } catch (failure) {
       if (controller.signal.aborted) return;
       if (failure instanceof BranchStaffApiError && failure.status === 401) expire();
-      else onNotice(branchStaffErrorMessage(failure));
+      else {
+        // Switch keeps the previous state because we never optimistically mutate the list.
+        const message = branchStaffErrorMessage(failure);
+        if (detailMember?.userId === member.userId) setDetailActionError(message);
+        onNotice(message);
+      }
     } finally {
       mutationRef.current = null;
       if (!controller.signal.aborted) setBusyUserId(undefined);
@@ -593,7 +667,7 @@ export default function BranchStaffPageClient({
             openModal({ kind: "assignManager", mode: "change", currentManager: existing })
           }
           onCreateManager={() => openModal({ kind: "create", role: "MANAGER" })}
-          onViewDetail={(member) => setDetailMember(member)}
+          onViewDetail={openDetail}
           onEdit={(member) => openModal({ kind: "edit", member })}
           onRequestLock={(member) => openModal({ kind: "lock", member })}
           onRequestUnlock={(member) => void handleUnlockDirect(member)}
@@ -669,7 +743,7 @@ export default function BranchStaffPageClient({
                 currentUserId={currentUserId}
                 busyUserId={busyUserId}
                 formatDate={formatDate}
-                onViewDetail={(member) => setDetailMember(member)}
+                onViewDetail={openDetail}
                 onEdit={(member) => openModal({ kind: "edit", member })}
                 onRequestLock={(member) => openModal({ kind: "lock", member })}
                 onRequestUnlock={(member) => void handleUnlockDirect(member)}
@@ -693,11 +767,11 @@ export default function BranchStaffPageClient({
               <p>
                 {assignmentFilter === "REMOVED"
                   ? "Không có nhân viên nào đã gỡ phân công."
-                  : hasActiveFilters
+                  : hasSearchOrStatusFilter
                     ? "Không tìm thấy nhân viên phù hợp."
                     : "Chưa có nhân viên nào."}
               </p>
-              {!hasActiveFilters && assignmentFilter === "ACTIVE" && canCreateOperational && (
+              {!hasSearchOrStatusFilter && assignmentFilter === "ACTIVE" && canCreateOperational && (
                 <button
                   type="button"
                   className="button primary"
@@ -717,18 +791,20 @@ export default function BranchStaffPageClient({
           items={kdsResult?.items}
           pagination={kdsResult?.pagination}
           loading={kdsLoading}
+          creating={modalBusy && modal?.kind === "create" && modal.role === "KDS"}
           error={kdsError}
-          hasActiveFilters={hasActiveFilters}
+          isNetworkError={kdsIsNetworkError}
+          hasActiveFilters={hasSearchOrStatusFilter}
           assignmentFilter={assignmentFilter}
           canCreate={canCreateOperational}
           actorRole={role}
           currentUserId={currentUserId}
           busyUserId={busyUserId}
           formatDate={formatDate}
-          onRetry={refreshAll}
+          onRetry={retryKds}
           onAddKds={() => openModal({ kind: "create", role: "KDS" })}
           onAssignExistingKds={() => openModal({ kind: "assignExisting", role: "KDS" })}
-          onViewDetail={(member) => setDetailMember(member)}
+          onViewDetail={openDetail}
           onEdit={(member) => openModal({ kind: "edit", member })}
           onRequestLock={(member) => openModal({ kind: "lock", member })}
           onRequestUnlock={(member) => void handleUnlockDirect(member)}
@@ -789,11 +865,13 @@ export default function BranchStaffPageClient({
       {modal?.kind === "edit" && (
         <EditBranchUserDialog
           member={modal.member}
+          actorRole={role}
+          currentUserId={currentUserId}
           isOwner={isOwner}
           busy={modalBusy}
           error={modalError}
           onClose={closeModal}
-          onSubmit={(payload) => handleEditSubmit(modal.member, payload)}
+          onSubmit={(submission) => handleEditSubmit(modal.member, submission)}
         />
       )}
 
@@ -836,9 +914,13 @@ export default function BranchStaffPageClient({
           actorRole={role}
           currentUserId={currentUserId}
           busyUserId={busyUserId}
+          actionError={detailActionError}
           formatDateTime={formatDateTime}
           onExpired={expire}
-          onClose={() => setDetailMember(undefined)}
+          onClose={() => {
+            setDetailActionError("");
+            setDetailMember(undefined);
+          }}
           onEdit={(member) => openModal({ kind: "edit", member })}
           onRequestLock={(member) => openModal({ kind: "lock", member })}
           onRequestUnlock={(member) => void handleUnlockDirect(member)}

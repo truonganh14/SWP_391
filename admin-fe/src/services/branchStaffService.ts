@@ -45,7 +45,7 @@ const staffErrorMessages: Record<string, string> = {
   RESTAURANT_NOT_FOUND: "Không tìm thấy hồ sơ nhà hàng.",
   USER_NOT_FOUND: "Không tìm thấy tài khoản nhân sự trong phạm vi chi nhánh.",
   ASSIGNMENT_NOT_FOUND: "Nhân sự hiện không có phân công tại chi nhánh này.",
-  DUPLICATE_EMAIL: "Email này đã được sử dụng trong hệ thống. Vui lòng chọn email khác.",
+  DUPLICATE_EMAIL: "Email đã được sử dụng.",
   USER_ALREADY_ASSIGNED: "Tài khoản này đã được phân công tại chi nhánh hiện tại.",
   ASSIGNMENT_CONFLICT: "Nhân sự đang thuộc một chi nhánh khác hoặc dữ liệu vừa thay đổi. Vui lòng làm mới và thử lại.",
   ROLE_CONFLICT: "Vai trò của tài khoản không phù hợp với thao tác này.",
@@ -80,8 +80,18 @@ export class BranchStaffApiError extends Error {
   }
 }
 
+export function isBranchStaffNetworkError(error: unknown): boolean {
+  return Boolean(error) && !(error instanceof BranchStaffApiError);
+}
+
 export function branchStaffErrorMessage(error: unknown): string {
   if (error instanceof BranchStaffApiError) return error.message;
+  if (error instanceof Error && error.name === "TimeoutError") {
+    return "Không thể kết nối máy chủ. Vui lòng thử lại.";
+  }
+  if (error instanceof TypeError || error instanceof Error) {
+    return "Không thể kết nối máy chủ. Vui lòng thử lại.";
+  }
   return restaurantErrorMessage(error);
 }
 
@@ -157,8 +167,45 @@ export function assignmentStatusLabel(status: BranchStaffMember["assignmentStatu
   return "Chưa phân công";
 }
 
+const KDS_PREFIX_PATTERNS: readonly RegExp[] = [
+  /^(?:màn\s+hình|man\s+hinh)\s+(?:kds\s+)?(?:trạm\s+bếp|tram\s+bep|bếp|bep)(?:[\s\-–—:/]+|$)/iu,
+  /^(?:màn\s+hình|man\s+hinh)\s+kds(?:[\s\-–—:/]+|$)/iu,
+  /^kds\s+(?:trạm\s+bếp|tram\s+bep|bếp|bep)(?:[\s\-–—:/]+|$)/iu,
+  /^(?:trạm\s+bếp|tram\s+bep)(?:[\s\-–—:/]+|$)/iu,
+  /^(?:màn\s+hình|man\s+hinh)(?:[\s\-–—:/]+|$)/iu,
+  /^kds(?:[\s\-–—:/]+|$)/iu,
+  /^(?:bếp|bep)(?:[\s\-–—:/]+|$)/iu,
+];
+
+export function extractKdsStationName(
+  member: Pick<BranchStaffMember, "fullName" | "stationName">,
+): string {
+  const explicit = member.stationName?.trim();
+  if (explicit) return explicit;
+
+  const raw = member.fullName.trim();
+  if (!raw) return "Trạm bếp";
+
+  let remainder = raw;
+  for (const pattern of KDS_PREFIX_PATTERNS) {
+    if (pattern.test(remainder)) {
+      remainder = remainder.replace(pattern, "").trim();
+      break;
+    }
+  }
+
+  remainder = remainder.replace(/^[\s\-–—:/]+|[\s\-–—:/]+$/g, "").trim();
+  return remainder || "Trạm bếp";
+}
+
 export function computeBranchStaffStats(members: readonly BranchStaffMember[]): BranchStaffStats {
-  const activeAssignments = members.filter((item) => item.assignmentStatus === "ACTIVE");
+  const uniqueActive = new Map<string, BranchStaffMember>();
+  for (const item of members) {
+    if (item.assignmentStatus === "ACTIVE" && item.userId && !uniqueActive.has(item.userId)) {
+      uniqueActive.set(item.userId, item);
+    }
+  }
+  const activeAssignments = Array.from(uniqueActive.values());
   const managers = activeAssignments.filter((item) => item.role === "MANAGER");
   const staff = activeAssignments.filter((item) => item.role === "STAFF");
   const kds = activeAssignments.filter((item) => item.role === "KDS");

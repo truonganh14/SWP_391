@@ -13,8 +13,14 @@ export default function BranchDialog({ title, busy, onClose, children, className
   const titleId = useId();
   useEffect(() => {
     const element = dialog.current;
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     element?.showModal();
-    return () => element?.close();
+    return () => {
+      element?.close();
+      if (previouslyFocused && previouslyFocused.isConnected) {
+        previouslyFocused.focus();
+      }
+    };
   }, []);
 
   return <dialog ref={dialog} className={`surface branch-dialog ${className}`} aria-labelledby={titleId}

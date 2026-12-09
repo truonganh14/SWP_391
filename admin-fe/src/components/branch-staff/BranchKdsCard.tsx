@@ -3,6 +3,7 @@ import type { AdminProfile } from "../../auth";
 import {
   canToggleMemberStatus,
   displayUsername,
+  extractKdsStationName,
 } from "../../services/branchStaffService";
 import type { BranchStaffMember } from "../../types/branchStaff";
 import BranchStaffSwitch from "./BranchStaffSwitch";
@@ -23,7 +24,7 @@ interface Props {
   onRequestReassign?: (member: BranchStaffMember) => void;
 }
 
-const bandIcons = ["bs-tone-orange", "bs-tone-violet", "bs-tone-blue"] as const;
+const bandIcons = ["bs-tone-orange-kds", "bs-tone-violet-kds", "bs-tone-sky-kds"] as const;
 
 export default function BranchKdsCard({
   member,
@@ -41,15 +42,18 @@ export default function BranchKdsCard({
 }: Props) {
   const bandIndex = index % 3;
   const allowToggle = canToggleMemberStatus(actorRole, currentUserId, member);
+  const stationLabel = extractKdsStationName(member);
 
   return (
     <li className="bs-kds-card">
       <div className={`bs-kds-head bs-kds-band-${bandIndex}`}>
         <div className="bs-kds-head-left">
-          <span className={`bs-stat-icon ${bandIcons[bandIndex]}`} aria-hidden="true">
-            <Monitor size={18} />
+          <span className={`bs-kds-head-icon ${bandIcons[bandIndex]}`} aria-hidden="true">
+            <Monitor size={17} />
           </span>
-          <span>Màn hình KDS</span>
+          <span className="bs-kds-station" title={stationLabel}>
+            {stationLabel}
+          </span>
           {member.assignmentStatus === "REMOVED" && (
             <span className="bs-badge bs-badge-removed">Đã gỡ</span>
           )}
@@ -58,7 +62,7 @@ export default function BranchKdsCard({
         <div className="bs-kds-head-actions">
           <button
             type="button"
-            className="button button-small"
+            className="button button-small bs-kds-detail-btn"
             onClick={() => onViewDetail(member)}
           >
             Chi tiết
@@ -81,9 +85,9 @@ export default function BranchKdsCard({
       <div className="bs-kds-body">
         <h4 className="bs-kds-name">{member.fullName}</h4>
         <div className="bs-kds-meta">
-          <span>{displayUsername(member)}</span>
+          <span className="bs-kds-email">{displayUsername(member)}</span>
           {member.phone && <span>SĐT: {member.phone}</span>}
-          <span>Ngày tạo: {formatDate(member.createdAt)}</span>
+          <span>Tạo {formatDate(member.createdAt)}</span>
         </div>
 
         <div className="bs-kds-foot">

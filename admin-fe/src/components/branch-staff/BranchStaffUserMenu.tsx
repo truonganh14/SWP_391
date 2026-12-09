@@ -48,12 +48,14 @@ export default function BranchStaffUserMenu({
     <Dropdown
       label={`Thao tác với ${member.fullName}`}
       variant="bs-menu-dropdown"
+      menu
       trigger={<Ellipsis size={18} aria-hidden="true" />}
     >
       {(close) => (
         <>
           <button
             type="button"
+            role="menuitem"
             className="bs-menu-item"
             onClick={() => {
               close();
@@ -66,6 +68,7 @@ export default function BranchStaffUserMenu({
           {allowEdit && (
             <button
               type="button"
+              role="menuitem"
               className="bs-menu-item"
               disabled={busy}
               onClick={() => {
@@ -80,6 +83,7 @@ export default function BranchStaffUserMenu({
           {allowStatus && member.accountStatus === "ACTIVE" && (
             <button
               type="button"
+              role="menuitem"
               className="bs-menu-item bs-menu-danger"
               disabled={busy}
               onClick={() => {
@@ -94,6 +98,7 @@ export default function BranchStaffUserMenu({
           {allowStatus && member.accountStatus === "INACTIVE" && (
             <button
               type="button"
+              role="menuitem"
               className="bs-menu-item"
               disabled={busy}
               onClick={() => {
@@ -108,6 +113,7 @@ export default function BranchStaffUserMenu({
           {allowRemove && (
             <button
               type="button"
+              role="menuitem"
               className="bs-menu-item bs-menu-danger"
               disabled={busy}
               onClick={() => {
@@ -122,6 +128,7 @@ export default function BranchStaffUserMenu({
           {allowReassign && onRequestReassign && (
             <button
               type="button"
+              role="menuitem"
               className="bs-menu-item"
               disabled={busy}
               onClick={() => {

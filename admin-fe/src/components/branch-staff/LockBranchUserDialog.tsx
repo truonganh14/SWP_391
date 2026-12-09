@@ -36,7 +36,7 @@ export default function LockBranchUserDialog({
       title={
         requiresMultiBranchConfirm
           ? "Xác nhận khóa quản lý nhiều chi nhánh"
-          : "Bạn có chắc chắn muốn tạm khóa tài khoản này?"
+          : "Tạm khóa tài khoản?"
       }
       busy={busy}
       onClose={onClose}
@@ -46,7 +46,7 @@ export default function LockBranchUserDialog({
         {!requiresMultiBranchConfirm ? (
           <>
             <p>
-              Tài khoản <strong>{member.fullName}</strong> ({member.email}) sẽ không thể đăng nhập cho đến khi được kích hoạt lại.
+              Tài khoản <strong>{member.fullName}</strong> ({member.email}) sẽ không thể đăng nhập. Chỉ có thể khóa hoặc mở lại theo quyền quản lý tài khoản.
             </p>
             <p className="bs-muted">
               Phân công tại chi nhánh <strong>{branchName}</strong> vẫn được giữ nguyên để có thể khôi phục hoạt động ngay khi mở khóa.

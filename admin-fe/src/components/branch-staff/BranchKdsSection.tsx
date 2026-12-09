@@ -1,4 +1,4 @@
-import { Monitor, Plus, UserPlus } from "lucide-react";
+import { AlertTriangle, LoaderCircle, Monitor, Plus, UserPlus } from "lucide-react";
 import type { AdminProfile } from "../../auth";
 import type {
   BranchStaffMember,
@@ -6,14 +6,15 @@ import type {
   StaffAssignmentFilter,
 } from "../../types/branchStaff";
 import BranchKdsCard from "./BranchKdsCard";
-import { KdsGridSkeleton } from "./BranchStaffSkeleton";
 import TablePagination from "./TablePagination";
 
 interface Props {
   items?: BranchStaffMember[];
   pagination?: BranchStaffPagination;
   loading: boolean;
+  creating?: boolean;
   error: string;
+  isNetworkError?: boolean;
   hasActiveFilters: boolean;
   assignmentFilter: StaffAssignmentFilter;
   canCreate: boolean;
@@ -38,7 +39,9 @@ export default function BranchKdsSection({
   items,
   pagination,
   loading,
+  creating = false,
   error,
+  isNetworkError = false,
   hasActiveFilters,
   assignmentFilter,
   canCreate,
@@ -58,6 +61,10 @@ export default function BranchKdsSection({
   onPageChange,
   onLimitChange,
 }: Props) {
+  const hasItems = Boolean(items && items.length > 0);
+  const preserveDataOnNetworkError = Boolean(error && isNetworkError && hasItems);
+  const showErrorOnly = Boolean(error && !preserveDataOnNetworkError);
+
   return (
     <section className="surface bs-card" aria-labelledby="bs-kds-heading">
       <div className="bs-card-head">
@@ -71,29 +78,58 @@ export default function BranchKdsSection({
           </div>
         </div>
 
-        {canCreate && (
-          <div className="bs-card-actions">
+        <div className="bs-card-actions">
+          {canCreate && (
             <button type="button" className="button" onClick={onAssignExistingKds}>
               <UserPlus size={16} aria-hidden="true" /> Gán KDS có sẵn
             </button>
-            <button type="button" className="button primary" onClick={onAddKds}>
-              <Plus size={16} aria-hidden="true" /> Thêm màn hình KDS
-            </button>
-          </div>
-        )}
+          )}
+          <button
+            type="button"
+            className="button bs-btn-violet"
+            disabled={!canCreate || creating}
+            title={!canCreate ? "Bạn không có quyền thực hiện thao tác này." : undefined}
+            onClick={onAddKds}
+          >
+            {creating ? (
+              <LoaderCircle size={16} className="restaurant-spin" aria-hidden="true" />
+            ) : (
+              <Plus size={16} aria-hidden="true" />
+            )}
+            Thêm màn hình KDS
+          </button>
+        </div>
       </div>
 
-      {error ? (
-        <div className="bs-error-box" role="alert">
-          <span>Không thể tải danh sách nhân sự. {error}</span>
+      {error && (
+        <div className="bs-error-box bs-kds-error" role="alert">
+          <div className="bs-error-content">
+            <AlertTriangle size={18} aria-hidden="true" />
+            <span>
+              <strong>Không thể tải danh sách màn hình KDS.</strong>{" "}
+              {error}
+            </span>
+          </div>
           <button type="button" className="button button-small" onClick={onRetry}>
             Thử lại
           </button>
         </div>
-      ) : loading && !items ? (
-        <KdsGridSkeleton />
-      ) : items && items.length > 0 ? (
+      )}
+
+      {showErrorOnly ? null : loading && !hasItems ? (
+        <div className="bs-kds-loading" role="status" aria-live="polite">
+          <LoaderCircle size={22} className="restaurant-spin bs-kds-loading-spinner" aria-hidden="true" />
+          <span>Đang tải màn hình KDS...</span>
+        </div>
+      ) : hasItems && items ? (
         <>
+          {loading && (
+            <div className="bs-kds-refreshing" role="status" aria-live="polite">
+              <LoaderCircle size={14} className="restaurant-spin" aria-hidden="true" />
+              <span>Đang tải màn hình KDS...</span>
+            </div>
+          )}
+
           <ul className="bs-kds-grid" aria-label="Danh sách màn hình KDS">
             {items.map((member, index) => (
               <BranchKdsCard
@@ -125,18 +161,31 @@ export default function BranchKdsSection({
           )}
         </>
       ) : (
-        <div className="bs-empty">
-          <p>
-            {assignmentFilter === "REMOVED"
-              ? "Không có màn hình KDS nào đã gỡ phân công."
-              : hasActiveFilters
-                ? "Không tìm thấy nhân viên phù hợp."
-                : "Chưa có màn hình KDS."}
-          </p>
-          {!hasActiveFilters && assignmentFilter === "ACTIVE" && canCreate && (
-            <button type="button" className="button primary" onClick={onAddKds}>
-              <Plus size={16} aria-hidden="true" /> Thêm màn hình KDS
-            </button>
+        <div className="bs-empty bs-kds-empty">
+          <span className="bs-kds-empty-icon" aria-hidden="true">
+            <Monitor size={28} />
+          </span>
+
+          {assignmentFilter === "REMOVED" ? (
+            <p className="bs-empty-title">Không có màn hình KDS nào đã gỡ phân công.</p>
+          ) : hasActiveFilters ? (
+            <p className="bs-empty-title">Không tìm thấy màn hình KDS phù hợp.</p>
+          ) : (
+            <>
+              <p className="bs-empty-title">Chưa có màn hình KDS.</p>
+              <p className="bs-empty-desc">
+                Thêm tài khoản KDS để màn hình bếp có thể nhận order.
+              </p>
+              <button
+                type="button"
+                className="button bs-btn-violet"
+                disabled={!canCreate || creating}
+                title={!canCreate ? "Bạn không có quyền thực hiện thao tác này." : undefined}
+                onClick={onAddKds}
+              >
+                <Plus size={16} aria-hidden="true" /> Thêm màn hình KDS
+              </button>
+            </>
           )}
         </div>
       )}

@@ -37,10 +37,15 @@ export default function BranchStaffSwitch({
         title={isBanned ? "Tài khoản bị khóa bởi quản trị hệ thống (Super Admin)" : undefined}
         onClick={onToggle}
       >
-        <span className="bs-switch-thumb">
-          {busy && <LoaderCircle className="restaurant-spin" size={12} aria-hidden="true" />}
-        </span>
+        <span className="bs-switch-thumb" />
       </button>
+      {busy && (
+        <LoaderCircle
+          className="restaurant-spin bs-switch-spinner"
+          size={14}
+          aria-hidden="true"
+        />
+      )}
       <span className={`bs-switch-label${isBanned ? " bs-switch-label-banned" : ""}`}>
         {statusText}
       </span>

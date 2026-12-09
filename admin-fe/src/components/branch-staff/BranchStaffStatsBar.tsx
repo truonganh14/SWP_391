@@ -33,7 +33,7 @@ export default function BranchStaffStatsBar({ stats }: Props) {
       key: "kds-total",
       label: "MÀN HÌNH KDS",
       value: stats.kdsTotal,
-      note: `${stats.kdsActive} đang hoạt động`,
+      note: `${stats.kdsActive} đang bật`,
       icon: Monitor,
       tone: "bs-tone-violet",
     },

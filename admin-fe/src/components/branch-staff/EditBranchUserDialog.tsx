@@ -1,9 +1,9 @@
-import { Info } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
+import type { AdminProfile } from "../../auth";
 import {
-  accountStatusLabel,
   branchStaffErrorMessage,
+  canToggleMemberStatus,
   prepareUpdateStaff,
   roleLabel,
 } from "../../services/branchStaffService";
@@ -13,18 +13,28 @@ import type {
   UpdateBranchStaffPayload,
 } from "../../types/branchStaff";
 import BranchDialog, { BusyLabel } from "../BranchDialog";
+import BranchStaffSwitch from "./BranchStaffSwitch";
+
+export interface EditBranchUserSubmission {
+  profilePayload?: UpdateBranchStaffPayload;
+  targetAccountStatus?: "ACTIVE" | "INACTIVE";
+}
 
 interface Props {
   member: BranchStaffMember;
+  actorRole: AdminProfile["role"];
+  currentUserId?: string;
   isOwner: boolean;
   busy: boolean;
   error: unknown;
   onClose: () => void;
-  onSubmit: (payload: UpdateBranchStaffPayload) => Promise<void>;
+  onSubmit: (submission: EditBranchUserSubmission) => Promise<void>;
 }
 
 export default function EditBranchUserDialog({
   member,
+  actorRole,
+  currentUserId,
   isOwner,
   busy,
   error,
@@ -37,11 +47,19 @@ export default function EditBranchUserDialog({
     avatar: member.avatar ?? "",
     role: member.role,
   });
+  const [targetActive, setTargetActive] = useState(member.accountStatus === "ACTIVE");
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<keyof EditStaffDraft, string>>>({});
 
   const isBanned = member.accountStatus === "BANNED";
+  const isKds = member.role === "KDS";
   const canSwitchRole = isOwner && (member.role === "STAFF" || member.role === "KDS");
+  // MANAGER lock must go through LockBranchUserDialog (multi-branch confirmation flow of WF2-14).
+  const isManager = member.role === "MANAGER";
+  const allowToggleStatus = !isManager && canToggleMemberStatus(actorRole, currentUserId, member);
   const prepared = prepareUpdateStaff(member, draft, isOwner);
+  const initialActive = member.accountStatus === "ACTIVE";
+  const statusChanged = allowToggleStatus && targetActive !== initialActive;
+  const hasAnyChanges = prepared.hasChanges || statusChanged;
 
   function updateField<K extends keyof EditStaffDraft>(key: K, value: EditStaffDraft[K]) {
     setDraft((prev) => ({ ...prev, [key]: value }));
@@ -58,14 +76,17 @@ export default function EditBranchUserDialog({
       setFieldErrors(result.errors);
       return;
     }
-    if (!result.hasChanges) return;
+    if (!result.hasChanges && !statusChanged) return;
     setFieldErrors({});
-    void onSubmit(result.payload);
+    void onSubmit({
+      profilePayload: result.hasChanges ? result.payload : undefined,
+      targetAccountStatus: statusChanged ? (targetActive ? "ACTIVE" : "INACTIVE") : undefined,
+    });
   }
 
   return (
     <BranchDialog
-      title="Chỉnh sửa thông tin nhân sự"
+      title={isKds ? "Chỉnh sửa màn hình KDS" : "Chỉnh sửa thông tin nhân sự"}
       busy={busy}
       onClose={onClose}
       className="bs-dialog-mobile"
@@ -86,9 +107,13 @@ export default function EditBranchUserDialog({
             </div>
           )}
 
+          <p className="bs-field-hint">
+            Email đăng nhập là định danh WF1 và chỉ được xem. Theo hợp đồng WF2-14 (<code>PUT .../staff/{"{userId}"}</code>), bạn có thể cập nhật tên, điện thoại và trạng thái tài khoản.
+          </p>
+
           <div className="bs-field">
             <label htmlFor="bs-edit-email">Email đăng nhập (chỉ đọc)</label>
-            <input id="bs-edit-email" type="email" value={member.email} readOnly />
+            <input id="bs-edit-email" type="email" value={member.email} disabled readOnly />
             <span className="bs-field-hint">
               Email là định danh WF1 và không hỗ trợ thay đổi qua quản lý nhân sự chi nhánh.
             </span>
@@ -107,7 +132,13 @@ export default function EditBranchUserDialog({
                 <option value="KDS">Màn hình KDS (KDS)</option>
               </select>
             ) : (
-              <input id="bs-edit-role" type="text" value={`${roleLabel(member.role)} (MANAGER)`} readOnly />
+              <input
+                id="bs-edit-role"
+                type="text"
+                value={`${roleLabel(member.role)} (${member.role})`}
+                disabled
+                readOnly
+              />
             )}
             <span className="bs-field-hint">
               {canSwitchRole
@@ -120,7 +151,7 @@ export default function EditBranchUserDialog({
 
           <div className="bs-field">
             <label htmlFor="bs-edit-name">
-              {member.role === "KDS" ? "Tên màn hình KDS *" : "Họ tên *"}
+              {isKds ? "Tên màn hình *" : "Họ tên *"}
             </label>
             <input
               id="bs-edit-name"
@@ -130,13 +161,18 @@ export default function EditBranchUserDialog({
               value={draft.fullName}
               disabled={busy || isBanned}
               aria-invalid={Boolean(fieldErrors.fullName)}
+              aria-describedby={fieldErrors.fullName ? "bs-edit-name-error" : undefined}
               onChange={(event) => updateField("fullName", event.target.value)}
             />
-            {fieldErrors.fullName && <span className="bs-field-error">{fieldErrors.fullName}</span>}
+            {fieldErrors.fullName && (
+              <span id="bs-edit-name-error" className="bs-field-error" role="alert">
+                {fieldErrors.fullName}
+              </span>
+            )}
           </div>
 
           <div className="bs-field">
-            <label htmlFor="bs-edit-phone">Số điện thoại</label>
+            <label htmlFor="bs-edit-phone">Điện thoại</label>
             <input
               id="bs-edit-phone"
               type="tel"
@@ -145,9 +181,14 @@ export default function EditBranchUserDialog({
               value={draft.phone}
               disabled={busy || isBanned}
               aria-invalid={Boolean(fieldErrors.phone)}
+              aria-describedby={fieldErrors.phone ? "bs-edit-phone-error" : undefined}
               onChange={(event) => updateField("phone", event.target.value)}
             />
-            {fieldErrors.phone && <span className="bs-field-error">{fieldErrors.phone}</span>}
+            {fieldErrors.phone && (
+              <span id="bs-edit-phone-error" className="bs-field-error" role="alert">
+                {fieldErrors.phone}
+              </span>
+            )}
           </div>
 
           <div className="bs-field">
@@ -160,15 +201,38 @@ export default function EditBranchUserDialog({
               value={draft.avatar}
               disabled={busy || isBanned}
               aria-invalid={Boolean(fieldErrors.avatar)}
+              aria-describedby={fieldErrors.avatar ? "bs-edit-avatar-error" : undefined}
               onChange={(event) => updateField("avatar", event.target.value)}
             />
-            {fieldErrors.avatar && <span className="bs-field-error">{fieldErrors.avatar}</span>}
+            {fieldErrors.avatar && (
+              <span id="bs-edit-avatar-error" className="bs-field-error" role="alert">
+                {fieldErrors.avatar}
+              </span>
+            )}
           </div>
 
-          <div className="bd-note">
-            <Info size={16} aria-hidden="true" />
-            <span>
-              Trạng thái tài khoản hiện tại: <strong>{accountStatusLabel(member.accountStatus)}</strong>. Để tạm khóa hoặc kích hoạt lại tài khoản, hãy dùng công tắc trạng thái hoặc trình đơn thao tác.
+          <div className="bs-edit-status-box">
+            <div className="bs-edit-status-head">
+              <strong>Trạng thái tài khoản</strong>
+              <BranchStaffSwitch
+                checked={isBanned ? false : targetActive}
+                accountStatus={isBanned ? "BANNED" : targetActive ? "ACTIVE" : "INACTIVE"}
+                busy={busy && statusChanged}
+                disabled={!allowToggleStatus || busy || isBanned}
+                label={`Trạng thái tài khoản ${member.fullName}`}
+                activeText="Đang bật"
+                inactiveText="Đã tắt"
+                onToggle={() => setTargetActive((prev) => !prev)}
+              />
+            </div>
+            <span className="bs-field-hint">
+              {isBanned
+                ? "Tài khoản bị quản trị hệ thống khóa cứng (BANNED) và không thể kích hoạt lại tại đây."
+                : isManager
+                  ? "Dùng thao tác Tạm khóa / Kích hoạt lại trong trình đơn để thay đổi trạng thái tài khoản quản lý."
+                  : !allowToggleStatus
+                  ? "Bạn không thể thay đổi trạng thái tài khoản này."
+                  : "Bật hoặc tắt quyền đăng nhập của tài khoản; phân công chi nhánh vẫn được giữ nguyên."}
             </span>
           </div>
         </div>
@@ -179,8 +243,8 @@ export default function EditBranchUserDialog({
           </button>
           <button
             type="submit"
-            className="button primary"
-            disabled={busy || isBanned || !prepared.hasChanges}
+            className={isKds ? "button bs-btn-violet" : "button primary"}
+            disabled={busy || isBanned || !hasAnyChanges}
           >
             <BusyLabel busy={busy}>Lưu thay đổi</BusyLabel>
           </button>

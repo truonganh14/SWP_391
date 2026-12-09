@@ -1,5 +1,5 @@
-import { Lock, Pencil, Unlock, UserMinus, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { LoaderCircle, Lock, Pencil, Unlock, UserMinus, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { AdminProfile } from "../../auth";
 import {
   accountStatusLabel,
@@ -25,6 +25,7 @@ interface Props {
   actorRole: AdminProfile["role"];
   currentUserId?: string;
   busyUserId?: string;
+  actionError?: string;
   formatDateTime: (iso: string | null) => string;
   onExpired: () => void;
   onClose: () => void;
@@ -46,6 +47,15 @@ function accountBadgeClass(status: BranchStaffMember["accountStatus"]) {
   return "bs-badge bs-badge-inactive";
 }
 
+function focusableElements(container: HTMLElement | null): HTMLElement[] {
+  if (!container) return [];
+  return Array.from(
+    container.querySelectorAll<HTMLElement>(
+      'button:not(:disabled), [href], input:not(:disabled), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])',
+    ),
+  );
+}
+
 export default function BranchUserDetailSheet({
   token,
   branchId,
@@ -54,6 +64,7 @@ export default function BranchUserDetailSheet({
   actorRole,
   currentUserId,
   busyUserId,
+  actionError = "",
   formatDateTime,
   onExpired,
   onClose,
@@ -65,10 +76,23 @@ export default function BranchUserDetailSheet({
   const [member, setMember] = useState<BranchStaffMember>(initialMember);
   const [loading, setLoading] = useState(initialMember.assignmentStatus === "ACTIVE");
   const [detailError, setDetailError] = useState("");
+  const [retryTick, setRetryTick] = useState(0);
+  const sheetRef = useRef<HTMLElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setMember(initialMember);
   }, [initialMember]);
+
+  useEffect(() => {
+    const previouslyFocused = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    closeButtonRef.current?.focus();
+    return () => {
+      if (previouslyFocused && previouslyFocused.isConnected) {
+        previouslyFocused.focus();
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (initialMember.assignmentStatus !== "ACTIVE") {
@@ -95,13 +119,28 @@ export default function BranchUserDetailSheet({
         setLoading(false);
       });
     return () => controller.abort();
-  }, [token, branchId, initialMember.userId, initialMember.assignmentStatus, onExpired]);
+  }, [token, branchId, initialMember.userId, initialMember.assignmentStatus, retryTick, onExpired]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector("dialog[open]")) return;
       if (event.key === "Escape") {
         event.preventDefault();
         onClose();
+        return;
+      }
+      if (event.key === "Tab") {
+        const items = focusableElements(sheetRef.current);
+        if (!items.length) return;
+        const first = items[0];
+        const last = items[items.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -112,7 +151,10 @@ export default function BranchUserDetailSheet({
   const allowToggle = canToggleMemberStatus(actorRole, currentUserId, member);
   const allowEdit = canEditMember(actorRole, member);
   const allowRemove = canRemoveMemberAssignment(actorRole, currentUserId, member);
+  const isBanned = member.accountStatus === "BANNED";
+  const isKds = member.role === "KDS";
   const isBusy = busyUserId === member.userId;
+  const showStatusSection = allowToggle || isBanned;
 
   return (
     <div
@@ -123,6 +165,7 @@ export default function BranchUserDetailSheet({
       }}
     >
       <aside
+        ref={sheetRef}
         className="bs-sheet"
         role="dialog"
         aria-modal="true"
@@ -153,6 +196,7 @@ export default function BranchUserDetailSheet({
           </div>
 
           <button
+            ref={closeButtonRef}
             type="button"
             className="branch-icon-button"
             aria-label="Đóng chi tiết tài khoản"
@@ -166,11 +210,27 @@ export default function BranchUserDetailSheet({
           {detailError && (
             <div className="bs-error-box" role="alert">
               <span>{detailError}</span>
+              <button
+                type="button"
+                className="button button-small"
+                onClick={() => setRetryTick((prev) => prev + 1)}
+              >
+                Thử lại
+              </button>
+            </div>
+          )}
+
+          {actionError && (
+            <div className="bs-error-box" role="alert">
+              <span>{actionError}</span>
             </div>
           )}
 
           {loading && (
-            <div className="branch-skeleton bs-skel-row" role="status" aria-label="Đang đồng bộ chi tiết nhân sự" />
+            <div className="bs-sheet-loading" role="status" aria-live="polite">
+              <LoaderCircle size={16} className="restaurant-spin" aria-hidden="true" />
+              <span>Đang tải...</span>
+            </div>
           )}
 
           <section className="bs-sheet-section" aria-label="Thông tin tài khoản">
@@ -232,35 +292,41 @@ export default function BranchUserDetailSheet({
           </section>
         </div>
 
-        {(allowToggle || allowEdit || allowRemove) && (
+        {(showStatusSection || allowEdit || allowRemove) && (
           <footer className="bs-sheet-foot">
-            {allowToggle && (
-              <>
+            {showStatusSection && (
+              <div className="bs-sheet-status-box">
                 <div className="bs-sheet-foot-row">
+                  <strong className="bs-sheet-status-title">Trạng thái tài khoản</strong>
                   <BranchStaffSwitch
                     checked={member.accountStatus === "ACTIVE"}
                     accountStatus={member.accountStatus}
                     busy={isBusy}
-                    disabled={!allowToggle}
+                    disabled={!allowToggle || isBanned}
                     label={`Trạng thái ${member.fullName}`}
+                    activeText={isKds ? "Đang bật" : "Hoạt động"}
+                    inactiveText={isKds ? "Đã tắt" : "Tạm khóa"}
                     onToggle={() => {
                       if (member.accountStatus === "ACTIVE") onRequestLock(member);
                       else onRequestUnlock(member);
                     }}
                   />
-                  {allowEdit && (
-                    <button
-                      type="button"
-                      className="button button-small"
-                      disabled={isBusy}
-                      onClick={() => onEdit(member)}
-                    >
-                      <Pencil size={14} aria-hidden="true" /> Chỉnh sửa
-                    </button>
-                  )}
                 </div>
 
-                {member.accountStatus === "ACTIVE" ? (
+                {isBanned ? (
+                  <>
+                    <p className="bs-sheet-banned-note" role="status">
+                      Tài khoản đã bị khóa bởi quản trị hệ thống và không thể kích hoạt lại tại đây.
+                    </p>
+                    <button
+                      type="button"
+                      className="button bs-sheet-full-btn"
+                      disabled
+                    >
+                      <Unlock size={15} aria-hidden="true" /> Kích hoạt lại
+                    </button>
+                  </>
+                ) : member.accountStatus === "ACTIVE" ? (
                   <button
                     type="button"
                     className="button bd-danger-button bs-sheet-full-btn"
@@ -272,17 +338,22 @@ export default function BranchUserDetailSheet({
                 ) : (
                   <button
                     type="button"
-                    className="button primary bs-sheet-full-btn"
+                    className={isKds ? "button bs-btn-violet bs-sheet-full-btn" : "button primary bs-sheet-full-btn"}
                     disabled={isBusy}
                     onClick={() => onRequestUnlock(member)}
                   >
-                    <Unlock size={15} aria-hidden="true" /> Kích hoạt lại
+                    {isBusy ? (
+                      <LoaderCircle size={15} className="restaurant-spin" aria-hidden="true" />
+                    ) : (
+                      <Unlock size={15} aria-hidden="true" />
+                    )}
+                    Kích hoạt lại
                   </button>
                 )}
-              </>
+              </div>
             )}
 
-            {!allowToggle && allowEdit && (
+            {allowEdit && (
               <button
                 type="button"
                 className="button bs-sheet-full-btn"

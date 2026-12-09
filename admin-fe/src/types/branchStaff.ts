@@ -11,6 +11,7 @@ export interface BranchStaffMember {
   _id: string;
   fullName: string;
   name: string;
+  stationName?: string | null;
   email: string;
   phone: string | null;
   avatar: string | null;

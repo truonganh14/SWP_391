@@ -98,9 +98,40 @@ WF2-15 xây dựng giao diện quản lý nhân sự vận hành (`MANAGER`, `ST
 
 ## 7. KDS Management
 
-- SurfaceCard **Màn hình KDS** nằm riêng bên dưới Staff với biểu tượng Monitor màu tím, nút `+ Gán KDS có sẵn` và `+ Thêm màn hình KDS`.
-- Lưới 2 cột (`1` cột trên mobile), mỗi thẻ có dải tiêu đề xoay vòng 3 tông màu (cam nhạt, tím nhạt, xanh dương nhạt), biểu tượng Monitor, nút `Chi tiết`, trình đơn 3 chấm, tên đầy đủ, email, ngày tạo và Switch (`Đang bật` / `Đã tắt`).
-- Không suy diễn tên trạm bếp giả; hiển thị `Chưa có màn hình KDS.` khi trống; ẩn khi bộ lọc vai trò là `Staff`.
+### 7.1 KDS List & 4 trạng thái (`BranchKdsSection.tsx`)
+- SurfaceCard **Màn hình KDS** nằm riêng bên dưới khu vực Staff:
+  - **Header trái:** Icon `Monitor` màu tím (`bs-tone-violet`), tiêu đề `Màn hình KDS`, mô tả `Màn hình bếp nhận và hiển thị order theo thời gian thực.`.
+  - **Header phải:** Nút `+ Gán KDS có sẵn` (khi có quyền) và nút chính `+ Thêm màn hình KDS` màu **Violet 600** (`#7c3aed`, `.bs-btn-violet`, có icon `Plus`, hover, focus ring, trạng thái loading khi đang tạo, tự động `disabled` nếu người dùng không có quyền).
+- Hỗ trợ đầy đủ 4 trạng thái độc lập với khu vực Staff:
+  1. **Loading:** Hiển thị spinner kèm `Đang tải màn hình KDS...` trong SurfaceCard nền trắng (không làm biến mất bảng Staff).
+  2. **API Error:** Hiển thị khung lỗi màu đỏ có icon cảnh báo `AlertTriangle`, nội dung `Không thể tải danh sách màn hình KDS.` + thông báo lỗi và nút `Thử lại` (gọi riêng `retryKds`). Khi lỗi mạng và đã có dữ liệu trước đó, giữ nguyên danh sách đã tải kèm banner lỗi + nút `Thử lại`; không thay thế bằng danh sách rỗng giả.
+  3. **Empty State:** Phân biệt rõ hai tình huống:
+     - Chưa từng có KDS (`assignmentStatus=ACTIVE`, không có search/status filter): icon `Monitor` xám nhạt, tiêu đề `Chưa có màn hình KDS.`, mô tả `Thêm tài khoản KDS để màn hình bếp có thể nhận order.` và nút `+ Thêm màn hình KDS` (Violet 600).
+     - Đang tìm kiếm/lọc nhưng không khớp: icon `Monitor` xám nhạt và `Không tìm thấy màn hình KDS phù hợp.`.
+  4. **Success State:** Lưới 2 cột trên desktop/tablet (`grid-template-columns: repeat(2, minmax(0, 1fr))`), 1 cột trên mobile (`< 768px`), kèm `TablePagination`.
+
+### 7.2 KDS Card (`BranchKdsCard.tsx`)
+- **Card Header:** Xoay vòng 3 màu nền chuẩn theo thứ tự: Cam (`#ffedd5` / `orange-100`), Tím (`#ede9fe` / `violet-100`), Xanh da trời (`#e0f2fe` / `sky-100`). Bên trái hiển thị icon `Monitor` và **tên trạm bếp** (ưu tiên `stationName` nếu Backend trả về; dự phòng tách nhãn bằng `extractKdsStationName` ví dụ `Màn hình Bếp Chính` → `Chính`, mặc định `Trạm bếp` khi không có phần mô tả, không thay đổi `fullName` gốc). Bên phải có nút `Chi tiết` và menu ba chấm (`BranchStaffUserMenu`, hỗ trợ điều hướng bàn phím `ArrowUp`/`ArrowDown`/`Home`/`End`/`Escape`, không bị cắt tràn bởi card).
+- **Card Body:** Tên đầy đủ màn hình KDS, email/tên đăng nhập, số điện thoại (nếu có), ngày tạo (`Tạo DD/MM/YYYY`), và `BranchStaffSwitch` (`Đang bật` / `Đã tắt` / `Bị khóa hệ thống`) có spinner cạnh Switch khi đang gửi request và chặn nhấn liên tục.
+
+### 7.3 Create KDS (`AddBranchUserDialog.tsx`)
+- Tái sử dụng `AddBranchUserDialog` với vai trò cố định `KDS`, tiêu đề `Thêm màn hình KDS`, mô tả `Tạo tài khoản KDS để màn hình bếp nhận order theo thời gian thực.`.
+- Các trường: `Tên màn hình *` (placeholder `Màn hình Bếp Chính`), `Email đăng nhập *` (placeholder `kds@restaurant.vn`), `Mật khẩu khởi tạo *` (bắt buộc theo hợp đồng WF2-14 `POST /api/branches/{branchId}/staff`, `6–72` ký tự / `<= 72` byte UTF-8, gắn cờ `isFirstLogin`, không lưu `localStorage`, không ghi log, không đưa vào Toast), `Điện thoại (tùy chọn)` (placeholder `0901 234 567`).
+- Validate trước khi gửi, chặn double submit, giữ nguyên form khi lỗi (`DUPLICATE_EMAIL` → `Email đã được sử dụng.`). Thành công: đóng modal, làm mới KDS list + thống kê, hiển thị Toast `Đã thêm màn hình KDS.`.
+
+### 7.4 KDS Detail Sheet (`BranchUserDetailSheet.tsx`)
+- Mở từ nút `Chi tiết` hoặc menu `Xem chi tiết`, gọi API branch-scoped `GET /api/branches/{branchId}/staff/{userId}`.
+- Có trạng thái loading `Đang tải...`, nút `Thử lại` khi lỗi, trap focus bàn phím, đóng bằng `Escape` (nhường cho modal con nếu đang mở dialog phía trên) và trả focus về nút mở khi đóng.
+- Hiển thị Avatar 2 chữ cái đầu, tên màn hình, badge `Màn hình KDS`, badge trạng thái, 5 thông tin cốt lõi (Tên đăng nhập, Email, Điện thoại, Mã người dùng, Ngày tạo theo `vi-VN`), thông tin phân công chi nhánh (`Chi nhánh`, `Assignment Status`, `Assigned At`) và tuyệt đối không hiển thị mật khẩu/token.
+- Footer có khung `Trạng thái tài khoản` gồm Switch (`Đang bật`/`Đã tắt`) và nút full-width (`Tạm khóa tài khoản` khi `ACTIVE`, `Kích hoạt lại` khi `INACTIVE`, hiển thị cảnh báo và vô hiệu hóa khi `BANNED`).
+
+### 7.5 Edit KDS & Lock/Unlock (`EditBranchUserDialog.tsx`, `LockBranchUserDialog.tsx`)
+- `EditBranchUserDialog` đối chiếu đúng DTO WF2-14: giữ `email` chỉ đọc; cho phép cập nhật `fullName`, `phone`, `avatar`, đổi vai trò ngang hàng `STAFF ↔ KDS` (chỉ `OWNER`) qua `PUT /api/branches/{branchId}/staff/{userId}`, và cập nhật `Trạng thái tài khoản` (`ACTIVE ↔ INACTIVE`) qua `PATCH /api/branches/{branchId}/staff/{userId}/status`. Nút `Lưu thay đổi` chỉ bật khi có thay đổi thực tế.
+- Từ KDS Card hoặc Detail Sheet:
+  - Chuyển `ACTIVE → INACTIVE` mở hộp thoại xác nhận `Tạm khóa tài khoản?` (`Hủy` / `Tạm khóa`).
+  - Chuyển `INACTIVE → ACTIVE` gọi trực tiếp `PATCH .../status` với spinner cạnh Switch và Toast `Đã kích hoạt tài khoản.`.
+  - Nếu API lỗi, giữ nguyên trạng thái cũ (không mutate lạc quan) và hiển thị thông báo lỗi.
+- **Search / Role Filter / Status Filter / Statistics / RBAC:** Dùng chung thanh lọc phía trên cả Staff và KDS (`Mọi vai trò` / `Staff` / `KDS`, `Tất cả` / `Hoạt động` / `Tạm khóa`, search debounce `300ms`). Chọn `KDS` ẩn Staff và giữ nguyên thanh tìm kiếm/lọc; thẻ thống kê `MÀN HÌNH KDS` hiển thị tổng số KDS đang phân công (đã khử trùng lặp `userId`, loại trừ `REMOVED`) và số KDS `đang bật`.
 
 ---
 
@@ -109,7 +140,7 @@ WF2-15 xây dựng giao diện quản lý nhân sự vận hành (`MANAGER`, `ST
 - `BranchStaffStatsBar` gồm 4 thẻ:
   1. **NHÂN VIÊN POS** (tổng `STAFF` đang phân công + ghi chú số đang hoạt động, icon `Users`, nền cam nhạt).
   2. **ĐANG HOẠT ĐỘNG** (số `STAFF` có `accountStatus === "ACTIVE"`, ghi chú `Tài khoản Staff`, icon `UserCheck`, nền xanh lá nhạt).
-  3. **MÀN HÌNH KDS** (tổng `KDS` đang phân công + số đang hoạt động, icon `Monitor`, nền tím nhạt).
+  3. **MÀN HÌNH KDS** (tổng `KDS` đang phân công — đã khử trùng lặp `userId` — + số `đang bật`, icon `Monitor`, nền tím nhạt).
   4. **QUẢN LÝ CHI NHÁNH** (số `MANAGER` đang phân công + trạng thái/tên quản lý, icon `Shield`, nền xám nhạt).
 - Tính trực tiếp từ `loadBranchStats()` (duyệt toàn bộ trang `assignmentStatus=ACTIVE` với `limit=200`), không bao giờ cộng `REMOVED` và không bị sai lệch khi bảng Staff/KDS đang lọc hoặc phân trang.
 
@@ -249,8 +280,13 @@ Kiểm tra thiết kế cho 5 kích thước:
   - Kiểm tra validation tạo mới (kể cả giới hạn `72` byte UTF-8 cho mật khẩu tiếng Việt).
   - Kiểm tra partial update và chống leo thang vai trò lên `MANAGER`.
   - Kiểm tra đầy đủ 9 endpoint WF2-14 (URL, query params, HTTP method, header `Authorization`, body) và ánh xạ mã lỗi `409`.
-- **Frontend Regression Tests:** Toàn bộ 37 unit tests trong `admin-fe/tests/` (`auth`, `branch`, `branchDetail`, `branchStaff`, `restaurantForm`, `roomTable`, `tableQr`, `tableStatus`).
-- **Build Verification:** `tsc --noEmit && vite build` trong `admin-fe/`.
+- **Frontend KDS Unit Tests (`admin-fe/tests/branchStaffKds.test.mjs`):**
+  - Kiểm tra `extractKdsStationName` (ưu tiên `stationName`, tách tên trạm bếp dự phòng không sửa `fullName`, mặc định `Trạm bếp`).
+  - Kiểm tra `computeBranchStaffStats` loại trừ `REMOVED` và khử trùng lặp `userId`.
+  - Kiểm tra validation tạo KDS, RBAC cho `OWNER`/`MANAGER`/`STAFF`/`KDS`/`ADMIN`, bảo vệ `BANNED`/`REMOVED`/tự khóa.
+  - Kiểm tra ánh xạ endpoint WF2-14 (không gọi `/api/users`), ánh xạ mã lỗi (`DUPLICATE_EMAIL`, `FORBIDDEN`, `ACCOUNT_BANNED_BY_ADMIN`, `BRANCH_NOT_FOUND`, lỗi mạng) và không lộ dữ liệu nhạy cảm.
+- **Frontend Regression Tests:** Toàn bộ **47/47 unit tests** trong `admin-fe/tests/` (`auth`, `branch`, `branchDetail`, `branchStaff`, `branchStaffKds`, `restaurantForm`, `roomTable`, `tableQr`, `tableStatus`).
+- **Build Verification:** `tsc --noEmit && vite build` trong `admin-fe/` (đạt).
 - **Backend Regression Tests:** `BranchStaffServiceTest`, `UserServiceTest` (và `BranchStaffIntegrationTest` khi có `mongod`).
 
 ---

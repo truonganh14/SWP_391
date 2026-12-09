@@ -86,8 +86,17 @@ export default function AddBranchUserDialog({
           <div className="bd-note">
             <Info size={16} aria-hidden="true" />
             <span>
-              Tài khoản mới sẽ được tạo với vai trò <strong>{roleLabel(role)}</strong> và phân công trực tiếp vào chi nhánh{" "}
-              <strong>{branchName}</strong>.
+              {role === "KDS" ? (
+                <>
+                  Tạo tài khoản KDS để màn hình bếp nhận order theo thời gian thực tại chi nhánh{" "}
+                  <strong>{branchName}</strong>.
+                </>
+              ) : (
+                <>
+                  Tài khoản mới sẽ được tạo với vai trò <strong>{roleLabel(role)}</strong> và phân công trực tiếp vào chi nhánh{" "}
+                  <strong>{branchName}</strong>.
+                </>
+              )}
             </span>
           </div>
 
@@ -99,7 +108,7 @@ export default function AddBranchUserDialog({
 
           <div className="bs-field">
             <label htmlFor="bs-create-name">
-              {role === "KDS" ? "Tên màn hình KDS *" : "Họ tên *"}
+              {role === "KDS" ? "Tên màn hình *" : "Họ tên *"}
             </label>
             <input
               id="bs-create-name"
@@ -107,13 +116,18 @@ export default function AddBranchUserDialog({
               maxLength={100}
               required
               autoFocus
-              placeholder={role === "KDS" ? "VD: Màn hình Bếp Nóng" : "VD: Nguyễn Văn A"}
+              placeholder={role === "KDS" ? "Màn hình Bếp Chính" : "VD: Nguyễn Văn A"}
               value={draft.fullName}
               disabled={busy}
               aria-invalid={Boolean(fieldErrors.fullName)}
+              aria-describedby={fieldErrors.fullName ? "bs-create-name-error" : undefined}
               onChange={(event) => updateField("fullName", event.target.value)}
             />
-            {fieldErrors.fullName && <span className="bs-field-error">{fieldErrors.fullName}</span>}
+            {fieldErrors.fullName && (
+              <span id="bs-create-name-error" className="bs-field-error" role="alert">
+                {fieldErrors.fullName}
+              </span>
+            )}
           </div>
 
           <div className="bs-field">
@@ -124,13 +138,18 @@ export default function AddBranchUserDialog({
               maxLength={150}
               required
               autoComplete="off"
-              placeholder="VD: staff@dineaura.vn"
+              placeholder={role === "KDS" ? "kds@restaurant.vn" : "VD: staff@dineaura.vn"}
               value={draft.email}
               disabled={busy}
               aria-invalid={Boolean(effectiveEmailError)}
+              aria-describedby={effectiveEmailError ? "bs-create-email-error" : undefined}
               onChange={(event) => updateField("email", event.target.value)}
             />
-            {effectiveEmailError && <span className="bs-field-error">{effectiveEmailError}</span>}
+            {effectiveEmailError && (
+              <span id="bs-create-email-error" className="bs-field-error" role="alert">
+                {effectiveEmailError}
+              </span>
+            )}
           </div>
 
           <div className="bs-field">
@@ -146,6 +165,9 @@ export default function AddBranchUserDialog({
                 value={draft.password}
                 disabled={busy}
                 aria-invalid={Boolean(effectivePasswordError)}
+                aria-describedby={
+                  effectivePasswordError ? "bs-create-password-hint bs-create-password-error" : "bs-create-password-hint"
+                }
                 onChange={(event) => updateField("password", event.target.value)}
               />
               <button
@@ -158,25 +180,34 @@ export default function AddBranchUserDialog({
                 {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
               </button>
             </div>
-            <span className="bs-field-hint">
+            <span id="bs-create-password-hint" className="bs-field-hint">
               Mật khẩu từ 6 đến 72 ký tự (tối đa 72 byte UTF-8). Tài khoản được gắn cờ đăng nhập lần đầu (<code>isFirstLogin</code>); mật khẩu không bao giờ được lưu cục bộ hay hiển thị lại sau khi tạo.
             </span>
-            {effectivePasswordError && <span className="bs-field-error">{effectivePasswordError}</span>}
+            {effectivePasswordError && (
+              <span id="bs-create-password-error" className="bs-field-error" role="alert">
+                {effectivePasswordError}
+              </span>
+            )}
           </div>
 
           <div className="bs-field">
-            <label htmlFor="bs-create-phone">Số điện thoại (tùy chọn)</label>
+            <label htmlFor="bs-create-phone">Điện thoại (tùy chọn)</label>
             <input
               id="bs-create-phone"
               type="tel"
               maxLength={20}
-              placeholder="VD: 0901234567"
+              placeholder="0901 234 567"
               value={draft.phone}
               disabled={busy}
               aria-invalid={Boolean(fieldErrors.phone)}
+              aria-describedby={fieldErrors.phone ? "bs-create-phone-error" : undefined}
               onChange={(event) => updateField("phone", event.target.value)}
             />
-            {fieldErrors.phone && <span className="bs-field-error">{fieldErrors.phone}</span>}
+            {fieldErrors.phone && (
+              <span id="bs-create-phone-error" className="bs-field-error" role="alert">
+                {fieldErrors.phone}
+              </span>
+            )}
           </div>
         </div>
 
@@ -184,7 +215,11 @@ export default function AddBranchUserDialog({
           <button type="button" className="button" disabled={busy} onClick={onClose}>
             Hủy
           </button>
-          <button type="submit" className="button primary" disabled={busy}>
+          <button
+            type="submit"
+            className={role === "KDS" ? "button bs-btn-violet" : "button primary"}
+            disabled={busy}
+          >
             <BusyLabel busy={busy}>Tạo tài khoản</BusyLabel>
           </button>
         </footer>
