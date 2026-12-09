@@ -36,18 +36,3 @@ export const useSocketListener = <T = unknown>(
 
   return socket;
 };
-
-export const useSocketEmitter = () => {
-  const { socket } = useSocketContext();
-
-  const emit = <T = unknown>(eventName: string, data?: T) => {
-    if (socket?.connected) {
-      logCustomerSocket("emit " + eventName, data);
-      socket.emit(eventName, data);
-    } else {
-      console.warn("Socket not connected, cannot emit event:", eventName);
-    }
-  };
-
-  return { emit };
-};

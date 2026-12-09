@@ -1,6 +1,5 @@
 const URL = {
   Home: "/",
-  Login: "/login",
   Orders: "/orders",
   Cart: "/cart",
   MenuDetail: "/menu/:itemId",

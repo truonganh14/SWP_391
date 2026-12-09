@@ -1,75 +1,27 @@
+// Cac man cua khach. Khach khong dang nhap tai khoan: quet QR ban -> nhap ten -> nhan guest token.
 import { Route, Routes } from "react-router-dom";
-import type { ItemRouteType } from "@/types/routes/router.type";
 
 import URL from "@/constants/url";
-
-import ProtectedRoute from "@/routes/ProtectedRoute";
-import DefaultLayout from "@/layouts/DefaultLayout";
 import CartPage from "@/features/cart";
 import HomePage from "@/features/home";
 import { HomeFeatureProvider } from "@/features/home/context/HomeFeatureContext";
-import OrdersPage from "@/features/orders";
 import MenuDetailPage from "@/features/menu-detail";
+import OrdersPage from "@/features/orders";
 
-const publicRoutes: ItemRouteType[] = [
-  {
-    key: URL.Home,
-    element: <HomePage />,
-    layout: "default",
-  },
-  {
-    key: URL.CustomerMenu,
-    element: <HomePage />,
-    layout: "default",
-  },
-  {
-    key: URL.Orders,
-    element: <OrdersPage />,
-    layout: "default",
-  },
-  {
-    key: URL.Cart,
-    element: <CartPage />,
-    layout: "default",
-  },
-  {
-    key: URL.MenuDetail,
-    element: <MenuDetailPage />,
-    layout: "default",
-  },
-  {
-    key: URL.CustomerMenuDetail,
-    element: <MenuDetailPage />,
-    layout: "default",
-  },
+const routes = [
+  { path: URL.Home, element: <HomePage /> },
+  { path: URL.CustomerMenu, element: <HomePage /> },
+  { path: URL.Orders, element: <OrdersPage /> },
+  { path: URL.Cart, element: <CartPage /> },
+  { path: URL.MenuDetail, element: <MenuDetailPage /> },
+  { path: URL.CustomerMenuDetail, element: <MenuDetailPage /> },
 ];
-
-const protectedRoutes: ItemRouteType[] = [];
 
 export default function Router() {
   return (
     <HomeFeatureProvider>
       <Routes>
-        {publicRoutes.map((item) => (
-          <Route
-            key={item.key}
-            path={item.key}
-            element={item.element}
-          />
-        ))}
-
-        {protectedRoutes.map((item) => {
-          const routeElement =
-            item.layout === "default" ? (
-              <DefaultLayout>
-                <ProtectedRoute>{item.element}</ProtectedRoute>
-              </DefaultLayout>
-            ) : (
-              <ProtectedRoute>{item.element}</ProtectedRoute>
-            );
-
-          return <Route key={item.key} path={item.key} element={routeElement} />;
-        })}
+        {routes.map(({ path, element }) => <Route key={path} path={path} element={element} />)}
       </Routes>
     </HomeFeatureProvider>
   );

@@ -152,10 +152,7 @@ public class OrderService {
                                  Consumer<OrderItem> change) {
         branchAccess.check(me, branchId);
         OrderItem item = findItem(itemId);
-        if (!OrderItemStatus.editableByCustomer(item.getStatus())) {
-            throw ApiException.badRequest("NOT_ALLOW_UPDATE",
-                    "Mon dang o trang thai " + item.getStatus() + ", khong the sua hoac huy.");
-        }
+        item.requireEditable();
         Order order = openOrder(branchId, item.getOrderId());
 
         change.accept(item);
@@ -191,9 +188,7 @@ public class OrderService {
     /** Don + mon + ten ban, gom 1 lan query cho moi loai. */
     private List<OrderCard> toCards(List<Order> orders) {
         if (orders.isEmpty()) return List.of();
-        Map<String, List<OrderItem>> itemsByOrder = orderItemRepository
-                .findByOrderIdIn(orders.stream().map(Order::getId).toList()).stream()
-                .collect(Collectors.groupingBy(OrderItem::getOrderId));
+        Map<String, List<OrderItem>> itemsByOrder = orderItemRepository.groupByOrder(orders);
         Map<String, String> tableNames = tableNames(orders);
         return orders.stream()
                 .map(o -> new OrderCard(o.getId(), o.getTableId(), tableNames.get(o.getTableId()), o.getCreatedAt(),

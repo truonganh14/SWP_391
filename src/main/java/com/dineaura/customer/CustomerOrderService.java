@@ -8,7 +8,6 @@ import com.dineaura.customer.dto.UpdateOrderItemsRequest;
 import com.dineaura.order.Order;
 import com.dineaura.order.OrderItem;
 import com.dineaura.order.OrderItemRepository;
-import com.dineaura.order.OrderItemStatus;
 import com.dineaura.order.OrderRepository;
 import com.dineaura.order.OrderEvents;
 import com.dineaura.table.Table;
@@ -127,9 +126,7 @@ public class CustomerOrderService {
         if (orders.isEmpty()) {
             return null;
         }
-        Map<String, List<OrderItem>> itemsByOrder = orderItemRepository
-                .findByOrderIdIn(orders.stream().map(Order::getId).toList()).stream()
-                .collect(Collectors.groupingBy(OrderItem::getOrderId));
+        Map<String, List<OrderItem>> itemsByOrder = orderItemRepository.groupByOrder(orders);
 
         List<Map<String, Object>> list = new ArrayList<>();
         double finalTotal = 0;
@@ -163,10 +160,7 @@ public class CustomerOrderService {
             if (oi == null) {
                 throw ApiException.notFound("NOT_FOUND", "Order item with ID " + it.orderItemId() + " not found");
             }
-            if (!OrderItemStatus.editableByCustomer(oi.getStatus())) {
-                throw ApiException.badRequest("NOT_ALLOW_UPDATE", "Order item " + oi.getId()
-                        + " cannot be updated because its status is " + oi.getStatus());
-            }
+            oi.requireEditable();
             if (it.quantity() != null && it.quantity() >= oi.getQuantity()) {
                 throw ApiException.badRequest("INVALID_FIELDS", "Quantity for order item " + oi.getId()
                         + " can only be decreased (current: " + oi.getQuantity() + ", requested: " + it.quantity() + ")");
@@ -189,10 +183,7 @@ public class CustomerOrderService {
                 .orElseThrow(() -> ApiException.notFound("ORDER_ITEM_NOT_FOUND", "Order item not found"));
         Order order = orderRepository.findById(oi.getOrderId())
                 .orElseThrow(() -> ApiException.notFound("ORDER_ITEM_NOT_FOUND", "Order item not found"));
-        if (!OrderItemStatus.editableByCustomer(oi.getStatus())) {
-            throw ApiException.badRequest("NOT_ALLOW_UPDATE",
-                    "Order item cannot be deleted because it is being prepared by staff");
-        }
+        oi.requireEditable();
         if (!guest.sessionId().equals(order.getGuestSessionId())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "NOT_ALLOW_UPDATE",
                     "Order item cannot be deleted because it is not in your table");
