@@ -91,7 +91,9 @@ WF2-15 xây dựng giao diện quản lý nhân sự vận hành (`MANAGER`, `ST
 ## 6. Staff Management
 
 - SurfaceCard **Nhân viên POS** gồm tiêu đề, mô tả, ghi chú khóa tạm thời, nút `+ Gán Staff có sẵn` và `+ Thêm tài khoản Staff`.
-- Bảng 7 cột: **Nhân viên** (avatar chữ viết tắt + họ tên, click mở Detail Sheet), **Vai trò** (`Nhân viên`), **Tên đăng nhập** (dùng `email` vì DTO WF1/WF2-14 không có username riêng), **Điện thoại** (hoặc `—`), **Ngày tạo** (định dạng `vi-VN`), **Trạng thái** (`BranchStaffSwitch`), **Thao tác** (`BranchStaffUserMenu`).
+- Bảng 7 cột: **Nhân viên** (avatar chữ viết tắt + họ tên, click mở Detail Sheet), **Vai trò** (`Nhân viên`), **Tên đăng nhập** (dùng `email` vì DTO WF1/WF2-14 không có username riêng), **Điện thoại** (hoặc `—`), **Ngày tạo** (định dạng `vi-VN`), **Trạng thái** (`BranchStaffSwitch` vô hiệu hóa các công tắc khác khi đang gửi request để chặn gửi liên tục), **Thao tác** (`BranchStaffUserMenu` dùng `Dropdown` với chế độ `portal` gắn lên `document.body` theo tọa độ `fixed` chống cắt tràn trong `.bs-table-scroll` và tự lật hướng theo viewport).
+- Menu ba chấm (`⋯`) cho từng tài khoản Staff: **Xem chi tiết**, **Chỉnh sửa**, **Tạm khóa tài khoản** (có hộp thoại xác nhận), **Kích hoạt lại** (gọi `PATCH .../status` trực tiếp), **Gỡ phân công** (có hộp thoại xác nhận, gọi `DELETE .../assignment` không xóa User), và **Gán lại chi nhánh** khi đang xem bộ lọc `Đã gỡ phân công`.
+- Tự động lùi về trang hợp lệ gần nhất nếu thao tác gỡ phân công hoặc tạm khóa làm trang hiện tại (> 1) trở nên trống.
 - Tự động ẩn khi bộ lọc vai trò là `KDS`.
 
 ---
@@ -224,7 +226,7 @@ WF2-15 xây dựng giao diện quản lý nhân sự vận hành (`MANAGER`, `ST
 
 - `BranchUserDetailSheet` trượt từ cạnh phải (full width trên `390px`), gọi `GET /api/branches/{branchId}/staff/{userId}` để lấy dữ liệu mới nhất.
 - Gồm:
-  - **Header:** Avatar lớn, họ tên, Role Badge, Account Status Badge, nút đóng.
+  - **Header:** Avatar lớn, họ tên, Role Badge, Account Status Badge, Assignment Status Badge (`Đã gỡ phân công` khi `assignmentStatus === "REMOVED"`), nút đóng.
   - **Thông tin tài khoản:** Tên đăng nhập (email), Email, Điện thoại, Mã người dùng, Ngày tạo, Trạng thái khởi tạo mật khẩu (`isFirstLogin`).
   - **Phân công chi nhánh:** Tên chi nhánh, Vai trò, Trạng thái phân công, Ngày phân công, Ngày gỡ phân công (nếu có).
   - **Footer (theo quyền):** Switch trạng thái, nút full-width `Tạm khóa tài khoản` / `Kích hoạt lại`, nút `Chỉnh sửa`, nút `Gỡ phân công khỏi chi nhánh`.
@@ -285,7 +287,12 @@ Kiểm tra thiết kế cho 5 kích thước:
   - Kiểm tra `computeBranchStaffStats` loại trừ `REMOVED` và khử trùng lặp `userId`.
   - Kiểm tra validation tạo KDS, RBAC cho `OWNER`/`MANAGER`/`STAFF`/`KDS`/`ADMIN`, bảo vệ `BANNED`/`REMOVED`/tự khóa.
   - Kiểm tra ánh xạ endpoint WF2-14 (không gọi `/api/users`), ánh xạ mã lỗi (`DUPLICATE_EMAIL`, `FORBIDDEN`, `ACCOUNT_BANNED_BY_ADMIN`, `BRANCH_NOT_FOUND`, lỗi mạng) và không lộ dữ liệu nhạy cảm.
-- **Frontend Regression Tests:** Toàn bộ **47/47 unit tests** trong `admin-fe/tests/` (`auth`, `branch`, `branchDetail`, `branchStaff`, `branchStaffKds`, `restaurantForm`, `roomTable`, `tableQr`, `tableStatus`).
+- **Frontend Staff POS Action Tests (`admin-fe/tests/branchStaffPosActions.test.mjs`):**
+  - Kiểm tra xem chi tiết Staff (`GET .../staff/{userId}`), định dạng hiển thị và không lộ mật khẩu/token.
+  - Kiểm tra chỉnh sửa hồ sơ Staff (`PUT .../staff/{userId}`), quy tắc đổi vai trò `OWNER` vs `MANAGER`, không gửi `restaurantId`/`ownerId`.
+  - Kiểm tra tạm khóa & kích hoạt lại (`PATCH .../status`), gỡ phân công (`DELETE .../assignment`) không xóa/khóa User và cập nhật thống kê chính xác.
+  - Kiểm tra RBAC `OWNER`/`MANAGER`/`STAFF`/`KDS`/`ADMIN`, Tenant Isolation (`404 BRANCH_NOT_FOUND`), và khôi phục trạng thái khi API lỗi.
+- **Frontend Regression Tests:** Toàn bộ **52/52 unit tests** trong `admin-fe/tests/` (`auth`, `branch`, `branchDetail`, `branchStaff`, `branchStaffKds`, `branchStaffPosActions`, `restaurantForm`, `roomTable`, `tableQr`, `tableStatus`).
 - **Build Verification:** `tsc --noEmit && vite build` trong `admin-fe/` (đạt).
 - **Backend Regression Tests:** `BranchStaffServiceTest`, `UserServiceTest` (và `BranchStaffIntegrationTest` khi có `mongod`).
 

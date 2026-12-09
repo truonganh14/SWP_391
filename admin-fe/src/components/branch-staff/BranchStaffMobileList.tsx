@@ -95,7 +95,7 @@ export default function BranchStaffMobileList({
                 checked={member.accountStatus === "ACTIVE"}
                 accountStatus={member.accountStatus}
                 busy={busyUserId === member.userId}
-                disabled={!allowToggle}
+                disabled={!allowToggle || Boolean(busyUserId && busyUserId !== member.userId)}
                 label={`Trạng thái ${member.fullName}`}
                 onToggle={() => {
                   if (member.accountStatus === "ACTIVE") onRequestLock(member);

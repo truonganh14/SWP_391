@@ -49,6 +49,7 @@ export default function BranchStaffUserMenu({
       label={`Thao tác với ${member.fullName}`}
       variant="bs-menu-dropdown"
       menu
+      portal
       trigger={<Ellipsis size={18} aria-hidden="true" />}
     >
       {(close) => (

@@ -96,6 +96,7 @@ export default function BranchUserDetailSheet({
 
   useEffect(() => {
     if (initialMember.assignmentStatus !== "ACTIVE") {
+      setDetailError("");
       setLoading(false);
       return;
     }
@@ -191,6 +192,11 @@ export default function BranchUserDetailSheet({
                 <span className={accountBadgeClass(member.accountStatus)}>
                   {accountStatusLabel(member.accountStatus)}
                 </span>
+                {member.assignmentStatus === "REMOVED" && (
+                  <span className="bs-badge bs-badge-removed">
+                    {assignmentStatusLabel(member.assignmentStatus)}
+                  </span>
+                )}
               </div>
             </div>
           </div>

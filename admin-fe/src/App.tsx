@@ -24,6 +24,9 @@ import BranchMenuPage from "./pages/BranchMenuPage";
 import BranchRoomTablePage from "./pages/BranchRoomTablePage";
 import BranchStaffPage from "./pages/BranchStaffPage";
 import BranchReportsPage from "./pages/BranchReportsPage";
+import AnalyticsPage from "./pages/AnalyticsPage";
+import BranchAnalyticsPage from "./pages/BranchAnalyticsPage";
+import { chainAnalyticsPath } from "./analytics";
 import BranchActivityPage from "./pages/BranchActivityPage";
 import BranchSettingsPage from "./pages/BranchSettingsPage";
 import TableStatusDiagramPage from "./pages/TableStatusDiagramPage";
@@ -79,6 +82,7 @@ export default function App() {
   const dashboardRoute = matchPath("/:slug/dashboard", pathname);
   const branchRoute = matchPath("/:slug/dashboard/branches", pathname);
   const tablesRoute = matchPath("/:slug/dashboard/tables", pathname);
+  const analyticsRoute = matchPath("/:slug/dashboard/analytics", pathname);
   const branchDetailMatch = matchBranchDetailPath(pathname);
   const inSettings = Boolean(settingsRoute || matchPath("/settings", pathname));
   const onLoginPage = Boolean(matchPath("/login", pathname));
@@ -86,9 +90,10 @@ export default function App() {
   const dashboardPath = restaurant ? restaurantDashboard(restaurant.slug) : "/dashboard";
   const from = typeof state?.from === "string" ? state.from : "";
   const fromBranchDetail = matchBranchDetailPath(from);
-  const canReturn = ["/create-restaurant", "/settings", "/branches", "/dashboard/tables", "/rooms-tables"].includes(from)
+  const canReturn = ["/create-restaurant", "/settings", "/branches", "/dashboard/tables", "/rooms-tables", "/analytics", "/reports"].includes(from)
     || Boolean(matchPath("/:slug/dashboard", from) || matchPath("/:slug/dashboard/settings", from)
-      || matchPath("/:slug/dashboard/branches", from) || matchPath("/:slug/dashboard/tables", from) || fromBranchDetail);
+      || matchPath("/:slug/dashboard/branches", from) || matchPath("/:slug/dashboard/tables", from)
+      || matchPath("/:slug/dashboard/analytics", from) || fromBranchDetail);
   const canReturnAsManager = ["/branches", "/dashboard/tables", "/rooms-tables"].includes(from)
     || fromBranchDetail?.scope === "manager";
   const canReturnAsStaffOrKds = ["/dashboard/tables", "/rooms-tables"].includes(from);
@@ -402,12 +407,35 @@ export default function App() {
     );
   }
 
+  function chainAnalytics(scoped: boolean) {
+    if (!session) return toLogin;
+    if (!token) {
+      return <StatusPage title="Không có quyền truy cập"
+        message="Chỉ chủ nhà hàng mới có quyền xem báo cáo toàn chuỗi." dashboardPath={dashboardPath} />;
+    }
+    if (lookup.status !== "complete") return ownerStatus;
+    if (!restaurant) return <Navigate to="/create-restaurant" replace />;
+    if (!scoped) return <Navigate to={chainAnalyticsPath(dashboardPath)} replace />;
+    if (analyticsRoute?.params.slug !== restaurant.slug) return notFound;
+    return (
+      <AnalyticsPage
+        key={`${session.profile.id}/${restaurant.id}`}
+        token={token}
+        profile={session.profile}
+        restaurant={restaurant}
+        onExpired={expired}
+        onNotice={setNotice}
+      />
+    );
+  }
+
   const branchDetailChildRoutes = (
     <>
       <Route index element={<Navigate to={defaultBranchModule} replace />} />
       <Route path="menu" element={<BranchMenuPage />} />
       <Route path="rooms-tables" element={<BranchRoomTablePage />} />
       <Route path="staff" element={<BranchStaffPage />} />
+      <Route path="analytics" element={<BranchAnalyticsPage />} />
       <Route path="reports" element={<BranchReportsPage />} />
       <Route path="activity" element={<BranchActivityPage />} />
       <Route path="settings" element={<BranchSettingsPage />} />
@@ -467,10 +495,13 @@ export default function App() {
           </Route>
           <Route path="/dashboard/tables" element={tableStatusDiagram(false)} />
           <Route path="/:slug/dashboard/tables" element={tableStatusDiagram(true)} />
+          <Route path="/analytics" element={chainAnalytics(false)} />
+          <Route path="/reports" element={chainAnalytics(false)} />
+          <Route path="/:slug/dashboard/analytics" element={chainAnalytics(true)} />
           <Route path="/rooms-tables" element={<Navigate to={tablesDiagramPath(dashboardPath)} replace />} />
           <Route path="/dashboard/staff" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
           <Route path="/dashboard/workers" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
-          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/change-password"].includes(path)).map(({ path, label }) => (
+          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/reports", "/change-password"].includes(path)).map(({ path, label }) => (
             <Route key={path} path={path} element={
               <StatusPage title={label} dashboardPath={dashboardPath} message="Tính năng này sẽ được triển khai ở các nhiệm vụ tiếp theo." />
             } />
