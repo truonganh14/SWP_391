@@ -1,0 +1,322 @@
+package com.dineaura.branch;
+
+import com.dineaura.common.ApiException;
+import com.dineaura.common.BankAccount;
+import com.dineaura.common.Ids;
+import com.dineaura.common.tenant.TenantContext;
+import com.dineaura.common.tenant.TenantService;
+import com.dineaura.restaurant.Restaurant;
+import com.dineaura.restaurant.RestaurantStatus;
+import com.dineaura.table.TableStatus;
+import com.dineaura.table.TableStatusService;
+import com.dineaura.table.TableStatusTrigger;
+import com.dineaura.user.Role;
+import com.dineaura.user.User;
+import org.bson.Document;
+import org.bson.types.ObjectId;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.mongodb.core.FindAndModifyOptions;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.aggregation.AggregationUpdate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
+import org.springframework.data.mongodb.core.query.UpdateDefinition;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+
+import static org.springframework.data.mongodb.core.query.Criteria.where;
+import static org.springframework.data.mongodb.core.query.Query.query;
+
+@Service
+public class BranchService {
+    private static final List<String> BRANCH_REFERENCES = List.of("rooms", "tables", "users", "orders",
+            "payments", "guestsessions", "branchmenuitems", "branchmenuitemsoldouts", "tasknotifs");
+    private final MongoTemplate mongo;
+    private final TenantService tenants;
+    private final BranchSubscription subscriptions;
+    private final BranchMutationLock mutations;
+    private final TableStatusService tableStatus;
+
+    @Autowired
+    public BranchService(MongoTemplate mongo, TenantService tenants, BranchSubscription subscriptions,
+                         BranchMutationLock mutations, TableStatusService tableStatus) {
+        this.mongo = mongo;
+        this.tenants = tenants;
+        this.subscriptions = subscriptions;
+        this.mutations = mutations;
+        this.tableStatus = tableStatus;
+    }
+
+    BranchService(MongoTemplate mongo, TenantService tenants, BranchSubscription subscriptions,
+                  BranchMutationLock mutations) {
+        this(mongo, tenants, subscriptions, mutations, null);
+    }
+
+    public List<BranchResponse<BranchResponse.Manager>> list() {
+        TenantContext tenant = tenants.currentContext();
+        subscriptions.requireEntitlement(restaurant(tenant));
+        Criteria scope = visibleBranches(tenant);
+        if (tenant.role() == Role.MANAGER) {
+            scope.and("id").in(tenant.branchIds());
+        }
+        List<Branch> branches = mongo.find(query(scope), Branch.class);
+        var ids = branches.stream().flatMap(branch -> managerIds(branch).stream()).collect(Collectors.toSet());
+        var managers = ids.isEmpty() ? Map.<String, User>of() : mongo.find(query(
+                where("restaurantId").is(tenant.restaurantId()).and("role").is(Role.MANAGER).and("id").in(ids)),
+                User.class).stream().collect(Collectors.toMap(User::getId, Function.identity()));
+        return branches.stream().map(branch -> BranchResponse.from(branch, managerIds(branch).stream()
+                .map(managers::get).filter(Objects::nonNull).map(BranchResponse.Manager::from).toList())).toList();
+    }
+
+    public BranchResponse<String> detail(String id) {
+        TenantContext tenant = tenants.currentContext();
+        Branch branch = requireBranch(id);
+        subscriptions.requireEntitlement(restaurant(tenant));
+        return response(branch);
+    }
+
+    public BranchResponse<String> create(BranchRequest request) {
+        TenantContext tenant = tenants.currentContext();
+        try (var lease = mutations.acquire(tenant.restaurantId())) {
+            Restaurant restaurant = tenants.requireRestaurant(tenant.restaurantId());
+            if (restaurant.getStatus() != RestaurantStatus.active) {
+                throw ApiException.conflict("RESTAURANT_INACTIVE", "The restaurant is inactive.");
+            }
+            var plan = subscriptions.requireEntitlement(restaurant);
+            subscriptions.requireAvailableSlot(plan, countLiveBranches(tenant.restaurantId()));
+            String name = request.name().strip();
+            requireUniqueName(tenant.restaurantId(), name, null);
+
+            Branch branch = new Branch();
+            branch.setRestaurantId(tenant.restaurantId());
+            branch.setName(name);
+            branch.setAddress(request.address().strip());
+            branch.setPhone(request.phone());
+            branch.setOpenningHours(request.openningHours().stream().map(BranchRequest.Hours::toModel).toList());
+            branch.setCustomBankAccount(initialBank(request.customBankAccount(), restaurant));
+            branch.setIsSeed(false);
+            lease.checkpoint();
+            mongo.insert(branch);
+            syncCount(tenant, lease);
+            return response(branch);
+        }
+    }
+
+    public BranchResponse<String> update(String id, BranchRequest request) {
+        TenantContext tenant = tenants.currentContext();
+        Branch branch = requireBranch(id);
+        subscriptions.requireEntitlement(restaurant(tenant));
+        if (tenant.role() == Role.MANAGER && request.customBankAccount() != null) {
+            throw ApiException.forbidden("Only an owner can configure a branch bank account.");
+        }
+
+        String name = request.name() == null ? null : request.name().strip();
+        Document fields = new Document("updatedAt", "$$NOW");
+        literal(fields, "name", name);
+        literal(fields, "address", request.address() == null ? null : request.address().strip());
+        literal(fields, "phone", request.phone());
+        if (request.openningHours() != null && !request.openningHours().isEmpty()) {
+            literal(fields, "openningHours", request.openningHours().stream().map(hour ->
+                    new Document("dayOfWeek", hour.dayOfWeek()).append("openTime", hour.openTime())
+                            .append("closeTime", hour.closeTime())).toList());
+        }
+        Document bank = bankFields(request.customBankAccount());
+        if (!bank.isEmpty()) {
+            fields.put("customBankAccount", new Document("$mergeObjects",
+                    List.of("$customBankAccount", new Document("$literal", bank))));
+        }
+        var update = AggregationUpdate.from(List.of(context -> new Document("$set", fields)));
+        var scope = branchQuery(tenant, branch.getId());
+        if (name == null) {
+            return response(change(scope, update));
+        }
+
+        try (var lease = mutations.acquire(tenant.restaurantId())) {
+            // Read again under the lock before deciding whether the name is unchanged.
+            Branch current = requireBranch(branch.getId());
+            if (!name.equals(current.getName())) {
+                requireUniqueName(tenant.restaurantId(), name, current.getId());
+            }
+            lease.checkpoint();
+            return response(change(scope, update));
+        }
+    }
+
+    private void requireUniqueName(String restaurantId, String name, String excludedBranchId) {
+        // Preserve the create policy: soft-deleted branches also reserve their names.
+        Criteria sameName = where("restaurantId").is(restaurantId).and("name").is(name);
+        if (excludedBranchId != null) {
+            sameName.and("id").ne(excludedBranchId);
+        }
+        if (mongo.exists(query(sameName), Branch.class)) {
+            throw ApiException.conflict("DUPLICATE_BRANCH", "A branch already has this name.");
+        }
+    }
+
+    public void addManager(BranchRequest.Assignment request) {
+        TenantContext tenant = tenants.currentContext();
+        Branch branch = requireBranch(request.branchId());
+        String managerId = new ObjectId(Ids.require(request.managerId(), "managerId")).toHexString();
+        subscriptions.requireEntitlement(tenants.requireRestaurant(tenant.restaurantId()));
+        tenants.validateManagerAssignment(branch.getId(), managerId);
+        var filter = branchQuery(tenant, branch.getId());
+        filter.addCriteria(where("managerIds").ne(managerId));
+        var result = mongo.updateFirst(filter, new Update().addToSet("managerIds", managerId)
+                .currentDate("updatedAt"), Branch.class);
+        if (result.getMatchedCount() == 0) {
+            requireBranch(branch.getId());
+            throw ApiException.conflict("MANAGER_ALREADY_ASSIGNED", "The manager is already assigned to this branch.");
+        }
+    }
+
+    public void delete(String id) {
+        Ids.require(id, "id");
+        TenantContext tenant = tenants.currentContext();
+        try (var lease = mutations.acquire(tenant.restaurantId())) {
+            Branch branch = requireBranch(id);
+            subscriptions.requireEntitlement(tenants.requireRestaurant(tenant.restaurantId()));
+            Query reference = query(where("restaurantId").is(new ObjectId(tenant.restaurantId()))
+                    .and("branchId").is(new ObjectId(branch.getId())));
+            if (BRANCH_REFERENCES.stream().anyMatch(collection -> mongo.exists(reference, collection))) {
+                throw ApiException.conflict("BRANCH_HAS_DEPENDENCIES", "The branch still has related records.");
+            }
+            lease.checkpoint();
+            change(branchQuery(tenant, branch.getId()), Update.update("isDeleted", true).currentDate("updatedAt"));
+            syncCount(tenant, lease);
+        }
+    }
+
+    public void setStatus(String id, boolean active) {
+        Ids.require(id, "id");
+        TenantContext tenant = tenants.currentContext();
+        try (var lease = mutations.acquire(tenant.restaurantId())) {
+            Branch branch = requireBranch(id);
+            var plan = subscriptions.requireEntitlement(tenants.requireRestaurant(tenant.restaurantId()));
+            if (Objects.equals(branch.getIsActive(), active)) {
+                return;
+            }
+            if (active) {
+                long activeBranches = mongo.count(query(where("restaurantId").is(tenant.restaurantId())
+                        .and("isActive").is(true)), Branch.class);
+                subscriptions.requireAvailableSlot(plan, activeBranches);
+            }
+            Map<String, TableStatus> previous = tableStatus == null
+                    ? Map.of()
+                    : tableStatus.captureBranchTableStatuses(tenant.restaurantId(), branch.getId());
+            lease.checkpoint();
+            change(branchQuery(tenant, branch.getId()), Update.update("isActive", active).currentDate("updatedAt"));
+            syncCount(tenant, lease);
+            if (tableStatus != null) {
+                tableStatus.publishBranchTablesStatusChanged(tenant.restaurantId(), branch.getId(),
+                        previous, TableStatusTrigger.BRANCH_STATUS_CHANGED);
+            }
+        }
+    }
+
+    private Restaurant restaurant(TenantContext tenant) {
+        if (tenant.role() == Role.OWNER) {
+            return tenants.requireRestaurant(tenant.restaurantId());
+        }
+        // ID 4 has already verified the Manager's restaurant and branch assignments.
+        var filter = query(where("id").is(tenant.restaurantId()));
+        filter.fields().include("subscriptionId", "subscriptionExpireTime");
+        Restaurant restaurant = mongo.findOne(filter, Restaurant.class);
+        if (restaurant == null) {
+            throw ApiException.notFound("RESTAURANT_NOT_FOUND", "The restaurant was not found.");
+        }
+        return restaurant;
+    }
+
+    private Branch requireBranch(String id) {
+        String validId = Ids.require(id, "id");
+        try {
+            return tenants.requireBranch(validId);
+        } catch (ApiException failure) {
+            if (failure.getStatus() == HttpStatus.FORBIDDEN) {
+                throw notFound();
+            }
+            throw failure;
+        }
+    }
+
+    private static Criteria visibleBranches(TenantContext tenant) {
+        Criteria scope = where("restaurantId").is(tenant.restaurantId()).and("isDeleted").ne(true);
+        if (tenant.role() == Role.MANAGER) {
+            scope.and("managerIds").is(tenant.userId());
+        }
+        return scope;
+    }
+
+    private static Query branchQuery(TenantContext tenant, String id) {
+        return query(visibleBranches(tenant).and("id").is(id));
+    }
+
+    private Branch change(Query scope, UpdateDefinition update) {
+        Branch updated = mongo.findAndModify(scope, update, FindAndModifyOptions.options().returnNew(true), Branch.class);
+        if (updated == null) {
+            throw notFound();
+        }
+        return updated;
+    }
+
+    private long countLiveBranches(String restaurantId) {
+        // Match the legacy quota, which excludes only branches both deleted and inactive.
+        return mongo.count(query(where("restaurantId").is(restaurantId)
+                .orOperator(where("isDeleted").ne(true), where("isActive").ne(false))), Branch.class);
+    }
+
+    private void syncCount(TenantContext tenant, BranchMutationLock.Lease lease) {
+        long count = countLiveBranches(tenant.restaurantId());
+        var restaurant = query(where("id").is(tenant.restaurantId()).and("ownerId").is(tenant.userId()));
+        lease.checkpoint();
+        mongo.updateFirst(restaurant, Update.update("numberOfBranches", Math.toIntExact(count))
+                .currentDate("updatedAt"), Restaurant.class);
+    }
+
+    private static List<String> managerIds(Branch branch) {
+        return branch.getManagerIds() == null ? List.of() : branch.getManagerIds();
+    }
+
+    private static BranchResponse<String> response(Branch branch) {
+        return BranchResponse.from(branch, managerIds(branch));
+    }
+
+    private static BankAccount initialBank(BranchRequest.Bank request, Restaurant restaurant) {
+        Document bank = bankFields(request);
+        if (bank.isEmpty()) {
+            return restaurant.getDefaultBankAccount();
+        }
+        BankAccount account = new BankAccount();
+        account.setBankName(bank.getString("bankName"));
+        account.setAccountName(bank.getString("accountName"));
+        account.setAccountNumber(bank.getString("accountNumber"));
+        return account;
+    }
+
+    private static Document bankFields(BranchRequest.Bank bank) {
+        Document fields = new Document();
+        if (bank != null) {
+            if (bank.bankName() != null) fields.put("bankName", bank.bankName());
+            if (bank.accountName() != null) fields.put("accountName", bank.accountName());
+            if (bank.accountNumber() != null) fields.put("accountNumber", bank.accountNumber());
+        }
+        return fields;
+    }
+
+    private static void literal(Document fields, String name, Object value) {
+        if (value != null) {
+            fields.put(name, new Document("$literal", value));
+        }
+    }
+
+    private static ApiException notFound() {
+        return ApiException.notFound("BRANCH_NOT_FOUND", "The branch was not found.");
+    }
+}
