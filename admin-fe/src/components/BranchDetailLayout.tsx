@@ -216,9 +216,9 @@ export default function BranchDetailLayout({
               return (
                 <NavLink
                   key={key}
-                  to={branchDetailPath(dashboardPath, branch.id, key)}
+                  to={branchDetailPath(dashboardPath, branch.id, key === "reports" ? "analytics" : key)}
                   end
-                  className={({ isActive }) => `bd-tab${isActive ? " bd-tab-active" : ""}`}
+                  className={({ isActive }) => `bd-tab${isActive || (key === "reports" && (activeModule === "reports" || activeModule === "analytics")) ? " bd-tab-active" : ""}`}
                 >
                   <Icon size={16} aria-hidden="true" />
                   <span>{label}</span>

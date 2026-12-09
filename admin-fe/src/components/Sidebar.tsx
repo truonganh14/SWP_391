@@ -3,6 +3,7 @@ import { NavLink } from "react-router-dom";
 import { navigationGroups } from "../navigation";
 import { roleLabels } from "../auth";
 import type { AdminProfile } from "../auth";
+import { chainAnalyticsPath } from "../analytics";
 import { tablesDiagramPath } from "../tableStatus";
 import Dropdown from "./Dropdown";
 
@@ -49,6 +50,7 @@ export default function Sidebar({ profile, dashboardPath, settingsPath, collapse
             {group.items.map(({ path, label, icon: Icon }) => (
               <NavLink key={path} to={path === "/dashboard" ? dashboardPath : path === "/settings" ? settingsPath
                 : path === "/dashboard/tables" ? tablesDiagramPath(dashboardPath)
+                : path === "/reports" ? chainAnalyticsPath(dashboardPath)
                 : path === "/branches" && dashboardPath !== "/dashboard" ? `${dashboardPath}/branches` : path}
                 end={path !== "/branches"} className="nav-item" aria-label={label}
                 title={collapsed ? label : undefined} onClick={onNavigate}>

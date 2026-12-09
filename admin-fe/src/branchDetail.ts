@@ -3,6 +3,7 @@ import { BranchApiError } from "./branch";
 import { branchListPath } from "./roomTable";
 
 export type BranchModuleKey = "menu" | "rooms-tables" | "staff" | "reports" | "activity" | "settings";
+export type BranchRouteModule = BranchModuleKey | "analytics";
 
 export interface BranchModuleDefinition {
   key: BranchModuleKey;
@@ -32,44 +33,49 @@ export interface BranchDetailMatch {
   scope: "owner" | "manager";
   slug?: string;
   branchId: string;
-  module?: BranchModuleKey;
+  module?: BranchRouteModule;
 }
 
 export function isBranchModuleKey(value: string | undefined): value is BranchModuleKey {
   return typeof value === "string" && moduleKeySet.has(value);
 }
 
+export function isBranchRouteModule(value: string | undefined): value is BranchRouteModule {
+  return isBranchModuleKey(value) || value === "analytics";
+}
+
 export function matchBranchDetailPath(pathname: string): BranchDetailMatch | null {
   const ownerMatch = ownerBranchPattern.exec(pathname);
   if (ownerMatch) {
     const [, slug, branchId, maybeModule] = ownerMatch;
-    if (maybeModule && !isBranchModuleKey(maybeModule)) return null;
+    if (maybeModule && !isBranchRouteModule(maybeModule)) return null;
     return {
       scope: "owner",
       slug: decodeURIComponent(slug),
       branchId: decodeURIComponent(branchId),
-      module: maybeModule as BranchModuleKey | undefined,
+      module: maybeModule as BranchRouteModule | undefined,
     };
   }
   const managerMatch = managerBranchPattern.exec(pathname);
   if (managerMatch) {
     const [, branchId, maybeModule] = managerMatch;
-    if (maybeModule && !isBranchModuleKey(maybeModule)) return null;
+    if (maybeModule && !isBranchRouteModule(maybeModule)) return null;
     return {
       scope: "manager",
       branchId: decodeURIComponent(branchId),
-      module: maybeModule as BranchModuleKey | undefined,
+      module: maybeModule as BranchRouteModule | undefined,
     };
   }
   return null;
 }
 
-export function branchDetailPath(dashboardPath: string, branchId: string, moduleKey?: BranchModuleKey) {
+export function branchDetailPath(dashboardPath: string, branchId: string, moduleKey?: BranchRouteModule) {
   const base = `${branchListPath(dashboardPath)}/${encodeURIComponent(branchId)}`;
   return moduleKey ? `${base}/${moduleKey}` : base;
 }
 
-export function branchModuleLabel(moduleKey?: BranchModuleKey) {
+export function branchModuleLabel(moduleKey?: BranchRouteModule) {
+  if (moduleKey === "analytics") return "Báo cáo & thống kê";
   return branchDetailModules.find(({ key }) => key === moduleKey)?.label ?? "Chi tiết chi nhánh";
 }
 
