@@ -3,12 +3,14 @@ import { useEffect, useRef } from "react";
 import { useSocketContext } from "@/contexts/socket-ctx";
 import { logCustomerSocket } from "@/features/home/services/customer-socket.service";
 
+/** Nghe 1 hoac nhieu su kien socket; tu go bo khi component bi huy. */
 export const useSocketListener = <T = unknown>(
-  eventName: string,
-  callback: (data: T) => void,
+  eventNames: string | readonly string[],
+  callback: (data: T, eventName: string) => void,
 ) => {
   const { socket } = useSocketContext();
   const callbackRef = useRef(callback);
+  const key = typeof eventNames === "string" ? eventNames : eventNames.join(",");
 
   useEffect(() => {
     callbackRef.current = callback;
@@ -17,17 +19,20 @@ export const useSocketListener = <T = unknown>(
   useEffect(() => {
     if (!socket) return;
 
-    const handler = (data: T) => {
-      logCustomerSocket("received " + eventName, data);
-      callbackRef.current(data);
-    };
-
-    socket.on(eventName, handler);
+    const names = key.split(",");
+    const handlers = names.map((eventName) => {
+      const handler = (data: T) => {
+        logCustomerSocket("received " + eventName, data);
+        callbackRef.current(data, eventName);
+      };
+      socket.on(eventName, handler);
+      return [eventName, handler] as const;
+    });
 
     return () => {
-      socket.off(eventName, handler);
+      handlers.forEach(([eventName, handler]) => socket.off(eventName, handler));
     };
-  }, [socket, eventName]);
+  }, [socket, key]);
 
   return socket;
 };

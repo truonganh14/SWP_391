@@ -41,36 +41,30 @@ export interface ActiveOrderGuest {
   lastActiveAt: string;
 }
 
-export type OrderStatus = "pending" | "preparing" | "ready" | "served" | "cancelled" | string;
+/** Trang thai mon: pending -> confirmed -> cooking -> ready -> served, hoac cancelled. */
+export type OrderStatus = "pending" | "confirmed" | "cooking" | "ready" | "served" | "cancelled" | string;
 
 export interface CustomerOrderItem {
   id: string;
   menuItemId: string;
   name: string;
-  image?: string;
   quantity: number;
   price: number;
-  taxRate?: number;
-  note?: string;
-  status?: OrderStatus;
-  isDeleted?: boolean;
-  deletedAt?: string;
+  taxRate: number;
+  note: string;
+  status: OrderStatus;
   createdBy?: string;
-  createdAt?: string;
-  updatedAt?: string;
 }
 
 export interface CustomerOrder {
   id: string;
   tableId: string;
-  priority?: number;
   note?: string;
   createdBy?: string;
-  status?: OrderStatus;
-  isPaid?: boolean;
-  subtotal?: number;
-  taxAmount?: number;
-  total?: number;
+  isPaid: boolean;
+  subtotal: number;
+  taxAmount: number;
+  total: number;
   createdAt?: string;
   updatedAt?: string;
   orderItems: CustomerOrderItem[];

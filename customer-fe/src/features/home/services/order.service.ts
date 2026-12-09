@@ -1,214 +1,78 @@
+// WF4 - Goi API don hang cua khach. Backend: CustomerController -> CustomerOrderService.
 import { apiClient } from "@/services/api";
 import type { CustomerOrder, CustomerOrderItem } from "../types/menu.type";
-
-interface CreateOrderItemPayload {
-  menuItemId: string;
-  quantity: number;
-  note?: string;
-  createdBy: string;
-}
 
 interface CreateOrderPayload {
   tableId: string;
   note?: string;
-  orderItems: CreateOrderItemPayload[];
-}
-
-export interface UpdateOrderItemPayload {
-  orderItemId: string;
-  quantity: number;
-  note: string;
-  updatedBy: string;
+  orderItems: { menuItemId: string; quantity: number; note?: string; createdBy: string }[];
 }
 
 export interface UpdateOrderPayload {
-  orderItems: UpdateOrderItemPayload[];
+  orderItems: { orderItemId: string; quantity?: number; note?: string; updatedBy: string }[];
 }
 
-interface OrderApiItem {
-  _id?: string;
-  id?: string;
-  orderItemId?: string;
-  menuItemId?: string;
-  menuItem?: {
-    _id?: string;
-    id?: string;
-    name?: string;
-    title?: string;
-    image?: string;
-    imageUrl?: string;
-    thumbnail?: string;
-    images?: string[];
-    price?: number | string;
-    taxRate?: number | string;
-  };
-  name?: string;
-  title?: string;
-  menuItemName?: string;
-  nameSnapshot?: string;
-  image?: string;
-  imageUrl?: string;
-  thumbnail?: string;
-  images?: string[];
-  quantity?: number | string;
-  price?: number | string;
-  priceSnapshot?: number | string;
-  taxRate?: number | string;
-  taxRateSnapshot?: number | string;
+/** Dang du lieu backend tra ve (OrderItem / Order trong package com.dineaura.order). */
+interface ApiOrderItem {
+  id: string;
+  menuItemId: string;
+  nameSnapshot: string;
+  priceSnapshot: number;
+  taxRateSnapshot?: number;
+  quantity: number;
   note?: string;
-  status?: string;
-  isDeleted?: boolean;
-  deletedAt?: string;
+  status: string;
   createdBy?: string;
+}
+
+interface ApiOrder {
+  id: string;
+  tableId: string;
+  note?: string;
+  isPaid: boolean;
+  subtotal: number;
+  taxAmount: number;
+  total: number;
   createdAt?: string;
   updatedAt?: string;
+  orderItems: ApiOrderItem[];
 }
 
-interface OrderApiRecord {
-  _id?: string;
-  id?: string;
-  orderId?: string;
-  tableId?: string;
-  table?: { _id?: string; id?: string; name?: string; number?: string | number };
-  priority?: number;
-  note?: string;
-  createdBy?: string;
-  status?: string;
-  isPaid?: boolean;
-  subtotal?: number | string;
-  taxAmount?: number | string;
-  total?: number | string;
-  createdAt?: string;
-  updatedAt?: string;
-  orderItems?: OrderApiItem[];
-  items?: OrderApiItem[];
-}
+const toItem = (item: ApiOrderItem): CustomerOrderItem => ({
+  id: item.id,
+  menuItemId: item.menuItemId,
+  name: item.nameSnapshot,
+  quantity: item.quantity,
+  price: item.priceSnapshot,
+  taxRate: item.taxRateSnapshot ?? 0,
+  note: item.note ?? "",
+  status: item.status,
+  createdBy: item.createdBy,
+});
 
-interface OrderApiData {
-  orders?: OrderApiRecord[];
-  order?: OrderApiRecord | OrderApiRecord[];
-}
+const toOrder = (order: ApiOrder): CustomerOrder => ({
+  ...order,
+  createdBy: order.orderItems.find((item) => item.createdBy)?.createdBy,
+  orderItems: order.orderItems.map(toItem),
+});
 
-interface OrderApiEnvelope {
-  data?: OrderApiRecord | OrderApiRecord[] | OrderApiData;
-  orders?: OrderApiRecord[];
-  order?: OrderApiRecord | OrderApiRecord[];
-}
-
-const toText = (...values: unknown[]) => {
-  for (const value of values) {
-    if (typeof value === "string" && value.trim()) return value.trim();
-    if (typeof value === "number") return String(value);
-  }
-  return "";
+/** POST /customer/orders/{restaurantId}/{branchId} - dat mon tu gio hang. */
+export const createCustomerOrder = async (restaurantId: string, branchId: string, payload: CreateOrderPayload) => {
+  await apiClient.post("/customer/orders/" + restaurantId + "/" + branchId, payload);
 };
 
-const toNumber = (value: unknown) => {
-  if (typeof value === "number") return value;
-  if (typeof value === "string") {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : 0;
-  }
-  return 0;
-};
-
-const isOrderData = (value: unknown): value is OrderApiData => (
-  typeof value === "object" &&
-  value !== null &&
-  ("orders" in value || "order" in value)
-);
-
-const normalizeOrderList = (value: OrderApiRecord | OrderApiRecord[] | undefined): OrderApiRecord[] => {
-  if (!value) return [];
-  return Array.isArray(value) ? value : [value];
-};
-
-const extractOrders = (payload: OrderApiEnvelope | OrderApiRecord[] | OrderApiRecord): OrderApiRecord[] => {
-  if (Array.isArray(payload)) return payload;
-  if ("data" in payload && payload.data) {
-    if (Array.isArray(payload.data)) return payload.data;
-    if (isOrderData(payload.data)) {
-      if (Array.isArray(payload.data.orders)) return payload.data.orders;
-      return normalizeOrderList(payload.data.order);
-    }
-    return [payload.data as OrderApiRecord];
-  }
-  if ("orders" in payload && Array.isArray(payload.orders)) return payload.orders;
-  if ("order" in payload) return normalizeOrderList(payload.order);
-  return [];
-};
-
-const normalizeOrderItem = (item: OrderApiItem, index: number): CustomerOrderItem => {
-  const menuItem = item.menuItem;
-
-  return {
-    id: toText(item.id, item._id, item.orderItemId) || "order-item-" + index,
-    menuItemId: toText(item.menuItemId, menuItem?._id, menuItem?.id),
-    name: toText(item.nameSnapshot, item.name, item.title, item.menuItemName, menuItem?.name, menuItem?.title) || "Menu item",
-    image: toText(item.image, item.imageUrl, item.thumbnail, item.images?.[0], menuItem?.image, menuItem?.imageUrl, menuItem?.thumbnail, menuItem?.images?.[0]),
-    quantity: toNumber(item.quantity) || 1,
-    price: toNumber(item.priceSnapshot ?? item.price ?? menuItem?.price),
-    taxRate: toNumber(item.taxRateSnapshot ?? item.taxRate ?? menuItem?.taxRate),
-    note: toText(item.note),
-    status: item.status,
-    isDeleted: item.isDeleted,
-    deletedAt: item.deletedAt,
-    createdBy: toText(item.createdBy),
-    createdAt: item.createdAt,
-    updatedAt: item.updatedAt,
-  };
-};
-
-const normalizeOrder = (order: OrderApiRecord, index: number): CustomerOrder => {
-  const items = (order.orderItems ?? order.items ?? []).map(normalizeOrderItem);
-
-  return {
-    id: toText(order.id, order._id, order.orderId) || "order-" + index,
-    tableId: toText(order.tableId, order.table?._id, order.table?.id, order.table?.number, order.table?.name),
-    priority: order.priority,
-    note: toText(order.note),
-    createdBy: toText(order.createdBy) || items.find((item) => item.createdBy)?.createdBy,
-    status: order.status,
-    isPaid: order.isPaid,
-    subtotal: toNumber(order.subtotal),
-    taxAmount: toNumber(order.taxAmount),
-    total: toNumber(order.total),
-    createdAt: order.createdAt,
-    updatedAt: order.updatedAt,
-    orderItems: items,
-  };
-};
-
-export const createCustomerOrder = async (
-  restaurantId: string,
-  branchId: string,
-  payload: CreateOrderPayload,
-): Promise<CustomerOrder | null> => {
-  const response = await apiClient.post<OrderApiEnvelope | OrderApiRecord>(
-    "/customer/orders/" + restaurantId + "/" + branchId,
-    payload,
-  );
-  return extractOrders(response.data).map(normalizeOrder)[0] ?? null;
-};
-
+/** GET /customer/orders/{tableId} - cac don cua ban trong phien hien tai. */
 export const getCustomerOrders = async (tableId: string): Promise<CustomerOrder[]> => {
-  const response = await apiClient.get<OrderApiEnvelope | OrderApiRecord[]>(
-    "/customer/orders/" + tableId,
-  );
-  return extractOrders(response.data).map(normalizeOrder);
+  const response = await apiClient.get<{ data: { order: ApiOrder[] } | null }>("/customer/orders/" + tableId);
+  return (response.data.data?.order ?? []).map(toOrder);
 };
 
-export const updateCustomerOrder = async (
-  orderId: string,
-  payload: UpdateOrderPayload,
-): Promise<CustomerOrder | null> => {
-  const response = await apiClient.put<OrderApiEnvelope | OrderApiRecord>(
-    "/customer/orders/" + orderId,
-    payload,
-  );
-  return extractOrders(response.data).map(normalizeOrder)[0] ?? null;
+/** PUT /customer/orders/{orderId} - giam so luong / sua ghi chu mon chua nau. */
+export const updateCustomerOrder = async (orderId: string, payload: UpdateOrderPayload) => {
+  await apiClient.put("/customer/orders/" + orderId, payload);
 };
 
-export const deleteCustomerOrderItem = async (orderItemId: string): Promise<void> => {
+/** DELETE /customer/orders/orderItem/{orderItemId} - xoa mon chua nau. */
+export const deleteCustomerOrderItem = async (orderItemId: string) => {
   await apiClient.delete("/customer/orders/orderItem/" + orderItemId);
 };

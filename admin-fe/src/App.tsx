@@ -31,6 +31,9 @@ import { chainAnalyticsPath } from "./analytics";
 import BranchActivityPage from "./pages/BranchActivityPage";
 import BranchSettingsPage from "./pages/BranchSettingsPage";
 import TableStatusDiagramPage from "./pages/TableStatusDiagramPage";
+import StaffOrdersPage from "./pages/StaffOrdersPage";
+import KitchenPage from "./pages/KitchenPage";
+import OrderHistoryPage from "./pages/OrderHistoryPage";
 import { tablesDiagramPath } from "./tableStatus";
 import {
   branchDetailPath, defaultBranchModule, managerBranchDetailRoute,
@@ -387,6 +390,14 @@ export default function App() {
     );
   }
 
+  // WF4: man don hang / bep. Backend van kiem tra role va chi nhanh o moi API.
+  function orderPage(Page: typeof StaffOrdersPage, path: string) {
+    if (!session) return toLogin;
+    if (!canAccessPage(path, session.profile.role)) return <StatusPage title="Không có quyền truy cập"
+      dashboardPath={dashboardPath} message="Vai trò của tài khoản này không được dùng tính năng này." />;
+    return <Page key={session.profile.id} session={session} />;
+  }
+
   function tableStatusDiagram(scoped: boolean) {
     if (!session) return toLogin;
     const role = session.profile.role;
@@ -503,10 +514,13 @@ export default function App() {
           <Route path="/analytics" element={chainAnalytics(false)} />
           <Route path="/reports" element={chainAnalytics(false)} />
           <Route path="/:slug/dashboard/analytics" element={chainAnalytics(true)} />
+          <Route path="/orders" element={orderPage(StaffOrdersPage, "/orders")} />
+          <Route path="/kds" element={orderPage(KitchenPage, "/kds")} />
+          <Route path="/order-history" element={orderPage(OrderHistoryPage, "/order-history")} />
           <Route path="/rooms-tables" element={<Navigate to={tablesDiagramPath(dashboardPath)} replace />} />
           <Route path="/dashboard/staff" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
           <Route path="/dashboard/workers" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
-          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/reports", "/change-password"].includes(path)).map(({ path, label }) => (
+          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/reports", "/change-password", "/orders", "/kds", "/order-history"].includes(path)).map(({ path, label }) => (
             <Route key={path} path={path} element={session && !canAccessPage(path, session.profile.role)
               ? <StatusPage title="Không có quyền truy cập" dashboardPath={dashboardPath}
                 message="Vai trò của tài khoản này không được dùng tính năng này." />

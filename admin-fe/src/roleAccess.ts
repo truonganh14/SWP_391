@@ -7,7 +7,9 @@ const pageRoles: Record<string, readonly AppRole[]> = {
   "/dashboard": ["OWNER"],
   "/branches": ["OWNER", "MANAGER"],
   "/dashboard/tables": ["OWNER", "MANAGER", "STAFF", "KDS"],
+  "/orders": ["OWNER", "MANAGER", "STAFF"],
   "/kds": ["OWNER", "MANAGER", "KDS"],
+  "/order-history": ["OWNER", "MANAGER", "STAFF"],
   "/menu": ["OWNER"],
   "/payment-settings": ["OWNER"],
   "/reports": ["OWNER"],
@@ -28,8 +30,8 @@ export function homePathFor(role?: string): string {
   switch (role) {
     case "ADMIN": return "/admin/dashboard";
     case "MANAGER": return "/branches";
-    case "STAFF":
-    case "KDS": return "/dashboard/tables";
+    case "STAFF": return "/orders";
+    case "KDS": return "/kds";
     default: return "/dashboard";
   }
 }

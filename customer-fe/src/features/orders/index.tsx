@@ -5,10 +5,10 @@ import { TABS } from "@/constants/tab";
 import URL from "@/constants/url";
 import { useCustomerSession } from "@/features/home/hooks/useCustomerSession";
 import { useSyncHomeSession } from "@/features/home/hooks/useSyncHomeSession";
-import { createCustomerOrder, deleteCustomerOrderItem, updateCustomerOrder, type UpdateOrderPayload } from "@/features/home/services/order.service";
+import { deleteCustomerOrderItem, updateCustomerOrder, type UpdateOrderPayload } from "@/features/home/services/order.service";
 import { createCustomerOnlinePayment, createVietQrPaymentQr, type VietQrPaymentQr } from "@/features/home/services/payment.service";
 import { CUSTOMER_SOCKET_EVENTS, getSocketPaymentResult, isPayloadForTable, type CustomerPaymentSocketPayload } from "@/features/home/services/customer-socket.service";
-import { canCheckoutOrders, canEditCustomerOrder, getOrdersMoneySummary } from "@/features/home/utils/order.utils";
+import { canCheckoutOrders, getOrdersMoneySummary } from "@/features/home/utils/order.utils";
 import { useSocketListener } from "@/hooks/useSocket";
 import { callStaff, getCallStaffRetryAfter } from "@/features/home/services/customer-auth.service";
 import { startCallStaffCooldown } from "@/features/home/hooks/useCallStaffCooldown";
@@ -23,17 +23,15 @@ export default function OrdersPage() {
   const location = useLocation();
   const routeSession = useCustomerSession();
   useSyncHomeSession(routeSession);
-  const { session, menu, orders, cart, guest, restaurant } = useHomeFeature();
+  const { session, orders, cart, guest, restaurant } = useHomeFeature();
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [deletingOrderItemId, setDeletingOrderItemId] = useState<string | null>(null);
-  const [creatingOrderItemId, setCreatingOrderItemId] = useState<string | null>(null);
   const [payingMethod, setPayingMethod] = useState<"online" | "cash" | null>(null);
   const [onlinePaymentQr, setOnlinePaymentQr] = useState<VietQrPaymentQr | null>(null);
   const [paymentPaidMessage, setPaymentPaidMessage] = useState("");
   const [paymentSucceeded, setPaymentSucceeded] = useState(false);
   const [paymentPaidAmount, setPaymentPaidAmount] = useState(0);
   const actorName = guest.session?.name || "Guest";
-  const updatedBy = actorName;
 
   useSocketListener<CustomerPaymentSocketPayload>(CUSTOMER_SOCKET_EVENTS.orderPaid, (payload) => {
     if (!isPayloadForTable(payload, session.tableId)) return;
@@ -55,103 +53,42 @@ export default function OrdersPage() {
   });
 
 
-  const handleUpdateOrder = async (
-    orderId: string,
-    payload: UpdateOrderPayload,
+  // ---- Sua don (WF4): nut "Luu" va nut thung rac trong EditOrderDialog ----
+
+  /** Chay 1 thao tac sua don: chan bam 2 lan, tai lai don, bao toast. */
+  const runOrderEdit = async (
+    setBusy: (id: string | null) => void,
+    busyId: string,
+    action: () => Promise<void>,
+    successKey: string,
+    errorKey: string,
   ) => {
-    if (updatingOrderId) return false;
-    const currentOrder = orders.orders.find((order) => order.id === orderId);
-    if (!currentOrder || !canEditCustomerOrder(currentOrder)) {
-      toast.error(t("orders.editUnavailable"));
-      return false;
-    }
-
-    setUpdatingOrderId(orderId);
+    setBusy(busyId);
     try {
-      await updateCustomerOrder(orderId, payload);
+      await action();
       await orders.loadOrders();
-      toast.success(t("orders.updateSuccess"));
+      toast.success(t(successKey));
       return true;
     } catch (error) {
-      console.warn("Failed to update customer order", error);
-      toast.error(t("orders.updateError"));
+      console.warn(errorKey, error);
+      toast.error(t(errorKey));
       return false;
     } finally {
-      setUpdatingOrderId(null);
+      setBusy(null);
     }
   };
 
-  const handleDeleteOrderItem = async (orderItemId: string) => {
-    if (deletingOrderItemId) return false;
-    const currentOrder = orders.orders.find((order) => (
-      order.orderItems.some((item) => item.id === orderItemId)
-    ));
-    if (!currentOrder || !canEditCustomerOrder(currentOrder)) {
-      toast.error(t("orders.editUnavailable"));
-      return false;
-    }
+  const handleUpdateOrder = (orderId: string, payload: UpdateOrderPayload) => (
+    updatingOrderId ? Promise.resolve(false) : runOrderEdit(setUpdatingOrderId, orderId,
+      () => updateCustomerOrder(orderId, payload), "orders.updateSuccess", "orders.updateError")
+  );
 
-    setDeletingOrderItemId(orderItemId);
-    try {
-      await deleteCustomerOrderItem(orderItemId);
-      await orders.loadOrders();
-      toast.success(t("orders.deleteItemSuccess"));
-      return true;
-    } catch (error) {
-      console.warn("Failed to delete customer order item", error);
-      toast.error(t("orders.deleteItemError"));
-      return false;
-    } finally {
-      setDeletingOrderItemId(null);
-    }
-  };
+  const handleDeleteOrderItem = (orderItemId: string) => (
+    deletingOrderItemId ? Promise.resolve(false) : runOrderEdit(setDeletingOrderItemId, orderItemId,
+      () => deleteCustomerOrderItem(orderItemId), "orders.deleteItemSuccess", "orders.deleteItemError")
+  );
 
-  const handleCreateOrderItem = async ({
-    orderItemId,
-    menuItemId,
-    name,
-    note,
-    quantity,
-  }: {
-    orderItemId: string;
-    menuItemId: string;
-    name: string;
-    note?: string;
-    quantity: number;
-  }) => {
-    if (creatingOrderItemId) return false;
-    const currentOrder = orders.orders.find((order) => (
-      order.orderItems.some((item) => item.id === orderItemId)
-    ));
-    if (!currentOrder || !canEditCustomerOrder(currentOrder)) {
-      toast.error(t("orders.editUnavailable"));
-      return false;
-    }
-
-    const orderNote = note?.trim() || undefined;
-    setCreatingOrderItemId(orderItemId);
-    try {
-      await createCustomerOrder(session.restaurantId, session.branchId, {
-        tableId: session.tableId,
-        note: orderNote,
-        orderItems: [{
-          menuItemId,
-          quantity,
-          note: orderNote,
-          createdBy: actorName,
-        }],
-      });
-      await orders.loadOrders();
-      toast.success(t("orders.createItemSuccess", { name }));
-      return true;
-    } catch (error) {
-      console.warn("Failed to create customer order item", error);
-      toast.error(t("orders.createItemError"));
-      return false;
-    } finally {
-      setCreatingOrderItemId(null);
-    }
-  };
+  // ---- Thanh toan (WF5) ----
 
   const handleRequestCashPayment = async () => {
     if (payingMethod) return false;
@@ -235,17 +172,14 @@ export default function OrdersPage() {
       <OrdersView
         table={session.table}
         orders={orders.orders}
-        menuItems={menu.items}
         activeOrderGuests={cart.activeOrderGuests}
         ordersLoading={orders.ordersLoading}
         onRefresh={orders.loadOrders}
         updatingOrderId={updatingOrderId}
         deletingOrderItemId={deletingOrderItemId}
-        creatingOrderItemId={creatingOrderItemId}
-        updatedBy={updatedBy}
+        updatedBy={actorName}
         onUpdateOrder={handleUpdateOrder}
         onDeleteOrderItem={handleDeleteOrderItem}
-        onCreateOrderItem={handleCreateOrderItem}
         checkoutQr={onlinePaymentQr}
         paymentPaidMessage={paymentPaidMessage}
         paymentSucceeded={paymentSucceeded}

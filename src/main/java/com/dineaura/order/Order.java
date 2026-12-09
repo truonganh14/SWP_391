@@ -7,6 +7,8 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
 import org.springframework.data.mongodb.core.mapping.FieldType;
 
+import java.util.List;
+
 @Getter
 @Setter
 @Document("orders")
@@ -33,4 +35,18 @@ public class Order extends BaseDocument {
     private String staffId;
 
     private Boolean isSeed;
+
+    /** Tinh lai tien don tu cac mon (bo qua mon da huy). */
+    public void recalculate(List<OrderItem> items) {
+        double sub = 0;
+        double tax = 0;
+        for (OrderItem i : items) {
+            if (OrderItemStatus.CANCELLED.equals(i.getStatus())) continue;
+            sub += i.lineSubtotal();
+            tax += i.lineTax();
+        }
+        this.subtotal = sub;
+        this.taxAmount = tax;
+        this.total = sub + tax;
+    }
 }

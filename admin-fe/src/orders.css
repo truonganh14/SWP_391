@@ -1,0 +1,56 @@
+/* WF4 - Giao dien man Don theo ban, Man hinh bep, Lich su don. */
+.orders-page { display: grid; gap: 16px; }
+.orders-header { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.orders-header h1 { font-size: 24px; letter-spacing: -.03em; }
+.orders-header p { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.orders-filters { display: flex; flex-wrap: wrap; gap: 10px; }
+.order-branch-picker { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.order-branch-picker :is(select, input) { padding: 7px 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.orders-error { padding: 10px 12px; border-radius: 8px; background: #fdecea; color: #a12a1a; font-size: 13px; }
+.orders-empty { color: var(--muted); font-size: 13px; text-align: center; padding: 18px; }
+
+.button.orders-primary { background: var(--primary); border-color: var(--primary); color: white; }
+.button.orders-primary:is(:hover, :focus-visible):not(:disabled) { background: var(--primary-dark); color: white; }
+.button.orders-danger { color: #b3261e; }
+
+.order-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #f1ece6; color: #5c4a3c; }
+.order-badge.status-pending { background: #fff4d6; color: #8a5a00; }
+.order-badge.status-confirmed { background: #e6f4ea; color: #1e6b37; }
+.order-badge.status-cooking { background: #ffe9dc; color: #a63e1a; }
+.order-badge.status-ready { background: #e3effd; color: #1d4f91; }
+.order-badge.status-cancelled { background: #fdecea; color: #a12a1a; text-decoration: line-through; }
+
+/* Don theo ban */
+.orders-table-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 14px; }
+.orders-table-card { padding: 14px; display: grid; gap: 10px; align-content: start; }
+.orders-table-card h2 { font-size: 18px; }
+.orders-order { border-top: 1px dashed var(--border); padding-top: 10px; display: grid; gap: 8px; }
+.orders-order-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); }
+.orders-order ul { list-style: none; display: grid; gap: 6px; padding: 0; }
+.orders-item { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; font-size: 13px; }
+.orders-item small { color: var(--muted); }
+.orders-item.status-cancelled strong { text-decoration: line-through; color: var(--muted); }
+.orders-actions { grid-column: 1 / -1; display: flex; gap: 6px; }
+
+/* Man hinh bep */
+.kitchen-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.kitchen-column { padding: 12px; display: grid; gap: 10px; min-height: 200px; align-content: start; }
+.kitchen-column h2 { display: flex; justify-content: space-between; font-size: 16px; }
+.kitchen-column h2 span { padding: 0 8px; border-radius: 999px; background: var(--soft-orange); color: var(--primary-dark); font-size: 13px; }
+.kitchen-column.status-confirmed { border-top: 4px solid #2e8b57; }
+.kitchen-column.status-cooking { border-top: 4px solid var(--primary); }
+.kitchen-column.status-ready { border-top: 4px solid #2f6fbf; }
+.kitchen-ticket { border: 1px solid var(--border); border-radius: 10px; padding: 10px; display: grid; gap: 6px; background: white; }
+.kitchen-ticket-head { display: flex; justify-content: space-between; font-size: 13px; }
+.kitchen-ticket-head small { color: var(--muted); }
+.kitchen-ticket-name { font-size: 16px; font-weight: 700; }
+.kitchen-ticket-note { font-size: 12px; color: #8a5a00; background: #fff4d6; padding: 4px 6px; border-radius: 6px; }
+
+/* Lich su don */
+.orders-history { overflow-x: auto; }
+.orders-history table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.orders-history :is(th, td) { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
+.orders-history th { color: var(--muted); font-weight: 650; }
+.orders-pager { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 13px; }
+
+@media (max-width: 900px) { .kitchen-columns { grid-template-columns: 1fr; } }

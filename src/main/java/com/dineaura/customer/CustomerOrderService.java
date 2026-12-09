@@ -10,13 +10,11 @@ import com.dineaura.order.OrderItem;
 import com.dineaura.order.OrderItemRepository;
 import com.dineaura.order.OrderItemStatus;
 import com.dineaura.order.OrderRepository;
+import com.dineaura.order.OrderEvents;
 import com.dineaura.table.Table;
 import com.dineaura.table.TableRepository;
-import com.dineaura.realtime.RealtimeNotifier;
 import com.dineaura.realtime.SocketEvents;
-import com.dineaura.realtime.SocketRooms;
 import com.dineaura.tasknotif.TaskNotifService;
-import com.dineaura.user.Role;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -48,7 +46,7 @@ public class CustomerOrderService {
     private final OrderItemRepository orderItemRepository;
     private final TableRepository tableRepository;
     private final TaskNotifService taskNotifService;
-    private final RealtimeNotifier notifier;
+    private final OrderEvents events;
     private final ObjectMapper objectMapper;
     private final SessionCartService cartService;
 
@@ -75,8 +73,6 @@ public class CustomerOrderService {
         Set<String> checkedNames = new HashSet<>();
 
         List<OrderItem> items = new ArrayList<>();
-        double subtotal = 0;
-        double tax = 0;
         for (CreateOrderRequest.Item it : req.orderItems()) {
             MenuItemView m = menu.get(it.menuItemId());
             if (m == null) {
@@ -85,10 +81,7 @@ public class CustomerOrderService {
             if (soldOut.contains(m.id())) {
                 throw ApiException.badRequest("MENU_ITEM_SOLD_OUT", "Menu item " + m.name() + " is sold out");
             }
-            String createdBy = it.createdBy().trim();
-            if (checkedNames.add(createdBy) && !guestRepository.existsBySessionIdAndName(session.getId(), createdBy)) {
-                throw ApiException.badRequest("NOT_FOUND", "Customer not found");
-            }
+            String createdBy = requireGuestName(session.getId(), it.createdBy(), checkedNames);
             OrderItem oi = new OrderItem();
             oi.setMenuItemId(m.id());
             oi.setNameSnapshot(m.name());
@@ -98,8 +91,6 @@ public class CustomerOrderService {
             oi.setNote(it.note());
             oi.setCreatedBy(createdBy);
             oi.setIsSeed(guest.seeding() ? true : null);
-            subtotal += oi.lineSubtotal();
-            tax += oi.lineTax();
             items.add(oi);
         }
 
@@ -112,9 +103,7 @@ public class CustomerOrderService {
         order.setTableId(tableId);
         order.setGuestSessionId(session.getId());
         order.setNote(req.note());
-        order.setSubtotal(subtotal);
-        order.setTaxAmount(tax);
-        order.setTotal(subtotal + tax);
+        order.recalculate(items);
         order.setIsSeed(guest.seeding() ? true : null);
         order = orderRepository.save(order);
 
@@ -122,16 +111,7 @@ public class CustomerOrderService {
         items.forEach(i -> i.setOrderId(orderId));
         orderItemRepository.saveAll(items);
 
-        Map<String, Object> tableRef = new LinkedHashMap<>();
-        tableRef.put("id", table.getId());
-        tableRef.put("name", table.getName());
-        Map<String, Object> event = new LinkedHashMap<>();
-        event.put("table", tableRef);
-        event.put("orderItems", items);
-        notifier.emit(SocketEvents.ORDER_CREATE, event,
-                SocketRooms.branchRole(Role.STAFF, branchId),
-                SocketRooms.restaurantRole(Role.OWNER, restaurantId),
-                SocketRooms.session(session.getId()));
+        events.send(SocketEvents.ORDER_CREATE, order);
         // Tru cac mon vua dat khoi gio chung cua ban (cac may khac nhan cart:updated).
         cartService.removeOrdered(session.getId(), guest.guestName(), items.stream()
                 .collect(Collectors.toMap(OrderItem::getMenuItemId, OrderItem::getQuantity, Integer::sum)));
@@ -178,10 +158,7 @@ public class CustomerOrderService {
         List<OrderItem> changed = new ArrayList<>();
         // Kiem tra het truoc roi moi luu, de khong sua mot nua khi gap loi.
         for (UpdateOrderItemsRequest.Item it : req.orderItems()) {
-            String updatedBy = it.updatedBy().trim();
-            if (checkedNames.add(updatedBy) && !guestRepository.existsBySessionIdAndName(guest.sessionId(), updatedBy)) {
-                throw ApiException.badRequest("NOT_FOUND", "Customer not found");
-            }
+            String updatedBy = requireGuestName(guest.sessionId(), it.updatedBy(), checkedNames);
             OrderItem oi = current.get(it.orderItemId());
             if (oi == null) {
                 throw ApiException.notFound("NOT_FOUND", "Order item with ID " + it.orderItemId() + " not found");
@@ -200,14 +177,10 @@ public class CustomerOrderService {
             changed.add(oi);
         }
         orderItemRepository.saveAll(changed);
-        recalculate(order, new ArrayList<>(current.values()));
+        order.recalculate(new ArrayList<>(current.values()));
         Order saved = orderRepository.save(order);
 
-        Map<String, Object> event = new LinkedHashMap<>();
-        event.put("tableId", order.getTableId());
-        event.put("orderId", order.getId());
-        event.put("orderItems", changed);
-        notifier.emit(SocketEvents.ORDER_UPDATE, event, orderRooms(order));
+        events.send(SocketEvents.ORDER_UPDATE, saved);
         return saved;
     }
 
@@ -229,23 +202,19 @@ public class CustomerOrderService {
         if (remain.isEmpty()) {
             orderRepository.delete(order);
         } else {
-            recalculate(order, remain);
+            order.recalculate(remain);
             orderRepository.save(order);
         }
-        Map<String, Object> event = new LinkedHashMap<>();
-        event.put("orderItemId", orderItemId);
-        event.put("orderId", order.getId());
-        event.put("tableId", order.getTableId());
-        notifier.emit(SocketEvents.ORDER_ITEM_DELETED, event, orderRooms(order));
+        events.send(SocketEvents.ORDER_ITEM_DELETED, order, orderItemId, null);
     }
 
-    /** Nhan vien + bep chi nhanh, chu nha hang va cac khach cung ban. */
-    private static List<String> orderRooms(Order order) {
-        return List.of(
-                SocketRooms.branchRole(Role.STAFF, order.getBranchId()),
-                SocketRooms.branchRole(Role.KDS, order.getBranchId()),
-                SocketRooms.restaurantRole(Role.OWNER, order.getRestaurantId()),
-                SocketRooms.session(order.getGuestSessionId()));
+    /** Ten nguoi dat/sua phai la khach dang ngoi trong phien; moi ten chi kiem tra 1 lan. */
+    private String requireGuestName(String sessionId, String name, Set<String> checked) {
+        String trimmed = name.trim();
+        if (checked.add(trimmed) && !guestRepository.existsBySessionIdAndName(sessionId, trimmed)) {
+            throw ApiException.badRequest("NOT_FOUND", "Customer not found");
+        }
+        return trimmed;
     }
 
     private GuestSession currentSession(GuestPrincipal guest) {
@@ -261,19 +230,5 @@ public class CustomerOrderService {
         if (Boolean.TRUE.equals(order.getIsPaid())) {
             throw ApiException.badRequest("NOT_ALLOW_UPDATE", "Order has been paid");
         }
-    }
-
-    /** Tinh lai tien don tu cac mon (bo mon da huy). */
-    private static void recalculate(Order order, List<OrderItem> items) {
-        double subtotal = 0;
-        double tax = 0;
-        for (OrderItem i : items) {
-            if (OrderItemStatus.CANCELLED.equals(i.getStatus())) continue;
-            subtotal += i.lineSubtotal();
-            tax += i.lineTax();
-        }
-        order.setSubtotal(subtotal);
-        order.setTaxAmount(tax);
-        order.setTotal(subtotal + tax);
     }
 }
