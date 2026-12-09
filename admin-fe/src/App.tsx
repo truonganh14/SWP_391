@@ -8,6 +8,7 @@ import AdminLayout from "./components/AdminLayout";
 import BranchDetailLayout from "./components/BranchDetailLayout";
 import UnsavedSettingsDialog from "./components/UnsavedSettingsDialog";
 import { pages } from "./navigation";
+import { canAccessPage, homePathFor } from "./roleAccess";
 import DashboardPage from "./pages/DashboardPage";
 import LoginPage from "./pages/LoginPage";
 import RegisterPage from "./pages/auth/RegisterPage";
@@ -274,7 +275,11 @@ export default function App() {
 
   function ownerDashboard(scoped: boolean) {
     if (isAdmin && !scoped) return <Navigate to="/admin/dashboard" replace />;
-    if (!token) return scoped ? (session ? forbidden : toLogin) : dashboard;
+    if (!token) {
+      if (scoped) return session ? forbidden : toLogin;
+      const home = homePathFor(session?.profile.role);
+      return home === "/dashboard" ? dashboard : <Navigate to={home} replace />;
+    }
     if (restaurant === undefined) return ownerStatus;
     if (!restaurant) return <Navigate to="/create-restaurant" replace />;
     if (!scoped) return <Navigate to={dashboardPath} replace />;
@@ -502,8 +507,10 @@ export default function App() {
           <Route path="/dashboard/staff" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
           <Route path="/dashboard/workers" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
           {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/reports", "/change-password"].includes(path)).map(({ path, label }) => (
-            <Route key={path} path={path} element={
-              <StatusPage title={label} dashboardPath={dashboardPath} message="Tính năng này sẽ được triển khai ở các nhiệm vụ tiếp theo." />
+            <Route key={path} path={path} element={session && !canAccessPage(path, session.profile.role)
+              ? <StatusPage title="Không có quyền truy cập" dashboardPath={dashboardPath}
+                message="Vai trò của tài khoản này không được dùng tính năng này." />
+              : <StatusPage title={label} dashboardPath={dashboardPath} message="Tính năng này sẽ được triển khai ở các nhiệm vụ tiếp theo." />
             } />
           ))}
           <Route path="*" element={notFound} />

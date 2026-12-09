@@ -2,6 +2,7 @@ import {
   Building2, ChartNoAxesCombined, ChefHat, CreditCard, Database, KeyRound,
   LayoutDashboard, ScrollText, Settings, SquareMenu, Store, UsersRound, Utensils,
 } from "lucide-react";
+import { canAccessPage } from "./roleAccess";
 
 export const navigationGroups = [
   {
@@ -52,8 +53,12 @@ export const adminNavigationGroups = [
   },
 ];
 
+/** Menu theo vai tro: ADMIN co menu rieng; vai tro trong nha hang chi thay muc minh duoc dung. */
 export function navigationFor(role?: string) {
-  return role === "ADMIN" ? adminNavigationGroups : navigationGroups;
+  if (role === "ADMIN") return adminNavigationGroups;
+  return navigationGroups
+    .map((group) => ({ ...group, items: group.items.filter(({ path }) => canAccessPage(path, role)) }))
+    .filter((group) => group.items.length > 0);
 }
 
 /** Trang chua lam (hien trang "se trien khai"): chi menu nha hang, tru cac trang da co. */
