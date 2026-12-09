@@ -40,6 +40,9 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 @RequiredArgsConstructor
 public class RestaurantService {
     private static final Pattern SLUG = Pattern.compile(RestaurantProfileRequest.SLUG);
+    /** WF1 - slug trung duong dan he thong cua admin-fe (vd /admin/dashboard) se dung voi /:slug/dashboard. */
+    static final java.util.Set<String> RESERVED_SLUGS = java.util.Set.of("admin", "api", "auth", "login", "register",
+            "verify-email", "forgot-password", "change-password", "create-restaurant", "dashboard", "settings", "branches");
     private final RestaurantRepository restaurants;
     private final TenantService tenants;
     private final MongoTemplate mongo;
@@ -53,6 +56,9 @@ public class RestaurantService {
         }
         String name = request.name().strip();
         String slug = resolveSlug(request.slug(), name);
+        if (slug != null && RESERVED_SLUGS.contains(slug)) {
+            throw slugTaken();
+        }
         validateDetails(request);
         ensureIndexes();
         rejectExistingRestaurant(ownerId);
@@ -119,6 +125,9 @@ public class RestaurantService {
         validateDetails(request);
         String name = request.name() == null ? null : request.name().strip();
         String slug = resolveSlug(request.slug(), name);
+        if (slug != null && RESERVED_SLUGS.contains(slug)) {
+            throw slugTaken();
+        }
         ensureIndexes();
 
         Document fields = new Document("updatedAt", "$$NOW");

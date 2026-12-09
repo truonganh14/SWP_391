@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MongoRecoveryTest {
     private static final String CREDENTIALS =
             """
-            {"email":"recovery@example.test","password":"integration-test-password"}
+            {"email":"recovery@example.test","password":"integration-test-password1"}
             """;
 
     @TempDir(cleanup = CleanupMode.NEVER)
@@ -49,6 +49,12 @@ class MongoRecoveryTest {
             waitForMongo();
             var signup = request("POST", "/auth/signup", CREDENTIALS, null);
             assertThat(body(signup, 201).at("/data/email").asText()).isEqualTo("recovery@example.test");
+            // WF1: dang ky xong phai xac thuc email bang OTP; test danh dau da xac thuc thay cho buoc nhap OTP.
+            application.getBean(org.springframework.data.mongodb.core.MongoTemplate.class).updateFirst(
+                    org.springframework.data.mongodb.core.query.Query.query(
+                            org.springframework.data.mongodb.core.query.Criteria.where("email").is("recovery@example.test")),
+                    org.springframework.data.mongodb.core.query.Update.update("isVerified", true),
+                    com.dineaura.user.User.class);
             assertThat(body(request("POST", "/auth/signup", CREDENTIALS, null), 409).path("errorCode").asText())
                     .isEqualTo("EMAIL_EXISTS");
             assertThat(request("GET", "/api/users/me", null, null).statusCode()).isEqualTo(401);

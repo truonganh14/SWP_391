@@ -27,6 +27,78 @@ const sessionKey = "dineaura.admin.accessToken";
 
 export class InvalidAdminSessionError extends Error {}
 
+/** Loi tu API: errorCode cua backend + thong bao tieng Viet co dau de hien thi. */
+export class AuthError extends Error {
+  constructor(message: string, readonly code?: string, readonly status?: number) {
+    super(message);
+  }
+}
+
+// Backend tra message khong dau; frontend hien thong bao co dau theo errorCode.
+const authMessages: Record<string, (server: string) => string> = {
+  INVALID_CREDENTIALS: (m) => "Email hoặc mật khẩu không đúng." + count(m, /Con (\d+) lan/, " Còn {n} lần thử trước khi tài khoản bị khoá tạm."),
+  ACCOUNT_TEMPORARILY_LOCKED: (m) => "Tài khoản tạm bị khoá vì nhập sai mật khẩu nhiều lần." + count(m, /sau (\d+) phut/, " Thử lại sau {n} phút."),
+  ACCOUNT_NOT_VERIFIED: () => "Tài khoản chưa xác thực email.",
+  ACCOUNT_BANNED: () => "Tài khoản đã bị khoá. Vui lòng liên hệ quản trị viên.",
+  EMAIL_EXISTS: () => "Email này đã được sử dụng.",
+  EMAIL_NOT_VERIFIED: () => "Email đã đăng ký nhưng chưa xác thực. Mã OTP mới đã được gửi tới email này.",
+  INVALID_OTP: () => "Mã OTP không đúng.",
+  OTP_EXPIRED: () => "Mã OTP đã hết hạn. Hãy yêu cầu mã mới.",
+  OTP_TOO_MANY_ATTEMPTS: () => "Nhập sai quá nhiều lần. Hãy yêu cầu mã mới.",
+  OTP_RESEND_TOO_SOON: (m) => "Bạn vừa yêu cầu mã OTP." + count(m, /sau (\d+) giay/, " Thử lại sau {n} giây."),
+  OTP_LIMIT_REACHED: () => "Bạn đã yêu cầu mã OTP quá nhiều lần. Thử lại sau.",
+  TOO_MANY_REQUESTS: (m) => "Bạn thao tác quá nhanh." + count(m, /sau (\d+) giay/, " Thử lại sau {n} giây."),
+  INCORRECT_PASSWORD: () => "Mật khẩu hiện tại không đúng.",
+  SAME_PASSWORD: () => "Mật khẩu mới phải khác mật khẩu hiện tại.",
+  EMAIL_SEND_FAILED: () => "Không gửi được email. Vui lòng thử lại sau.",
+  VALIDATION_ERROR: () => "Dữ liệu chưa hợp lệ. Mật khẩu cần 8-72 ký tự, có cả chữ và số.",
+  RESTAURANT_INACTIVE: () => "Nhà hàng đang bị khoá. Vui lòng liên hệ quản trị viên.",
+  SUBSCRIPTION_EXPIRED: () => "Gói dịch vụ đã hết hạn. Vui lòng liên hệ quản trị viên để gia hạn.",
+  PLAN_FEATURE_NOT_INCLUDED: () => "Gói hiện tại không có tính năng này.",
+  FORBIDDEN: () => "Bạn không có quyền thực hiện thao tác này.",
+  NOT_LOGGED_IN: () => "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.",
+  TOKEN_REVOKED: () => "Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại.",
+};
+
+function count(message: string, pattern: RegExp, template: string) {
+  const match = pattern.exec(message);
+  return match ? template.replace("{n}", match[1]) : "";
+}
+
+export function authErrorMessage(code: string | undefined, serverMessage = "", fallback = "Có lỗi xảy ra. Vui lòng thử lại.") {
+  const format = code ? authMessages[code] : undefined;
+  return format ? format(serverMessage) : fallback;
+}
+
+/** Doc body loi {errorCode, message} (neu co) thanh AuthError. */
+export async function toAuthError(response: Response, fallback: string) {
+  let code: string | undefined;
+  let message = "";
+  try {
+    const body = await response.json();
+    code = typeof body?.errorCode === "string" ? body.errorCode : undefined;
+    message = typeof body?.message === "string" ? body.message : "";
+  } catch {
+    // Body rong / khong phai JSON: dung thong bao mac dinh.
+  }
+  return new AuthError(authErrorMessage(code, message, fallback), code, response.status);
+}
+
+/** Goi API JSON. token rong = API cong khai (/auth/...). Tra ve body; loi thi nem AuthError. */
+export async function apiJson<T = unknown>(path: string, token?: string, options: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (options.body !== undefined) headers["Content-Type"] = "application/json";
+  const response = await fetch(`${apiBase}${path}`, {
+    method: options.method ?? (options.body === undefined ? "GET" : "POST"),
+    headers,
+    body: options.body === undefined ? undefined : JSON.stringify(options.body),
+    signal: options.signal ?? AbortSignal.timeout(15_000),
+  });
+  if (!response.ok) throw await toAuthError(response, "Máy chủ chưa xử lý được yêu cầu. Vui lòng thử lại.");
+  return (response.status === 204 ? null : await response.json()) as T;
+}
+
 export function readAccessToken(): string | undefined {
   try {
     return sessionStorage.getItem(sessionKey) || undefined;
@@ -58,10 +130,11 @@ export async function signIn(email: string, password: string, signal: AbortSigna
     body: JSON.stringify({ email, password }),
     signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
   });
-  if ([400, 401, 403, 404].includes(login.status)) {
-    throw new Error("Thông tin đăng nhập không hợp lệ hoặc tài khoản không khả dụng.");
+  if (!login.ok) {
+    throw await toAuthError(login, [400, 401, 403, 404].includes(login.status)
+      ? "Thông tin đăng nhập không hợp lệ hoặc tài khoản không khả dụng."
+      : "Máy chủ chưa thể xử lý đăng nhập.");
   }
-  if (!login.ok) throw new Error("Máy chủ chưa thể xử lý đăng nhập.");
 
   const { accessToken } = await login.json();
   signal.throwIfAborted();

@@ -205,6 +205,9 @@ class RestaurantIntegrationTest {
                 {"email":"registered-owner@example.com","password":"Dineaura123"}
                 """;
         success(send("POST", "/auth/signup", null, credentials), 201);
+        // WF1: dang ky xong phai xac thuc email bang OTP; test danh dau da xac thuc thay cho buoc nhap OTP.
+        mongo.updateFirst(query(where("email").is("registered-owner@example.com")),
+                Update.update("isVerified", true), User.class);
         var login = send("POST", "/auth/login", null, credentials);
         assertThat(login.statusCode()).isEqualTo(200);
         String token = JSON.readTree(login.body()).path("accessToken").asText();

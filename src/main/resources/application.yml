@@ -14,8 +14,28 @@ spring:
     deserialization:
       fail-on-unknown-properties: false
     time-zone: UTC
+  # WF1 - SMTP gui email (OTP, hoa don WF5). De trong MAIL_HOST thi chi ghi noi dung email ra log.
+  mail:
+    host: ${MAIL_HOST:}
+    port: ${MAIL_PORT:587}
+    username: ${MAIL_USERNAME:}
+    password: ${MAIL_PASSWORD:}
+    properties:
+      mail.smtp.auth: true
+      mail.smtp.starttls.enable: true
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 15000
 
 app:
+  # WF1 - tai khoan ADMIN tao luc khoi dong (bo trong thi khong tao)
+  admin:
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
+    name: ${ADMIN_NAME:Super Admin}
+  mail:
+    from: ${MAIL_FROM:DineAura <no-reply@dineaura.local>}
+  rate-limit:
+    enabled: ${RATE_LIMIT_ENABLED:true}
   casso:
     master-key: ${CASSO_MASTER_KEY:}
   jwt:
@@ -31,6 +51,10 @@ springdoc:
     path: /api-docs
 
 management:
+  health:
+    # WF1: SMTP chua cau hinh (dev) khong duoc lam /actuator/health bao DOWN; loi gui mail tra EMAIL_SEND_FAILED rieng.
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:

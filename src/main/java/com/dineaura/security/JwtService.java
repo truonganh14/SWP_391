@@ -70,6 +70,11 @@ public class JwtService {
                 .compact();
     }
 
+    /** Thoi diem cap token (de so voi User.tokensValidAfter). */
+    public static Instant issuedAt(Claims claims) {
+        return claims.getIssuedAt() == null ? null : claims.getIssuedAt().toInstant();
+    }
+
     /** Giai ma va kiem tra loai token; sai thi nem ApiException 401. */
     public Claims parse(String token, String expectedType) {
         try {

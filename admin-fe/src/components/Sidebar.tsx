@@ -1,6 +1,6 @@
 import { Check, ChevronsUpDown, PanelLeftClose, PanelLeftOpen, ShieldUser, UtensilsCrossed } from "lucide-react";
 import { NavLink } from "react-router-dom";
-import { navigationGroups } from "../navigation";
+import { navigationFor } from "../navigation";
 import { roleLabels } from "../auth";
 import type { AdminProfile } from "../auth";
 import { tablesDiagramPath } from "../tableStatus";
@@ -43,7 +43,7 @@ export default function Sidebar({ profile, dashboardPath, settingsPath, collapse
         )}
       </Dropdown>
       <nav className="sidebar-nav" aria-label="Điều hướng quản trị">
-        {navigationGroups.map((group) => (
+        {navigationFor(profile?.role).map((group) => (
           <div className="nav-group" key={group.label}>
             <span className="group-label sidebar-label">{group.label}</span>
             {group.items.map(({ path, label, icon: Icon }) => (
