@@ -2,6 +2,7 @@ package com.dineaura.branch;
 
 import com.dineaura.common.BankAccount;
 import com.dineaura.common.BaseDocument;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -29,4 +30,13 @@ public class Branch extends BaseDocument {
     private Boolean isActive = true;
     private Boolean isDeleted = false;
     private Boolean isSeed;
+
+    @JsonIgnore
+    public List<OpeningHour> getOpeningHours() {
+        return openningHours;
+    }
+
+    public boolean active() {
+        return Boolean.TRUE.equals(isActive) && !Boolean.TRUE.equals(isDeleted);
+    }
 }

@@ -27,6 +27,7 @@ java -jar target\dineaura-be-1.0.0.jar
 - Swagger UI: http://localhost:3800/swagger-ui/index.html
 - OpenAPI JSON: http://localhost:3800/api-docs
 - Health: http://localhost:3800/actuator/health
+- Socket.IO: http://localhost:3800 (chung port với API, đường dẫn `/socket.io/`)
 
 Biến môi trường xem trong [.env.example](.env.example). Đặt `JWT_SECRET` khi deploy để các lần khởi động và các instance dùng cùng khóa. Nếu bỏ trống, ứng dụng tạo khóa tạm cho mỗi tiến trình.
 
@@ -145,9 +146,33 @@ Lỗi (ném `ApiException` trong service, `GlobalExceptionHandler` tự format):
 
 Danh sách API backend cũ cần làm tiếp nằm trong `swagger-output.json` của repo frontend.
 
+## Realtime (Socket.IO)
+
+- Server `socket.io-server-java` chạy **trong Tomcat, chung port với API** tại `/socket.io/` (giống backend Express cũ),
+  tương thích `socket.io-client` v4. Frontend trỏ socket tới đúng URL API: `http://localhost:3800`.
+- Long-polling đi qua servlet `/socket.io/*`, websocket qua endpoint Jakarta WebSocket `/socket.io/` (`realtime/SocketConfig`).
+- Kết nối: `io(url, { auth: { token } })` với access token nhân viên hoặc `guestToken` của khách.
+  Token sai / hết hạn -> `connect_error`; token hết hạn khi đang kết nối thì server tự ngắt.
+- Phòng (`realtime/SocketRooms`): `user:{id}`, `restaurant:{ROLE}:{restaurantId}`, `branch:{ROLE}:{branchId}`, `session:{sessionId}`.
+- Tên sự kiện giữ như backend cũ (`realtime/SocketEvents`): `order:create`, `order:update`, `order-item:deleted`,
+  `staff:call`, `task-notif:created`... Khách gửi `order-item:create` / `order-item:update` để đồng bộ giỏ hàng cùng bàn.
+- Phát sự kiện từ service: inject `RealtimeNotifier` rồi gọi `notifier.emit(SocketEvents.X, data, SocketRooms.branchRole(Role.STAFF, branchId), ...)`.
+
+## Frontend khách hàng (`customer-fe/`)
+
+React 19 + Vite + TypeScript, trang gọi món qua QR (WF4).
+
+```bash
+cd customer-fe
+cp .env.example .env   # API + Socket.IO cung port 3800
+npm ci
+npm run dev            # http://localhost:5173
+```
+
+Link QR mẫu: `/customer/menu/{restaurantId}/{branchId}?tableId={tableId}&roomId={roomId}`. Backend cần `CORS_ORIGINS=http://localhost:5173`.
+
 ## Chưa có trong base (làm khi cần)
 
 - Xác thực email / OTP / quên mật khẩu (cần cấu hình SMTP)
 - Lưu và thu hồi refresh token (hiện token stateless, logout chỉ xoá phía client)
-- Realtime Socket.IO cho đơn hàng / KDS
 - Các module nghiệp vụ: nhà hàng, chi nhánh, bàn, menu, đơn hàng, thanh toán, báo cáo

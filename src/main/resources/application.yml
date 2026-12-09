@@ -44,6 +44,9 @@ app:
     refresh-token-ttl: ${JWT_REFRESH_TTL:P30D}
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:3000}
+  socket:
+    # Socket.IO chay chung port voi API tai /socket.io/ (giong backend Express cu).
+    enabled: ${SOCKET_ENABLED:true}
 
 springdoc:
   override-with-generic-response: false
