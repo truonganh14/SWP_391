@@ -24,10 +24,60 @@ java -jar target\dineaura-be-1.0.0.jar
 ```
 
 - API: http://localhost:3800
-- Swagger UI: http://localhost:3800/api-docs
+- Swagger UI: http://localhost:3800/swagger-ui/index.html
+- OpenAPI JSON: http://localhost:3800/api-docs
+- Health: http://localhost:3800/actuator/health
 - Socket.IO: http://localhost:3800 (chung port với API, đường dẫn `/socket.io/`)
 
-Biến môi trường xem trong [.env.example](.env.example). Khi deploy **bắt buộc** đổi `JWT_SECRET`.
+Biến môi trường xem trong [.env.example](.env.example). Đặt `JWT_SECRET` khi deploy để các lần khởi động và các instance dùng cùng khóa. Nếu bỏ trống, ứng dụng tạo khóa tạm cho mỗi tiến trình.
+
+Để chạy backend cùng Admin Frontend tại `http://localhost:3001`, bật profile phát triển:
+
+```powershell
+$env:SPRING_PROFILES_ACTIVE = 'dev'
+.\mvnw.cmd spring-boot:run
+```
+
+Profile `dev` bổ sung origin Admin vào danh sách `CORS_ORIGINS`. Khi biến này chưa được đặt, profile cho phép `http://localhost:3000` và `http://localhost:5173` cho frontend local cùng với `http://localhost:3001`. Các môi trường khác dùng danh sách `CORS_ORIGINS` hiện có, mặc định là `http://localhost:3000`. Khai báo origin chính xác theo scheme, hostname và cổng. CORS hỗ trợ GET, POST, PUT, PATCH, DELETE, OPTIONS và các header Authorization, Content-Type, Accept.
+
+## MongoDB Atlas cho môi trường phát triển
+
+Profile `atlas` dùng Spring Data MongoDB để kết nối tới `dineaura_dev`. Đặt `MONGODB_URI` trong môi trường của backend bằng URI `mongodb+srv://` mà backend Express dùng cho `CONNECTION_STRING`. Spring Boot đọc biến môi trường trực tiếp. `.env.example` là file mẫu.
+
+Trong PowerShell ở thư mục dự án, nhập URI qua lời nhắc ẩn và chạy backend:
+
+```powershell
+$env:MONGODB_URI = [System.Net.NetworkCredential]::new('', (Read-Host 'MongoDB Atlas URI' -AsSecureString)).Password
+$env:SPRING_PROFILES_ACTIVE = 'dev,atlas'
+.\mvnw.cmd spring-boot:run
+```
+
+Profile `dev` bật CORS cho Admin Frontend. Trong terminal thứ hai, chạy `npm.cmd run dev` từ `admin-fe`, rồi mở `http://localhost:3001`. Xem trạng thái MongoDB tại `http://localhost:3800/actuator/health/readiness`. Sau khi khởi động lại Windows, nhập lại URI trong terminal backend nếu phiên chạy chưa được cấp biến môi trường.
+
+Để xác minh Atlas từ backend, chạy lệnh sau trong terminal đã đặt `MONGODB_URI`:
+
+```powershell
+.\mvnw.cmd '-Dtest=MongoAtlasCheck' test
+```
+
+Lệnh gửi `ping` và đọc tối đa một document `branches` qua `MongoTemplate`. Kết quả chỉ hiển thị trạng thái, còn dữ liệu trả về được dùng để kiểm tra mapping `Branch`. Có thể dùng tài khoản Atlas có quyền `read` trên `dineaura_dev` để chạy phép kiểm tra. Nếu bị timeout, kiểm tra IP Access List của cluster và quyền của database user.
+
+## MongoDB và kiểm thử phục hồi
+
+- URI mặc định là `mongodb://localhost:27017/dineaura`. Đặt `MONGODB_URI` để đổi URI hoặc ghi đè các tùy chọn driver.
+- Spring Boot quản lý một MongoClient và pool kết nối. Driver kiểm tra server mỗi 2 giây, chờ chọn server tối đa 3 giây, mở socket tối đa 2 giây, chờ đọc socket hoặc chờ pool tối đa 3 giây mỗi giai đoạn. Đây là các giới hạn riêng, có thể cộng dồn nếu thao tác phải thử lại.
+- Driver retry các thao tác đọc được hỗ trợ khi gặp lỗi tạm thời. Retry ghi áp dụng cho thao tác đủ điều kiện trên replica set hoặc sharded cluster. Backend không tự phát lại request ghi và không tạo client khác khi server khởi động lại.
+- MongoDB chưa chạy hoặc ngừng lâu sẽ làm health và readiness trả HTTP 503, còn liveness phản ánh tiến trình ứng dụng. Mạng gián đoạn ngắn có thể phục hồi trong lần retry của driver. Server phản hồi chậm sẽ bị giới hạn bởi timeout đọc socket. Timeout chỉ cho biết ứng dụng không kết nối hoặc đọc được trong thời hạn, nên cần log hệ điều hành hoặc MongoDB để phân biệt server bị tắt với lỗi mạng.
+- Lần đăng ký tạo index unique khai báo trên email nếu chưa có. Việc này diễn ra trước khi ghi user để ứng dụng có thể khởi động khi MongoDB đang tắt.
+
+Chạy kiểm thử tích hợp với một bản `mongod` cục bộ. Test tự khởi động và dừng tiến trình riêng, dùng port ngẫu nhiên và giữ lại thư mục dữ liệu tạm cùng log MongoDB để kiểm tra khi cần.
+
+```powershell
+$env:DINEAURA_TEST_MONGOD = 'C:\path\to\mongod.exe'
+.\mvnw.cmd verify
+```
+
+Nếu file `mongod` hoặc thư mục dữ liệu MongoDB nằm trong `target/`, dùng `verify` để tránh Maven `clean` xóa chúng.
 
 Frontend Next.js chỉ cần trỏ `NEXT_PUBLIC_API_URL=http://localhost:3800`.
 
@@ -66,7 +116,7 @@ Thành công:
 Lỗi (ném `ApiException` trong service, `GlobalExceptionHandler` tự format):
 
 ```json
-{ "code": 404, "success": false, "message": "...", "errorCode": "USER_NOT_FOUND" }
+{ "code": 404, "success": false, "message": "...", "data": null, "errorCode": "USER_NOT_FOUND" }
 ```
 
 - Id trả về cả `_id` lẫn `id` (frontend đọc được cả hai).

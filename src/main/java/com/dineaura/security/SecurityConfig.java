@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -41,13 +42,20 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         // Route cong khai. Them duong dan moi vao day neu khong can dang nhap.
-                        .requestMatchers("/", "/error", "/auth/**",
-                                "/v3/api-docs/**", "/swagger-ui/**", "/api-docs/**", "/api-docs").permitAll()
+                        .requestMatchers("/", "/error", "/auth/**", "/ws/table-status",
+                                "/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html",
+                                "/api-docs/**", "/api-docs", "/api-docs.yaml").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/actuator/health", "/actuator/health/liveness",
+                                "/actuator/health/readiness", "/actuator/health/mongo").permitAll()
                         // WF4: API khach tai ban. Route can phien ban do GuestAuthInterceptor kiem tra token guest.
                         .requestMatchers("/api/customer/**").permitAll()
                         // Socket.IO (long-polling + websocket): tu xac thuc bang auth.token trong SocketServer.
                         .requestMatchers("/socket.io/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/restaurants/bank-account").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.POST, "/api/restaurants/").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.PUT, "/api/restaurants/").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.GET, "/api/restaurants/owned").hasRole("OWNER")
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req, res, ex) ->
@@ -69,10 +77,11 @@ public class SecurityConfig {
     @Bean
     public CorsConfigurationSource corsSource() {
         CorsConfiguration cfg = new CorsConfiguration();
-        cfg.setAllowedOriginPatterns(props.cors().allowedOrigins());
+        cfg.setAllowedOrigins(props.cors().allowedOrigins());
         cfg.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
-        cfg.setAllowedHeaders(List.of("*"));
+        cfg.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE, HttpHeaders.ACCEPT));
         cfg.setAllowCredentials(true);
+        cfg.validateAllowCredentials();
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", cfg);
         return source;

@@ -8,6 +8,7 @@ import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import javax.crypto.SecretKey;
@@ -18,6 +19,7 @@ import java.util.Date;
 import java.util.UUID;
 
 @Service
+@Slf4j
 public class JwtService {
     public static final String TYPE_ACCESS = "access";
     public static final String TYPE_REFRESH = "refresh";
@@ -27,6 +29,11 @@ public class JwtService {
 
     public JwtService(AppProperties props) {
         this.cfg = props.jwt();
+        if (cfg.secret() == null || cfg.secret().isBlank()) {
+            this.key = Jwts.SIG.HS256.key().build();
+            log.warn("Using a temporary JWT signing key. Set JWT_SECRET to keep tokens valid across restarts.");
+            return;
+        }
         byte[] bytes = cfg.secret().getBytes(StandardCharsets.UTF_8);
         if (bytes.length < 32) {
             throw new IllegalStateException("JWT_SECRET phai dai it nhat 32 ky tu.");
@@ -61,6 +68,11 @@ public class JwtService {
                 .expiration(Date.from(Instant.now().plus(ttl)))
                 .signWith(key)
                 .compact();
+    }
+
+    /** Thoi diem cap token (de so voi User.tokensValidAfter). */
+    public static Instant issuedAt(Claims claims) {
+        return claims.getIssuedAt() == null ? null : claims.getIssuedAt().toInstant();
     }
 
     /** Giai ma va kiem tra loai token; sai thi nem ApiException 401. */

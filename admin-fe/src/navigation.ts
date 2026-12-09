@@ -1,0 +1,62 @@
+import {
+  Building2, ChartNoAxesCombined, ChefHat, CreditCard, Database, KeyRound,
+  LayoutDashboard, ScrollText, Settings, SquareMenu, Store, UsersRound, Utensils,
+} from "lucide-react";
+
+export const navigationGroups = [
+  {
+    label: "Tổng quan",
+    items: [{ path: "/dashboard", label: "Dashboard", icon: LayoutDashboard }],
+  },
+  {
+    label: "Vận hành",
+    items: [
+      { path: "/branches", label: "Chi Nhánh", icon: Building2 },
+      { path: "/dashboard/tables", label: "Bàn & Đơn Hàng", icon: Utensils },
+      { path: "/kds", label: "Màn Hình Bếp", icon: ChefHat },
+      { path: "/menu", label: "Thực Đơn Gốc", icon: SquareMenu },
+    ],
+  },
+  {
+    label: "Tài chính & Gói dịch vụ",
+    items: [
+      { path: "/payment-settings", label: "Cấu Hình Thanh Toán", icon: CreditCard },
+      { path: "/reports", label: "Báo Cáo & Thống Kê", icon: ChartNoAxesCombined },
+      { path: "/subscriptions", label: "Gói Dịch Vụ", icon: ScrollText },
+    ],
+  },
+  {
+    label: "Hệ thống",
+    items: [
+      { path: "/settings", label: "Cài Đặt Hệ Thống", icon: Settings },
+      { path: "/change-password", label: "Đổi Mật Khẩu", icon: KeyRound },
+      { path: "/seed", label: "Seed Dữ Liệu", icon: Database },
+    ],
+  },
+];
+
+/** WF1 - Menu rieng cua ADMIN (quan tri he thong), khong lan voi menu cua nha hang. */
+export const adminNavigationGroups = [
+  {
+    label: "Quản trị hệ thống",
+    items: [
+      { path: "/admin/dashboard", label: "Tổng quan hệ thống", icon: LayoutDashboard },
+      { path: "/admin/restaurants", label: "Nhà Hàng", icon: Store },
+      { path: "/admin/users", label: "Tài Khoản", icon: UsersRound },
+      { path: "/admin/plans", label: "Gói Dịch Vụ", icon: ScrollText },
+    ],
+  },
+  {
+    label: "Tài khoản",
+    items: [{ path: "/change-password", label: "Đổi Mật Khẩu", icon: KeyRound }],
+  },
+];
+
+export function navigationFor(role?: string) {
+  return role === "ADMIN" ? adminNavigationGroups : navigationGroups;
+}
+
+/** Trang chua lam (hien trang "se trien khai"): chi menu nha hang, tru cac trang da co. */
+export const pages = navigationGroups.flatMap(({ items }) => items);
+/** Dung de lay tieu de trang tren Header. */
+export const allPages = [...pages, ...adminNavigationGroups.flatMap(({ items }) => items)];

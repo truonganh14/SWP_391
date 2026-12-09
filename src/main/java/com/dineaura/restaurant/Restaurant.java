@@ -7,38 +7,41 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
 import org.springframework.data.mongodb.core.mapping.FieldType;
 
+import java.time.Instant;
+
 @Getter
 @Setter
-@Document("restaurants")
+@Document(collection = "restaurants")
 public class Restaurant extends BaseDocument {
     public static final String STATUS_ACTIVE = "active";
     public static final String STATUS_INACTIVE = "inactive";
 
     private String name;
     private String slug;
-    private String logoLink;
+    private String logoLink = "https://static.vecteezy.com/system/resources/thumbnails/009/292/244/small/default-avatar-icon-of-social-media-user-vector.jpg";
 
     @Field(targetType = FieldType.OBJECT_ID)
     private String ownerId;
 
-    private BankAccount defaultBankAccount;
-    private String status = STATUS_ACTIVE;
-    private Settings settings;
+    private WaitForSubscription waitForSubscription;
+
+    @Field(targetType = FieldType.OBJECT_ID)
+    private String subscriptionId;
+
+    private Instant subscriptionExpireTime;
+    private Instant subscriptionPurchasedDate;
+    private DefaultBankAccount defaultBankAccount;
+    private RestaurantStatus status = RestaurantStatus.active;
+    private RestaurantSettings settings = new RestaurantSettings();
+    private Boolean usedTrial = false;
+    private Integer numberOfBranches = 0;
 
     public boolean active() {
-        return STATUS_ACTIVE.equals(status);
+        return status == RestaurantStatus.active;
     }
 
     /** Thue mac dinh cua nha hang (%), mac dinh 10 nhu backend cu. */
     public double defaultTaxRate() {
-        return settings != null && settings.getTaxRate() != null ? settings.getTaxRate() : 10;
-    }
-
-    @Getter
-    @Setter
-    public static class Settings {
-        private String currency;
-        private String timezone;
-        private Double taxRate;
+        return settings != null && settings.getTaxRate() != null ? settings.getTaxRate().doubleValue() : 10;
     }
 }

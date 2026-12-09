@@ -7,7 +7,7 @@ import com.dineaura.customer.dto.PayOnlineRequest;
 import com.dineaura.order.OrderRepository;
 import com.dineaura.payment.Payment;
 import com.dineaura.payment.PaymentRepository;
-import com.dineaura.restaurant.BankAccount;
+import com.dineaura.common.BankAccount;
 import com.dineaura.restaurant.Restaurant;
 import com.dineaura.restaurant.RestaurantRepository;
 import lombok.RequiredArgsConstructor;
@@ -62,9 +62,18 @@ public class CustomerPaymentService {
                 : restaurantRepository.findById(session.getRestaurantId())
                 .map(Restaurant::getDefaultBankAccount).orElse(null);
 
+        Map<String, Object> bankInfo = null;
+        if (account != null) {
+            bankInfo = new LinkedHashMap<>();
+            bankInfo.put("bankPin", account.getBankPin());
+            bankInfo.put("bankName", account.getBankName());
+            bankInfo.put("accountName", account.getAccountName());
+            bankInfo.put("accountNumber", account.getAccountNumber());
+        }
+
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("payment", payment);
-        data.put("bankAccount", account);
+        data.put("bankAccount", bankInfo);
         return data;
     }
 
