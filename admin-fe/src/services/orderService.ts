@@ -57,16 +57,20 @@ export const statusLabels: Record<ItemStatus, string> = {
 export const money = (value: number) => value.toLocaleString("vi-VN") + "đ";
 export const time = (iso: string) => new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 
-/** Goi API va tra ve phan "data"; loi thi nem Error voi message tu backend. */
-async function call<T>(token: string, path: string, method = "GET", body?: unknown): Promise<T> {
+/** Goi API, tra ve ca body { data, pagination... }; loi thi nem Error voi message tu backend. */
+async function request(token: string, path: string, method = "GET", body?: unknown) {
   const response = await authenticatedRequest(path, token, {
     method,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const json = await response.json().catch(() => null);
   if (!response.ok) throw new Error(json?.message || "Không thể kết nối máy chủ.");
-  return json.data as T;
+  return json;
 }
+
+/** Chi lay phan "data" cua body. */
+const call = async <T>(token: string, path: string, method = "GET", body?: unknown): Promise<T> =>
+  (await request(token, path, method, body)).data as T;
 
 const orders = (branchId: string) => `/api/branches/${branchId}/orders`;
 const kitchen = (branchId: string) => `/api/branches/${branchId}/kitchen`;
@@ -84,9 +88,7 @@ export const orderService = {
 
   // --- Man "Lich su don" ---
   async history(token: string, branchId: string, date: string, page: number): Promise<HistoryPage> {
-    const response = await authenticatedRequest(`${orders(branchId)}?date=${date}&page=${page}&limit=20`, token);
-    const json = await response.json().catch(() => null);
-    if (!response.ok) throw new Error(json?.message || "Không thể tải lịch sử đơn.");
+    const json = await request(token, `${orders(branchId)}?date=${date}&page=${page}&limit=20`);
     return { orders: json.data, totalPages: json.pagination.totalPages };
   },
 

@@ -3,6 +3,33 @@
 Tài liệu để trả lời nhanh khi hội đồng chỉ vào một nút và hỏi "code chạy từ đâu đến đâu".
 Mỗi dòng đi theo đúng thứ tự: **Giao diện → hàm gọi API → Controller → Service → Socket báo cho ai**.
 
+## Các file cần biết để giải thích (theo thứ tự nên show)
+
+Chỉ cần nắm 15 file này là giải thích được toàn bộ WF4. Các file khác trong `customer-fe` là giao diện (nút, thẻ món) hoặc phần thanh toán của WF5.
+
+**A. Luật nghiệp vụ (show đầu tiên, ngắn nhất)**
+1. `src/main/java/com/dineaura/order/OrderItemStatus.java`: vòng đời món, `canMove` (chỉ đi 1 bước), `editable`.
+2. `src/main/java/com/dineaura/order/OrderItem.java`: món trong đơn, giá/tên chụp lại lúc đặt, `requireEditable()`.
+3. `src/main/java/com/dineaura/order/Order.java`: đơn, `recalculate()` tính tiền (bỏ món hủy, cộng thuế).
+4. `src/test/java/com/dineaura/order/OrderRulesTest.java`: test chứng minh 3 file trên đúng.
+
+**B. Phía khách đặt món**
+5. `src/main/java/com/dineaura/customer/CustomerOrderService.java`: đặt món (giá lấy từ menu DB, bàn lấy từ phiên), sửa, xóa.
+6. `src/main/java/com/dineaura/customer/SessionCartService.java`: giỏ hàng chung của bàn, đồng bộ qua `cart:updated`.
+7. `customer-fe/src/features/home/services/order.service.ts`: 4 hàm gọi API đơn của khách.
+8. `customer-fe/src/features/home/hooks/useCustomerOrders.ts`: tải đơn và tự tải lại khi có socket.
+9. `customer-fe/src/features/home/components/OrdersView/index.tsx` + `EditOrderDialog.tsx`: màn theo dõi món, sửa đơn.
+
+**C. Phía nhà hàng (nhân viên + bếp)**
+10. `src/main/java/com/dineaura/order/OrderController.java`: toàn bộ API nhân viên (`/orders`) và bếp (`/kitchen`), phân quyền theo role.
+11. `src/main/java/com/dineaura/order/OrderService.java`: duyệt, sửa, hủy, lịch sử, hàng đợi bếp, đổi trạng thái.
+12. `src/main/java/com/dineaura/order/BranchAccess.java`: chỉ thao tác được chi nhánh của mình.
+13. `admin-fe/src/services/orderService.ts`: hàm gọi API + `useOrderEvents` (socket) + `playBell` (chuông).
+14. `admin-fe/src/pages/StaffOrdersPage.tsx`, `KitchenPage.tsx`, `OrderHistoryPage.tsx`: 3 màn hình.
+
+**D. Realtime**
+15. `src/main/java/com/dineaura/order/OrderEvents.java`: nơi duy nhất phát socket khi đơn đổi, gửi cho nhân viên, bếp, quản lý, chủ và khách cùng bàn.
+
 ## 1. Vòng đời một món
 
 ```
@@ -14,7 +41,7 @@ Khách đặt         Nhân viên duyệt     Bếp bấm            Bếp bấm
 
 - Quy tắc nằm ở **một chỗ duy nhất**: `src/main/java/com/dineaura/order/OrderItemStatus.java`
   - `canMove(from, to)`: chỉ cho đi đúng 1 bước kế tiếp, không nhảy cóc, không quay lui.
-  - `editableByCustomer(status)`: chỉ món `pending`/`confirmed` mới được sửa hoặc hủy.
+  - `editable(status)`: chỉ món `pending`/`confirmed` mới được sửa hoặc hủy. Khách và nhân viên cùng gọi `OrderItem.requireEditable()`.
 - Tiền đơn được tính lại ở `Order.recalculate(items)` (bỏ món đã hủy, cộng thuế).
 
 ## 0. Backend WF4 nằm ở đâu
@@ -91,6 +118,6 @@ Menu trái → **Màn Hình Bếp** (`/kds`) – file `admin-fe/src/pages/Kitche
 ## 7. Câu hỏi hay gặp
 
 - **Sao không cho bếp nấu món chưa duyệt?** `OrderItemStatus.canMove("pending", "cooking")` trả về `false` → API trả 400.
-- **Món đang nấu có hủy được không?** Không. `OrderService.changeItem` kiểm tra `editableByCustomer` → 400.
+- **Món đang nấu có hủy được không?** Không. `OrderItem.requireEditable()` (khách và nhân viên dùng chung) → 400 `NOT_ALLOW_UPDATE`.
 - **Giá lấy ở đâu?** Lấy từ menu chi nhánh lúc đặt và lưu lại (`priceSnapshot`), không tin giá client gửi lên.
 - **Sao nhân viên chi nhánh A không xem được đơn chi nhánh B?** `BranchAccess.check` → 403.

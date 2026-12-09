@@ -1,6 +1,7 @@
 package com.dineaura.order;
 
 import com.dineaura.common.BaseDocument;
+import com.dineaura.common.ApiException;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -27,6 +28,14 @@ public class OrderItem extends BaseDocument {
     private String createdBy;
     private String updatedBy;
     private Boolean isSeed;
+
+    /** Chan sua/huy/xoa mon da vao bep (dung chung cho khach va nhan vien). */
+    public void requireEditable() {
+        if (!OrderItemStatus.editable(status)) {
+            throw ApiException.badRequest("NOT_ALLOW_UPDATE",
+                    "Mon '" + nameSnapshot + "' dang o trang thai " + status + ", khong the sua hoac huy.");
+        }
+    }
 
     public double lineSubtotal() {
         return (priceSnapshot == null ? 0 : priceSnapshot) * (quantity == null ? 0 : quantity);

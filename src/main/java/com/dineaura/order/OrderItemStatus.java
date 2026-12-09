@@ -36,7 +36,7 @@ public final class OrderItemStatus {
     }
 
     /** Mon chua nau: khach/nhan vien con duoc sua so luong, ghi chu hoac huy. */
-    public static boolean editableByCustomer(String status) {
+    public static boolean editable(String status) {
         return PENDING.equals(status) || CONFIRMED.equals(status);
     }
 }

@@ -1,94 +1,57 @@
+// Ket noi Socket.IO bang guest token cua khach. Doi token (khach vao/ra ban) thi ket noi lai.
+// Cac man nghe su kien qua useSocketListener (hooks/useSocket.ts).
 import { useEffect, useState, type ReactNode } from "react";
 import { Socket } from "socket.io-client";
-import { socketService } from "@/services/socket";
-import { SocketContext } from "./socket-ctx";
-import { useAppSelector } from "@/store";
+
 import { CUSTOMER_AUTH_CHANGED_EVENT } from "@/features/home/hooks/useCustomerGuestAuth";
 import { readCustomerAuthSession } from "@/features/home/services/customer-auth.service";
-import { logCustomerSocket } from "@/features/home/services/customer-socket.service";
+import { socketService } from "@/services/socket";
+import { SocketContext } from "./socket-ctx";
 
-interface SocketProviderProps {
-  children: ReactNode;
-}
+const readToken = () => readCustomerAuthSession()?.accessToken ?? null;
 
-export const SocketProvider = ({ children }: SocketProviderProps) => {
-  const { isAuthenticated, token } = useAppSelector((state) => state.auth);
-  const [customerToken, setCustomerToken] = useState(() => readCustomerAuthSession()?.accessToken ?? null);
+export const SocketProvider = ({ children }: { children: ReactNode }) => {
+  const [token, setToken] = useState(readToken);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [isConnected, setIsConnected] = useState(false);
 
+  // Khach vao ban / roi ban (o tab nay hoac tab khac) -> doc lai token.
   useEffect(() => {
-    const syncCustomerToken = () => {
-      setCustomerToken(readCustomerAuthSession()?.accessToken ?? null);
-    };
-
-    window.addEventListener(CUSTOMER_AUTH_CHANGED_EVENT, syncCustomerToken);
-    window.addEventListener("storage", syncCustomerToken);
-
+    const sync = () => setToken(readToken());
+    window.addEventListener(CUSTOMER_AUTH_CHANGED_EVENT, sync);
+    window.addEventListener("storage", sync);
     return () => {
-      window.removeEventListener(CUSTOMER_AUTH_CHANGED_EVENT, syncCustomerToken);
-      window.removeEventListener("storage", syncCustomerToken);
+      window.removeEventListener(CUSTOMER_AUTH_CHANGED_EVENT, sync);
+      window.removeEventListener("storage", sync);
     };
   }, []);
 
+  // Co token -> ket noi; het token -> ngat. Socket la he thong ben ngoai nen dong bo vao state o day.
   useEffect(() => {
-    const activeToken = customerToken || token;
-
-    if ((!isAuthenticated && !customerToken) || !activeToken) {
+    const active = token ? socketService.connect(token) : null;
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setSocket(active);
+    setIsConnected(Boolean(active?.connected));
+    /* eslint-enable react-hooks/set-state-in-effect */
+    if (!active) {
       socketService.disconnect();
-      setTimeout(() => {
-        setSocket(null);
-        setIsConnected(false);
-      }, 0);
       return;
     }
 
-    const activeSocket = socketService.connect(activeToken);
-    const initialConnected = activeSocket.connected;
-    setTimeout(() => {
-      setSocket(activeSocket);
-      setIsConnected(initialConnected);
-    }, 0);
-
-    function onConnect() {
-      logCustomerSocket("connected", { id: activeSocket.id, usingCustomerToken: Boolean(customerToken) });
-      setIsConnected(true);
-    }
-
-    function onDisconnect(reason: string) {
-      logCustomerSocket("disconnected", { reason });
-      setIsConnected(false);
-    }
-
-    function onConnectError(error: Error) {
-      logCustomerSocket("connect_error", { message: error.message });
-      setIsConnected(false);
-    }
-
-    activeSocket.on("connect", onConnect);
-    activeSocket.on("disconnect", onDisconnect);
-    activeSocket.on("connect_error", onConnectError);
-
-    if (!activeSocket.connected) {
-      activeSocket.connect();
-    }
-
+    const onConnect = () => setIsConnected(true);
+    const onDisconnect = () => setIsConnected(false);
+    active.on("connect", onConnect);
+    active.on("disconnect", onDisconnect);
+    active.on("connect_error", onDisconnect);
+    if (!active.connected) active.connect();
     return () => {
-      activeSocket.off("connect", onConnect);
-      activeSocket.off("disconnect", onDisconnect);
-      activeSocket.off("connect_error", onConnectError);
+      active.off("connect", onConnect);
+      active.off("disconnect", onDisconnect);
+      active.off("connect_error", onDisconnect);
     };
-  }, [customerToken, isAuthenticated, token]);
+  }, [token]);
 
-  useEffect(() => {
-    return () => {
-      socketService.disconnect();
-    };
-  }, []);
+  useEffect(() => () => socketService.disconnect(), []);
 
-  return (
-    <SocketContext.Provider value={{ socket, isConnected }}>
-      {children}
-    </SocketContext.Provider>
-  );
+  return <SocketContext.Provider value={{ socket, isConnected }}>{children}</SocketContext.Provider>;
 };
