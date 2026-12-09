@@ -26,4 +26,8 @@ public class BankAccount {
 
     @JsonIgnore
     private Integer cassoEncryptionVersion;
+
+    public boolean hasBankPin() {
+        return bankPin != null && !bankPin.isBlank();
+    }
 }
