@@ -24,6 +24,7 @@ interface Props {
   formatDate: (iso: string | null) => string;
   onRetry: () => void;
   onAddKds: () => void;
+  onAssignExistingKds: () => void;
   onViewDetail: (member: BranchStaffMember) => void;
   onEdit: (member: BranchStaffMember) => void;
   onRequestLock: (member: BranchStaffMember) => void;
@@ -50,6 +51,7 @@ export default function BranchKdsSection({
   formatDate,
   onRetry,
   onAddKds,
+  onAssignExistingKds,
   onViewDetail,
   onEdit,
   onRequestLock,
@@ -75,6 +77,11 @@ export default function BranchKdsSection({
         </div>
 
         <div className="bs-card-actions">
+          {canCreate && (
+            <button type="button" className="button bs-btn-assign-kds" onClick={onAssignExistingKds}>
+              Gán có sẵn
+            </button>
+          )}
           <button
             type="button"
             className="button bs-btn-violet"
