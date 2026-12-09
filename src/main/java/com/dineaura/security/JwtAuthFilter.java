@@ -73,6 +73,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                 throw new ApiException(org.springframework.http.HttpStatus.FORBIDDEN, "ACCOUNT_BANNED",
                         "Tai khoan da bi khoa.");
             }
+            if (user.tokenRevoked(JwtService.issuedAt(claims))) {
+                throw ApiException.unauthorized("TOKEN_REVOKED", "Phien dang nhap da ket thuc. Vui long dang nhap lai.");
+            }
             if (user.getRole() == null) {
                 throw ApiException.forbidden("Tai khoan chua duoc cap quyen.");
             }

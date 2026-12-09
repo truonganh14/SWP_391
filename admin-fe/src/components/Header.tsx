@@ -102,7 +102,7 @@ function Profile({ profile, settingsPath, onLogout }: Pick<Props, "profile" | "s
             {profile && <span>{profile.email}</span>}
             <span>{role}</span>
           </div>
-          <Link className="profile-action" to={settingsPath} onClick={close}><Settings size={17} /> Cài đặt hệ thống</Link>
+          {profile?.role !== "ADMIN" && <Link className="profile-action" to={settingsPath} onClick={close}><Settings size={17} /> Cài đặt hệ thống</Link>}
           <Link className="profile-action" to="/change-password" onClick={close}><KeyRound size={17} /> Đổi mật khẩu</Link>
           {profile
             ? <button className="profile-action logout" type="button" onClick={() => { close(); onLogout(); }}><LogOut size={17} /> Đăng xuất</button>

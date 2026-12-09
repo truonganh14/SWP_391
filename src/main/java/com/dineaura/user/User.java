@@ -9,6 +9,8 @@ import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
 import org.springframework.data.mongodb.core.mapping.FieldType;
 
+import java.time.Instant;
+
 @Getter
 @Setter
 @Document("users")
@@ -37,7 +39,29 @@ public class User extends BaseDocument {
     @Field(targetType = FieldType.OBJECT_ID)
     private String branchId;
 
+    // WF1: khoa tam khi nhap sai mat khau nhieu lan.
+    @JsonIgnore
+    private int failedLoginAttempts;
+    @JsonIgnore
+    private Instant lockedUntil;
+
+    // WF1: token cap truoc moc nay bi vo hieu (dang xuat, doi / dat lai mat khau, admin khoa tai khoan).
+    @JsonIgnore
+    private Instant tokensValidAfter;
+
+    private Instant lastLoginAt;
+
     public boolean accountActive() {
         return STATUS_ACTIVE.equalsIgnoreCase(status);
+    }
+
+    public boolean temporarilyLocked() {
+        return lockedUntil != null && lockedUntil.isAfter(Instant.now());
+    }
+
+    /** issuedAt cua JWT tinh theo giay, nen so sanh theo giay. */
+    public boolean tokenRevoked(Instant issuedAt) {
+        return tokensValidAfter != null && issuedAt != null
+                && issuedAt.getEpochSecond() < tokensValidAfter.getEpochSecond();
     }
 }

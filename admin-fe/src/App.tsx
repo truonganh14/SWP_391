@@ -1,5 +1,6 @@
-import { ArrowLeft, Check, Construction, LoaderCircle, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, Check, Construction, LoaderCircle, X } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { Link, matchPath, Navigate, Route, Routes, useBlocker, useLocation, useNavigate } from "react-router-dom";
 import { InvalidAdminSessionError, readAccessToken, signOut, storeAccessToken, verifyAdminSession } from "./auth";
 import type { AdminSession } from "./auth";
@@ -9,6 +10,14 @@ import UnsavedSettingsDialog from "./components/UnsavedSettingsDialog";
 import { pages } from "./navigation";
 import DashboardPage from "./pages/DashboardPage";
 import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/auth/RegisterPage";
+import VerifyEmailPage from "./pages/auth/VerifyEmailPage";
+import ForgotPasswordPage from "./pages/auth/ForgotPasswordPage";
+import ChangePasswordPage from "./pages/ChangePasswordPage";
+import AdminDashboardPage from "./pages/admin/AdminDashboardPage";
+import AdminRestaurantsPage from "./pages/admin/AdminRestaurantsPage";
+import AdminUsersPage from "./pages/admin/AdminUsersPage";
+import AdminPlansPage from "./pages/admin/AdminPlansPage";
 import CreateRestaurantPage from "./pages/CreateRestaurantPage";
 import BranchManagementPage from "./pages/BranchManagementPage";
 import BranchMenuPage from "./pages/BranchMenuPage";
@@ -88,6 +97,8 @@ export default function App() {
   const canReturnAsManager = ["/branches", "/dashboard/tables", "/rooms-tables"].includes(from)
     || fromBranchDetail?.scope === "manager";
   const canReturnAsStaffOrKds = ["/dashboard/tables", "/rooms-tables"].includes(from);
+  const isAdmin = session?.profile.role === "ADMIN";
+  const homePath = isAdmin ? "/admin/dashboard" : "/dashboard";
 
   useEffect(() => {
     if (!restoringToken) return;
@@ -177,10 +188,11 @@ export default function App() {
   function loginRoute() {
     if (!session) return <LoginPage onLogin={login}
       message={sessionExit === "expired" ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." : undefined} />;
-    const returnToPage = token ? canReturn
+    const returnToPage = from === "/change-password" || (isAdmin ? from.startsWith("/admin/")
+      : token ? canReturn
       : session.profile.role === "MANAGER" ? canReturnAsManager
-      : (session.profile.role === "STAFF" || session.profile.role === "KDS") && canReturnAsStaffOrKds;
-    return <Navigate to={returnToPage ? from : "/dashboard"} replace />;
+      : (session.profile.role === "STAFF" || session.profile.role === "KDS") && canReturnAsStaffOrKds);
+    return <Navigate to={returnToPage ? from : homePath} replace />;
   }
 
   function allowLeavingSettings() {
@@ -194,7 +206,7 @@ export default function App() {
     clearRecovery();
     branchRecovery.current = null;
     void signOut(session.accessToken).catch(() => {
-      // The server endpoint has no token revocation. Local logout still completes.
+      // Server thu hoi token (WF1); loi mang thi van dang xuat o may nay.
     });
     clearSession();
     setSessionExit("logout");
@@ -226,7 +238,42 @@ export default function App() {
     </section>
   );
 
+  /** WF1 - Trang chi danh cho ADMIN (quan tri he thong). */
+  function adminOnly(render: (accessToken: string) => ReactNode) {
+    if (!session) return toLogin;
+    if (!isAdmin) return <StatusPage title="Không có quyền truy cập"
+      message="Chỉ quản trị viên hệ thống mới vào được trang này." dashboardPath={dashboardPath} />;
+    return render(session.accessToken);
+  }
+
+  function changePassword() {
+    if (!session) return toLogin;
+    return <ChangePasswordPage token={session.accessToken} onExpired={expired}
+      onTokenChanged={(accessToken) => {
+        storeAccessToken(accessToken);
+        setSession({ ...session, accessToken });
+      }} />;
+  }
+
+  /** Trang cong khai (dang ky, xac thuc email, quen mat khau): da dang nhap thi ve trang chu. */
+  const publicOnly = (page: ReactNode) => (session ? <Navigate to={homePath} replace /> : page);
+
+  // WF1 - Nhac chu nha hang khi nha hang bi khoa hoac goi het han / sap het han (7 ngay).
+  const planBanner = (() => {
+    if (!token || !restaurant) return null;
+    if (restaurant.status === "inactive") return <p className="plan-notice danger" role="alert"><AlertTriangle size={17} />
+      Nhà hàng đang bị khoá. Liên hệ quản trị viên DineAura để mở lại.</p>;
+    if (!restaurant.subscriptionExpireTime) return null;
+    const daysLeft = Math.ceil((Date.parse(restaurant.subscriptionExpireTime) - Date.now()) / 86_400_000);
+    if (daysLeft <= 0) return <p className="plan-notice danger" role="alert"><AlertTriangle size={17} />
+      Gói dịch vụ đã hết hạn: các chức năng quản lý bị tạm khoá. Liên hệ quản trị viên để gia hạn.</p>;
+    if (daysLeft <= 7) return <p className="plan-notice" role="status"><AlertTriangle size={17} />
+      Gói dịch vụ sẽ hết hạn sau {daysLeft} ngày. Liên hệ quản trị viên để gia hạn.</p>;
+    return null;
+  })();
+
   function ownerDashboard(scoped: boolean) {
+    if (isAdmin && !scoped) return <Navigate to="/admin/dashboard" replace />;
     if (!token) return scoped ? (session ? forbidden : toLogin) : dashboard;
     if (restaurant === undefined) return ownerStatus;
     if (!restaurant) return <Navigate to="/create-restaurant" replace />;
@@ -418,10 +465,22 @@ export default function App() {
     <>
       <Routes>
         <Route path="/login" element={loginRoute()} />
+        <Route path="/register" element={publicOnly(<RegisterPage />)} />
+        <Route path="/verify-email" element={publicOnly(<VerifyEmailPage />)} />
+        <Route path="/forgot-password" element={publicOnly(<ForgotPasswordPage />)} />
         <Route path="/create-restaurant" element={onboarding()} />
-        <Route element={<AdminLayout profile={session?.profile} dashboardPath={dashboardPath}
+        <Route element={<AdminLayout profile={session?.profile} dashboardPath={isAdmin ? homePath : dashboardPath}
+          banner={planBanner}
           onLogout={() => { if (settingsDirty.current) setConfirmLogout(true); else logout(); }} />}>
-          <Route index element={<Navigate to="/dashboard" replace />} />
+          <Route index element={<Navigate to={homePath} replace />} />
+          <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
+          <Route path="/admin/dashboard" element={adminOnly((t) => <AdminDashboardPage token={t} onExpired={expired} />)} />
+          <Route path="/admin/restaurants" element={adminOnly((t) =>
+            <AdminRestaurantsPage token={t} onExpired={expired} onNotice={setNotice} />)} />
+          <Route path="/admin/users" element={adminOnly((t) =>
+            <AdminUsersPage token={t} currentUserId={session!.profile.id} onExpired={expired} onNotice={setNotice} />)} />
+          <Route path="/admin/plans" element={adminOnly((t) => <AdminPlansPage token={t} onExpired={expired} onNotice={setNotice} />)} />
+          <Route path="/change-password" element={changePassword()} />
           <Route path="/dashboard" element={ownerDashboard(false)} />
           <Route path="/:slug/dashboard" element={ownerDashboard(true)} />
           <Route path="/settings" element={settings()} />
@@ -442,7 +501,7 @@ export default function App() {
           <Route path="/rooms-tables" element={<Navigate to={tablesDiagramPath(dashboardPath)} replace />} />
           <Route path="/dashboard/staff" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
           <Route path="/dashboard/workers" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
-          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/reports"].includes(path)).map(({ path, label }) => (
+          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/reports", "/change-password"].includes(path)).map(({ path, label }) => (
             <Route key={path} path={path} element={
               <StatusPage title={label} dashboardPath={dashboardPath} message="Tính năng này sẽ được triển khai ở các nhiệm vụ tiếp theo." />
             } />

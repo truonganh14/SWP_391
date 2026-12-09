@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { matchPath, Outlet, useLocation } from "react-router-dom";
 import type { AdminProfile } from "../auth";
-import { pages } from "../navigation";
+import { allPages } from "../navigation";
 import { matchBranchDetailPath } from "../branchDetail";
 import Header from "./Header";
 import Sidebar from "./Sidebar";
@@ -10,6 +11,8 @@ interface Props {
   profile?: AdminProfile;
   dashboardPath: string;
   onLogout: () => void;
+  /** WF1 - thong bao goi het han / nha hang bi khoa, hien tren moi trang. */
+  banner?: ReactNode;
 }
 
 const sidebarKey = "dineaura.admin.sidebar.collapsed";
@@ -23,16 +26,17 @@ function initialCollapsed() {
   }
 }
 
-export default function AdminLayout({ profile, dashboardPath, onLogout }: Props) {
+export default function AdminLayout({ profile, dashboardPath, onLogout, banner }: Props) {
   const { pathname } = useLocation();
   const branchDetailMatch = matchBranchDetailPath(pathname);
-  const pagePath = matchPath("/:slug/dashboard/settings", pathname) ? "/settings"
+  const pagePath = pathname.startsWith("/admin/") ? pathname.replace(/\/$/, "").toLowerCase()
+    : matchPath("/:slug/dashboard/settings", pathname) ? "/settings"
     : matchPath("/:slug/dashboard/tables", pathname) || matchPath("/dashboard/tables", pathname) ? "/dashboard/tables"
     : branchDetailMatch ? "/branches"
     : matchPath("/:slug/dashboard/branches", pathname) ? "/branches"
     : matchPath("/:slug/dashboard", pathname) ? "/dashboard" : pathname.replace(/\/$/, "").toLowerCase();
   const settingsPath = dashboardPath === "/dashboard" ? "/settings" : `${dashboardPath}/settings`;
-  const title = pages.find((item) => item.path === pagePath)?.label
+  const title = allPages.find((item) => item.path === pagePath)?.label
     ?? "Không tìm thấy trang";
   const [collapsed, setCollapsed] = useState(initialCollapsed);
   const drawer = useRef<HTMLDialogElement>(null);
@@ -89,7 +93,7 @@ export default function AdminLayout({ profile, dashboardPath, onLogout }: Props)
       <div className="admin-workspace">
         <Header title={title} profile={profile} settingsPath={settingsPath} onToggle={toggleNavigation} onLogout={onLogout} />
         <main id="main-content" className="main-content" ref={content} tabIndex={-1}>
-          <div className="content-frame"><Outlet /></div>
+          <div className="content-frame">{banner}<Outlet /></div>
         </main>
       </div>
     </div>

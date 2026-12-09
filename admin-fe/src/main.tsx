@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router-dom";
 import App from "./App";
 import "./styles.css";
+import "./wf1.css";
 
 const router = createBrowserRouter([{ path: "*", element: <App /> }]);
 
