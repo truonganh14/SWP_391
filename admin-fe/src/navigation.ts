@@ -1,5 +1,5 @@
 import {
-  Building2, ChartNoAxesCombined, ChefHat, CreditCard, Database, KeyRound,
+  Building2, ChartNoAxesCombined, ChefHat, ClipboardList, CreditCard, Database, History, KeyRound,
   LayoutDashboard, ScrollText, Settings, SquareMenu, Store, UsersRound, Utensils,
 } from "lucide-react";
 import { canAccessPage } from "./roleAccess";
@@ -13,8 +13,10 @@ export const navigationGroups = [
     label: "Vận hành",
     items: [
       { path: "/branches", label: "Chi Nhánh", icon: Building2 },
-      { path: "/dashboard/tables", label: "Bàn & Đơn Hàng", icon: Utensils },
+      { path: "/dashboard/tables", label: "Sơ Đồ Bàn", icon: Utensils },
+      { path: "/orders", label: "Đơn Theo Bàn", icon: ClipboardList },
       { path: "/kds", label: "Màn Hình Bếp", icon: ChefHat },
+      { path: "/order-history", label: "Lịch Sử Đơn", icon: History },
       { path: "/menu", label: "Thực Đơn Gốc", icon: SquareMenu },
     ],
   },

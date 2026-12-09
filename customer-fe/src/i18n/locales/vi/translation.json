@@ -127,18 +127,9 @@
     "pendingOrder": "Đơn đang chờ",
     "editOrderTitle": "Sửa #{{id}}",
     "closeEditOrder": "Đóng chỉnh sửa đơn",
-    "editHint": "Món đã đặt chỉ có thể giảm số lượng, tối thiểu là 1. Nhấn + để tạo đơn mới cho món đó.",
+    "editHint": "Món chưa nấu có thể giảm số lượng (tối thiểu 1) hoặc xóa. Muốn thêm món, hãy đặt tiếp từ thực đơn.",
     "originally": "Ban đầu x{{count}}",
     "decreaseItem": "Giảm {{name}}",
-    "increaseItem": "Tăng {{name}}",
-    "createNewOrderForItem": "Tạo đơn mới cho {{name}}",
-    "createNewOrderTitle": "Tạo đơn mới?",
-    "createNewOrderDescription": "Hệ thống sẽ tạo đơn mới với {{count}} x {{name}} thay vì tăng số lượng món hiện tại.",
-    "newOrderQuantity": "Số lượng đơn mới: x{{count}}",
-    "newOrderNote": "Ghi chú cho đơn mới",
-    "confirmCreateNewOrder": "Tạo đơn",
-    "createItemSuccess": "Đã tạo đơn mới cho {{name}}",
-    "createItemError": "Không thể tạo đơn mới. Vui lòng thử lại.",
     "itemNote": "Ghi chú món",
     "itemNotePlaceholder": "Ít cay, không hành...",
     "deleteItem": "Xóa món",
@@ -150,7 +141,6 @@
     "saveChanges": "Lưu thay đổi",
     "updateSuccess": "Cập nhật đơn thành công",
     "updateError": "Không thể cập nhật đơn. Vui lòng thử lại.",
-    "editUnavailable": "Món đang được nấu nên không thể chỉnh sửa đơn nữa.",
     "checkoutPay": "Thanh toán",
     "checkoutReady": "Sẵn sàng thanh toán",
     "closePayment": "Đóng thanh toán",
@@ -189,95 +179,6 @@
       "cancelled": "Đã hủy"
     },
     "loadError": "Không thể tải đơn hiện tại"
-  },
-  "ai": {
-    "banner": {
-      "eyebrow": "Trợ lý AI",
-      "title": "Để AI gợi ý đơn phù hợp cho bàn của bạn.",
-      "message": "Cho tôi biết khẩu vị, mức độ đói và nhu cầu ăn uống. Tôi sẽ chọn thực đơn phù hợp từ bếp hôm nay.",
-      "cta": "Nhận gợi ý AI"
-    },
-    "moods": {
-      "comfort": {
-        "label": "Ấm áp",
-        "hint": "Quen thuộc & dễ ăn"
-      },
-      "adventure": {
-        "label": "Bất ngờ",
-        "hint": "Hương vị mới lạ"
-      },
-      "light": {
-        "label": "Thanh nhẹ",
-        "hint": "Tươi mát & sáng vị"
-      }
-    },
-    "appetites": {
-      "light": "Ăn nhẹ",
-      "balanced": "Vừa đủ",
-      "feast": "Ăn thật đã"
-    },
-    "dietary": {
-      "noPreference": "Không yêu cầu",
-      "vegetarian": "Món chay",
-      "noSeafood": "Không hải sản",
-      "noAlcohol": "Không cồn"
-    },
-    "page": {
-      "backToMenu": "Quay lại thực đơn",
-      "eyebrow": "Trợ lý thực đơn AI",
-      "titleLine1": "Tạo thực đơn",
-      "titleLine2": "cho bàn của bạn.",
-      "description": "Chọn khẩu vị, mức độ đói và sở thích. AI sẽ biến chúng thành gợi ý phù hợp từ bếp hôm nay.",
-      "under30Sec": "Dưới 30 giây",
-      "tailoredPicks": "Gợi ý cá nhân",
-      "step01": "Bước 01",
-      "cravingTitle": "Bạn đang muốn ăn gì?",
-      "pickOne": "Chọn một",
-      "yourTable": "Bàn của bạn",
-      "guestQuestion": "Có bao nhiêu khách?",
-      "decreaseGuests": "Giảm số khách",
-      "increaseGuests": "Tăng số khách",
-      "hungerQuestion": "Bạn đói mức nào?",
-      "preferencesTitle": "Có sở thích nào không?",
-      "noteLabel": "Thêm ghi chú cho AI",
-      "notePlaceholder": "Ví dụ: không quá cay, một món để chia sẻ, không đồ sống...",
-      "composing": "Đang soạn thực đơn...",
-      "create": "Tạo thực đơn phù hợp",
-      "curated": "Chọn từ bếp hôm nay",
-      "selectionEyebrow": "Gợi ý từ AI",
-      "selectionTitle": "Thực đơn dành cho bạn",
-      "resultSummary_one": "{{count}} món · Phù hợp cho {{guestCount}} khách",
-      "resultSummary_other": "{{count}} món · Phù hợp cho {{guestCount}} khách",
-      "noMatches": "Không tìm thấy món phù hợp",
-      "refresh": "Làm mới gợi ý",
-      "viewItem": "Xem {{name}}",
-      "add": "Thêm",
-      "estimatedTotal": "Tổng thực đơn dự kiến",
-      "beforeTax": "Chưa gồm thuế",
-      "portionsMayVary": "Khẩu phần có thể thay đổi",
-      "noSuitableTitle": "Không có món phù hợp",
-      "emptyMessage": "Hãy đổi sở thích và hỏi AI lại nhé.",
-      "followUpLabel": "Tiếp tục trò chuyện với AI",
-      "followUpPlaceholder": "Hỏi đồ uống, đổi món hoặc tinh chỉnh thực đơn...",
-      "sendMessage": "Gửi tin nhắn cho AI"
-    },
-    "roles": {
-      "perfectPairing": "Kết hợp hoàn hảo",
-      "startWith": "Bắt đầu với",
-      "tableFavorite": "Món được yêu thích",
-      "mainMoment": "Món chính nổi bật"
-    },
-    "errors": {
-      "noMatch": "Rất tiếc, chi nhánh này hiện không có món phù hợp với yêu cầu của bạn.",
-      "unavailable": "Gợi ý AI hiện chưa khả dụng. Vui lòng thử lại.",
-      "chatUnavailable": "Chat AI hiện chưa khả dụng. Vui lòng thử lại.",
-      "noBetterMatch": "Tôi chưa tìm được món phù hợp hơn trong thực đơn hôm nay cho yêu cầu này."
-    },
-    "prompt": {
-      "responseLanguage": "Hãy trả lời bằng tiếng Việt.",
-      "tailoredFlavor": "khẩu vị phù hợp",
-      "noAdditionalNote": "Khách không có ghi chú bổ sung."
-    }
   },
   "guest": {
     "tableReady": "Bàn của bạn đã sẵn sàng",

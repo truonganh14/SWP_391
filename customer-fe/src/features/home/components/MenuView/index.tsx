@@ -6,9 +6,7 @@ import MenuItemCard from "../MenuItemCard";
 import { useLocation, useParams } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
-import URL from "@/constants/url";
 import type { MenuCategory, MenuFilters as MenuFiltersValue, MenuItem } from "../../types/menu.type";
-import AISuggestionBanner from "../AISuggestionBanner";
 import type { Table } from "@/types/table.type";
 import { useState } from "react";
 
@@ -60,7 +58,6 @@ export default function MenuView({
   routeSearchParams.set("roomId", table.roomId);
   routeSearchParams.set("tableId", table.tableId);
   const routeSearch = `?${routeSearchParams.toString()}`;
-  const aiSuggestionTarget = { pathname: URL.AiSuggestion, search: routeSearch };
   const getItemDetailTarget = (itemId: string) => ({
     pathname: restaurantId && branchId
       ? `/customer/menu/${restaurantId}/${branchId}/item/${itemId}`
@@ -110,8 +107,6 @@ export default function MenuView({
               onReset={onResetFilters}
             />
           )}
-
-          <AISuggestionBanner aiSuggestionTarget={aiSuggestionTarget} />
 
           <section className="flex flex-col gap-3.5 px-4 pb-5 pt-5">
             <div className="flex items-end justify-between gap-4">

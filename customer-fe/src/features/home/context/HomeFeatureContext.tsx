@@ -49,11 +49,16 @@ export function HomeFeatureProvider({ children }: { children: ReactNode }) {
   const handleOrderCreated = useCallback(() => {
     // Server da tru cac mon vua dat khoi gio chung; mon khach khac vua them van giu lai.
     void syncCart();
-    navigate({ pathname: URL.Orders, search: location.search });
-  }, [location.search, navigate, syncCart]);
+    // Giu du restaurantId/branchId tren URL (giong useHomeNavigation), neu khong trang Don hang mat ban.
+    const search = new URLSearchParams(location.search);
+    search.set("restaurantId", session.restaurantId);
+    search.set("branchId", session.branchId);
+    search.set("roomId", session.roomId);
+    search.set("tableId", session.tableId);
+    navigate({ pathname: URL.Orders, search: "?" + search.toString() });
+  }, [location.search, navigate, syncCart, session.restaurantId, session.branchId, session.roomId, session.tableId]);
   const orders = useCustomerOrders(session.tableId, hasGuestAuth, {
     onOrderCreated: handleOrderCreated,
-    syncOnOrderPaid: false,
   });
 
   const syncSession = useCallback((nextSession: CustomerSession) => {

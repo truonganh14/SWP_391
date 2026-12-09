@@ -127,18 +127,9 @@
     "pendingOrder": "Pending order",
     "editOrderTitle": "Edit #{{id}}",
     "closeEditOrder": "Close edit order",
-    "editHint": "Existing items can only be reduced, with a minimum quantity of 1. Use + to create a new order for that dish.",
+    "editHint": "Items not yet cooking can be reduced (minimum 1) or removed. To add more, order again from the menu.",
     "originally": "Originally x{{count}}",
     "decreaseItem": "Decrease {{name}}",
-    "increaseItem": "Increase {{name}}",
-    "createNewOrderForItem": "Create a new order for {{name}}",
-    "createNewOrderTitle": "Create new order?",
-    "createNewOrderDescription": "This will create a new order with {{count}} x {{name}} instead of increasing the existing item.",
-    "newOrderQuantity": "New order quantity: x{{count}}",
-    "newOrderNote": "Note for the new order",
-    "confirmCreateNewOrder": "Create order",
-    "createItemSuccess": "Created a new order for {{name}}",
-    "createItemError": "Could not create a new order. Please try again.",
     "itemNote": "Item note",
     "itemNotePlaceholder": "Less spicy, no onions...",
     "deleteItem": "Delete item",
@@ -150,7 +141,6 @@
     "saveChanges": "Save changes",
     "updateSuccess": "Order updated successfully",
     "updateError": "Could not update order. Please try again.",
-    "editUnavailable": "This order can no longer be edited because an item is cooking.",
     "checkoutPay": "Pay now",
     "checkoutReady": "Ready for checkout",
     "closePayment": "Close payment",
@@ -189,95 +179,6 @@
       "cancelled": "Cancelled"
     },
     "loadError": "Could not load current orders"
-  },
-  "ai": {
-    "banner": {
-      "eyebrow": "AI concierge",
-      "title": "Let AI build the right order for your table.",
-      "message": "Tell me the mood, appetite, and dietary needs. I will shape a focused menu from today's kitchen.",
-      "cta": "Get AI suggestions"
-    },
-    "moods": {
-      "comfort": {
-        "label": "Comfort",
-        "hint": "Warm & familiar"
-      },
-      "adventure": {
-        "label": "Surprise me",
-        "hint": "Bold new flavors"
-      },
-      "light": {
-        "label": "Fresh",
-        "hint": "Bright & vibrant"
-      }
-    },
-    "appetites": {
-      "light": "A little",
-      "balanced": "Just right",
-      "feast": "Let's feast"
-    },
-    "dietary": {
-      "noPreference": "No preference",
-      "vegetarian": "Vegetarian",
-      "noSeafood": "No seafood",
-      "noAlcohol": "No alcohol"
-    },
-    "page": {
-      "backToMenu": "Back to menu",
-      "eyebrow": "AI menu concierge",
-      "titleLine1": "Build a menu",
-      "titleLine2": "around your table.",
-      "description": "Pick the mood, appetite, and preferences. We'll turn them into a focused suggestion for today's kitchen.",
-      "under30Sec": "Under 30 sec",
-      "tailoredPicks": "Tailored picks",
-      "step01": "Step 01",
-      "cravingTitle": "What are you craving?",
-      "pickOne": "Pick one",
-      "yourTable": "Your table",
-      "guestQuestion": "How many guests?",
-      "decreaseGuests": "Decrease guest count",
-      "increaseGuests": "Increase guest count",
-      "hungerQuestion": "How hungry are you?",
-      "preferencesTitle": "Any preferences?",
-      "noteLabel": "Add a note for AI",
-      "notePlaceholder": "Example: something not too spicy, one dish for sharing, no raw food...",
-      "composing": "Composing your menu...",
-      "create": "Create my perfect menu",
-      "curated": "Curated from today's kitchen",
-      "selectionEyebrow": "Your AI selection",
-      "selectionTitle": "A menu made for you",
-      "resultSummary_one": "{{count}} dish · Perfect for {{guestCount}}",
-      "resultSummary_other": "{{count}} dishes · Perfect for {{guestCount}}",
-      "noMatches": "No matching dishes found",
-      "refresh": "Refresh suggestions",
-      "viewItem": "View {{name}}",
-      "add": "Add",
-      "estimatedTotal": "Estimated menu total",
-      "beforeTax": "Before tax",
-      "portionsMayVary": "Portions may vary",
-      "noSuitableTitle": "No suitable dishes found",
-      "emptyMessage": "Try changing your preferences and asking AI again.",
-      "followUpLabel": "Continue chatting with AI",
-      "followUpPlaceholder": "Ask for drinks, swap a dish, or refine the menu...",
-      "sendMessage": "Send message to AI"
-    },
-    "roles": {
-      "perfectPairing": "Perfect pairing",
-      "startWith": "Start with",
-      "tableFavorite": "Table favorite",
-      "mainMoment": "Main moment"
-    },
-    "errors": {
-      "noMatch": "Sorry, this branch does not currently have dishes that match your request.",
-      "unavailable": "AI suggestions are unavailable right now. Please try again.",
-      "chatUnavailable": "AI chat is unavailable right now. Please try again.",
-      "noBetterMatch": "I could not find a better match from today's menu for that follow-up."
-    },
-    "prompt": {
-      "responseLanguage": "Respond in English.",
-      "tailoredFlavor": "tailored flavor",
-      "noAdditionalNote": "No additional note from the guest."
-    }
   },
   "guest": {
     "tableReady": "Your table is ready",

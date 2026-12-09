@@ -9,7 +9,6 @@ import CartPage from "@/features/cart";
 import HomePage from "@/features/home";
 import { HomeFeatureProvider } from "@/features/home/context/HomeFeatureContext";
 import OrdersPage from "@/features/orders";
-import SuggestionPage from "@/features/suggestions";
 import MenuDetailPage from "@/features/menu-detail";
 
 const publicRoutes: ItemRouteType[] = [
@@ -31,11 +30,6 @@ const publicRoutes: ItemRouteType[] = [
   {
     key: URL.Cart,
     element: <CartPage />,
-    layout: "default",
-  },
-  {
-    key: URL.AiSuggestion,
-    element: <SuggestionPage />,
     layout: "default",
   },
   {

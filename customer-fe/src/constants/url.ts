@@ -3,7 +3,6 @@ const URL = {
   Login: "/login",
   Orders: "/orders",
   Cart: "/cart",
-  AiSuggestion: "/menu/ai-suggestion",
   MenuDetail: "/menu/:itemId",
 
   CustomerMenu: "/customer/menu/:restaurantId/:branchId",
