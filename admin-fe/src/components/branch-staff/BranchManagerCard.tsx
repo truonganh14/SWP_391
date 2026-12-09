@@ -1,4 +1,4 @@
-import { Shield, UserPlus, Users } from "lucide-react";
+import { Shield } from "lucide-react";
 import type { AdminProfile } from "../../auth";
 import {
   accountStatusLabel,
@@ -47,11 +47,11 @@ export default function BranchManagerCard({
   const hasManager = managers.length > 0;
 
   return (
-    <section className="surface bs-card" aria-labelledby="bs-manager-heading">
-      <div className="bs-card-head">
-        <div className="bs-card-title-wrap">
-          <span className="bs-stat-icon bs-tone-amber" aria-hidden="true">
-            <Shield size={20} />
+    <section className="bs-card bs-card-compact" aria-labelledby="bs-manager-heading">
+      <div className="bs-card-head bs-card-head-center">
+        <div className="bs-manager-head-left">
+          <span className="bs-manager-shield" aria-hidden="true">
+            <Shield size={18} />
           </span>
           <div>
             <h3 id="bs-manager-heading">Quản lý chi nhánh</h3>
@@ -71,34 +71,34 @@ export default function BranchManagerCard({
               <>
                 <button
                   type="button"
-                  className="button"
+                  className="button bs-btn-soft"
                   onClick={() => onChangeManager(managers[0])}
                 >
-                  <Users size={16} aria-hidden="true" /> Đổi quản lý
-                </button>
-                <button
-                  type="button"
-                  className="button"
-                  onClick={onCreateManager}
-                >
-                  <UserPlus size={16} aria-hidden="true" /> Tạo tài khoản quản lý
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="button"
-                  onClick={onAssignManager}
-                >
-                  <Users size={16} aria-hidden="true" /> Gán quản lý có sẵn
+                  Đổi manager
                 </button>
                 <button
                   type="button"
                   className="button primary"
                   onClick={onCreateManager}
                 >
-                  <UserPlus size={16} aria-hidden="true" /> Tạo tài khoản quản lý
+                  Tạo tài khoản manager
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="button bs-btn-soft"
+                  onClick={onAssignManager}
+                >
+                  Gán manager có sẵn
+                </button>
+                <button
+                  type="button"
+                  className="button primary"
+                  onClick={onCreateManager}
+                >
+                  Tạo tài khoản manager
                 </button>
               </>
             )}
@@ -138,7 +138,6 @@ export default function BranchManagerCard({
                   <div className="bs-manager-meta">
                     <span>{manager.email}</span>
                     {manager.phone && <span>{manager.phone}</span>}
-                    <span className="bs-mono">ID: {manager.userId}</span>
                   </div>
                 </div>
               </div>
