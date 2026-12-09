@@ -219,6 +219,10 @@ export default function BranchStaffPageClient({
       })
       .then((result) => {
         if (controller.signal.aborted) return;
+        if (staffPage > 1 && result.items.length === 0 && result.pagination.total > 0) {
+          setStaffPage(Math.max(1, result.pagination.totalPages));
+          return;
+        }
         setStaffResult(result);
         setStaffLoading(false);
       })
@@ -265,6 +269,10 @@ export default function BranchStaffPageClient({
       })
       .then((result) => {
         if (controller.signal.aborted) return;
+        if (kdsPage > 1 && result.items.length === 0 && result.pagination.total > 0) {
+          setKdsPage(Math.max(1, result.pagination.totalPages));
+          return;
+        }
         setKdsResult(result);
         setKdsError("");
         setKdsIsNetworkError(false);
@@ -483,6 +491,7 @@ export default function BranchStaffPageClient({
       if (latest) {
         const partial = latest;
         setDetailMember((prev) => (prev?.userId === partial.userId ? partial : prev));
+        setModal((prev) => (prev?.kind === "edit" && prev.member.userId === partial.userId ? { ...prev, member: partial } : prev));
         refreshAll();
       }
       if (failure instanceof BranchStaffApiError && failure.status === 401) expire();

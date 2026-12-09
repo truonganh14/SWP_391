@@ -555,11 +555,18 @@
   border: 1px solid transparent;
 }
 
-.bs-menu-dropdown .dropdown-panel {
+.bs-menu-dropdown .dropdown-panel,
+.bs-menu-dropdown-panel {
   min-width: 196px;
   max-width: min(240px, calc(100vw - 24px));
   padding: 6px;
-  z-index: 25;
+  z-index: 50;
+}
+
+.bs-menu-dropdown-panel.dropdown-panel-portal {
+  position: fixed;
+  inset: auto;
+  overflow-y: auto;
 }
 
 .bs-menu-dropdown .dropdown-panel-up {
