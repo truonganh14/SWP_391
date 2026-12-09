@@ -52,7 +52,17 @@ $env:SPRING_PROFILES_ACTIVE = 'dev,atlas'
 .\mvnw.cmd spring-boot:run
 ```
 
-Profile `dev` bật CORS cho Admin Frontend. Trong terminal thứ hai, chạy `npm.cmd run dev` từ `admin-fe`, rồi mở `http://localhost:3001`. Xem trạng thái MongoDB tại `http://localhost:3800/actuator/health/readiness`. Sau khi khởi động lại Windows, nhập lại URI trong terminal backend nếu phiên chạy chưa được cấp biến môi trường.
+Profile `dev` bật CORS cho Admin Frontend. Trong terminal thứ hai, chạy `npm.cmd run dev` từ `admin-fe`, rồi mở `http://localhost:3001`.
+
+Trước lần chạy đầu, tạo file cấu hình riêng cho máy từ file mẫu. Vite không đọc `.env.example`, và các file `.env.*.local` không được commit (đã có trong `.gitignore`):
+
+```powershell
+Copy-Item admin-fe\.env.example admin-fe\.env.development.local
+```
+
+File này cần `VITE_API_BASE_URL` (backend) và `VITE_CUSTOMER_BASE_URL` (Customer Frontend, dùng để tạo mã QR bàn). Sửa giá trị trong file nếu máy bạn chạy cổng khác.
+
+Xem trạng thái MongoDB tại `http://localhost:3800/actuator/health/readiness`. Sau khi khởi động lại Windows, nhập lại URI trong terminal backend nếu phiên chạy chưa được cấp biến môi trường.
 
 Để xác minh Atlas từ backend, chạy lệnh sau trong terminal đã đặt `MONGODB_URI`:
 
