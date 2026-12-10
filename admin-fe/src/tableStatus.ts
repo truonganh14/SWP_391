@@ -27,6 +27,7 @@ export type TableStatusTrigger =
   | "BRANCH_STATUS_CHANGED"
   | "GUEST_SESSION_OPENED"
   | "GUEST_SESSION_CLOSED"
+  | "ORDER_CREATED"
   | "PAYMENT_SUCCEEDED";
 
 export interface TableStatusItem {

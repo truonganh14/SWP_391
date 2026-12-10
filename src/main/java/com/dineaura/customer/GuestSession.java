@@ -24,6 +24,7 @@ public class GuestSession extends BaseDocument {
     private String tableId;
 
     private Integer priority;
+    private Boolean hasOrder = false;
     private Instant endedAt;
 
     public boolean open() {

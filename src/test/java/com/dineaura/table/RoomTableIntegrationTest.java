@@ -337,6 +337,10 @@ class RoomTableIntegrationTest {
         String route = TABLES + "change-availability";
         Map<String, ?> unavailable = Map.of("tableId", a.table().getId(), "isAvailable", false);
         Map<String, ?> available = Map.of("tableId", a.table().getId(), "isAvailable", true);
+        mongo.insert(new Document("_id", new ObjectId()).append("restaurantId", new ObjectId(a.id()))
+                .append("branchId", new ObjectId(a.branch().getId()))
+                .append("tableId", new ObjectId(a.table().getId())).append("createdAt", new java.util.Date())
+                .append("endedAt", null), "guestsessions");
         error(send("PUT", route, a.owner(), Map.of("tableId", a.table().getId(), "isAvailable", "false")), 400);
         error(send("PUT", route, staff, Map.of("tableId", b.table().getId(), "isAvailable", true)), 404);
         assertThat(data(send("PUT", route, staff, unavailable), 200).path("isActive").asBoolean()).isTrue();
@@ -345,6 +349,9 @@ class RoomTableIntegrationTest {
         assertThat(mongo.count(scope, "guestsessions")).isEqualTo(1);
         Document session = mongo.findOne(scope, Document.class, "guestsessions");
         assertThat(session.getObjectId("restaurantId")).isEqualTo(new ObjectId(a.id()));
+        assertThat(session.getBoolean("hasOrder")).isFalse();
+        assertThat(app.getBean(TableStatusService.class).tableStatus(a.branch().getId(), a.table().getId()).tableStatus())
+                .isEqualTo(TableStatus.UNAVAILABLE);
         ObjectId order = new ObjectId();
         mongo.insert(new Document("_id", order).append("restaurantId", new ObjectId(a.id()))
                 .append("branchId", new ObjectId(a.branch().getId())).append("guestSessionId", session.getObjectId("_id")),

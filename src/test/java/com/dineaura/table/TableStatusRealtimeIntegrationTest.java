@@ -186,15 +186,15 @@ class TableStatusRealtimeIntegrationTest {
             });
             assertThat(errorLatch.await(3, TimeUnit.SECONDS)).isTrue();
 
-            // 1. Open GuestSession -> both Owner & Manager receive TABLE_OCCUPIED; Tenant B receives nothing
+            // 1. Opening a guest session holds the table but does not mark it OCCUPIED before an order.
             tableStatusService.openGuestSessionForTable(a.restaurantId(), a.branch().getId(), a.table().getId());
             TableStatusEvent ownerOccupied = ownerEvents.poll(4, TimeUnit.SECONDS);
             TableStatusEvent managerOccupied = managerEvents.poll(4, TimeUnit.SECONDS);
             assertThat(ownerOccupied).isNotNull();
             assertThat(managerOccupied).isNotNull();
             assertThat(ownerOccupied.eventId()).isEqualTo(managerOccupied.eventId());
-            assertThat(ownerOccupied.eventType()).isEqualTo(TableStatusEventType.TABLE_OCCUPIED);
-            assertThat(ownerOccupied.tableStatus()).isEqualTo(TableStatus.OCCUPIED);
+            assertThat(ownerOccupied.eventType()).isEqualTo(TableStatusEventType.TABLE_STATUS_CHANGED);
+            assertThat(ownerOccupied.tableStatus()).isEqualTo(TableStatus.UNAVAILABLE);
             assertThat(ownerOccupied.guestSessionId()).isNotBlank();
             assertThat(ownerOccupied.version()).isEqualTo(1L);
             assertThat(tenantBEvents.poll(300, TimeUnit.MILLISECONDS)).isNull();
@@ -273,7 +273,7 @@ class TableStatusRealtimeIntegrationTest {
     }
 
     @Test
-    void concurrentQrScansCreateOnlyOneOpenGuestSessionAndEmitOneOccupiedEvent() throws Exception {
+    void concurrentQrScansCreateOneOpenGuestSessionWithoutMarkingTableOccupied() throws Exception {
         WebSocketStompClient client = stompClient();
         StompSession session = connect(client, jwt.accessToken(a.owner()));
         try {
@@ -296,7 +296,8 @@ class TableStatusRealtimeIntegrationTest {
 
             TableStatusEvent onlyEvent = events.poll(4, TimeUnit.SECONDS);
             assertThat(onlyEvent).isNotNull();
-            assertThat(onlyEvent.eventType()).isEqualTo(TableStatusEventType.TABLE_OCCUPIED);
+            assertThat(onlyEvent.eventType()).isEqualTo(TableStatusEventType.TABLE_STATUS_CHANGED);
+            assertThat(onlyEvent.tableStatus()).isEqualTo(TableStatus.UNAVAILABLE);
             assertThat(events.poll(400, TimeUnit.MILLISECONDS)).isNull();
         } finally {
             if (session.isConnected()) session.disconnect();

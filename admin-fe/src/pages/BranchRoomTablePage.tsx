@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, CircleCheck, Ellipsis, LayoutGrid, Plus, QrCode, Search, UsersRound } from "lucide-react";
+import { Building2, CircleCheck, Ellipsis, LayoutGrid, Plus, QrCode, Search, UsersRound } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { BranchApiError, branchErrorMessage } from "../branch";
@@ -12,16 +12,16 @@ import type { RoomWithTables, Table } from "../roomTable";
 import { copyTextToClipboard, downloadTableQrPng } from "../services/tableQrService";
 import { analyzeQrScope, customerQrBase, resolveQrRestaurant, tableQrEntries } from "../tableQr";
 import type { QrScope, TableQrEntry } from "../tableQr";
+import { tableStatusService } from "../tableStatus";
 import "../roomTable.css";
 
-function Summary({ rooms, active }: { rooms: RoomWithTables[]; active: boolean }) {
+function Summary({ rooms, active, occupied }: { rooms: RoomWithTables[]; active: boolean; occupied?: number }) {
   const all = rooms.flatMap(({ tables }) => tables);
   const operating = rooms.reduce((total, room) => total + room.tables.filter((table) => tableOperates(room, table, active)).length, 0);
   const available = rooms.reduce((total, room) => total + room.tables.filter((table) => tableIsFree(room, table, active)).length, 0);
   const stats = [
     { title: "Tổng số bàn", icon: LayoutGrid, value: all.length, note: `${operating} đang hoạt động`, tone: "total" },
-    { title: "Đang có khách", icon: UsersRound, note: "Chưa có dữ liệu trạng thái", tone: "occupied" },
-    { title: "Đã đặt trước", icon: CalendarDays, note: "Chưa có dữ liệu trạng thái", tone: "reserved" },
+    { title: "Đang có khách", icon: UsersRound, value: occupied, note: occupied == null ? "Chưa có dữ liệu trạng thái" : "Bàn đang phục vụ", tone: "occupied" },
     { title: "Đang trống", icon: CircleCheck, value: available, note: "Bàn sẵn sàng phục vụ", tone: "free" },
   ];
   return <div className="branch-summary room-table-summary">
@@ -123,6 +123,7 @@ export default function BranchRoomTablePage() {
     [role, restaurant, branch, userRestaurantId],
   );
   const [rooms, setRooms] = useState<RoomWithTables[]>();
+  const [occupiedCount, setOccupiedCount] = useState<number>();
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [showHidden, setShowHidden] = useState(false);
@@ -140,12 +141,22 @@ export default function BranchRoomTablePage() {
     const controller = new AbortController();
     const { signal } = controller;
     setRooms(undefined);
+    setOccupiedCount(undefined);
     setLoadError("");
     void (async () => {
       try {
         const api = roomTableService(token, signal);
-        const [roomList, tableGroups] = await Promise.all([api.rooms(branch.id), api.tables(branch.id)]);
-        if (!signal.aborted) setRooms(joinRoomTables(branch, roomList, tableGroups));
+        const snapshotRequest = tableStatusService.snapshot(token, signal, branch.id).catch((failure: unknown) => {
+          if (failure instanceof BranchApiError && failure.status === 401) expire();
+          return undefined;
+        });
+        const [roomList, tableGroups, snapshot] = await Promise.all([
+          api.rooms(branch.id), api.tables(branch.id), snapshotRequest,
+        ]);
+        if (!signal.aborted) {
+          setRooms(joinRoomTables(branch, roomList, tableGroups));
+          setOccupiedCount(snapshot?.summary.occupied);
+        }
       } catch (failure) {
         if (signal.aborted) return;
         if (failure instanceof BranchApiError && failure.status === 401) expire();
@@ -160,6 +171,7 @@ export default function BranchRoomTablePage() {
 
   function refresh() {
     setRooms(undefined);
+    setOccupiedCount(undefined);
     setLoadError("");
     setAttempt((value) => value + 1);
   }
@@ -256,7 +268,7 @@ export default function BranchRoomTablePage() {
       <div className="branch-skeleton" aria-hidden="true" />
       <div className="rt-table-grid" aria-hidden="true">{[1, 2, 3].map((item) => <div className="branch-skeleton" key={item} />)}</div>
     </div> : <>
-      <Summary rooms={rooms} active={branchActive} />
+      <Summary rooms={rooms} active={branchActive} occupied={occupiedCount} />
       <div className="rt-toolbar">
         <div className="branch-search"><Search size={18} aria-hidden="true" />
           <input type="search" aria-label="Tìm khu vực hoặc bàn" placeholder="Tìm khu vực hoặc bàn…" value={query} onChange={(event) => setQuery(event.target.value)} />

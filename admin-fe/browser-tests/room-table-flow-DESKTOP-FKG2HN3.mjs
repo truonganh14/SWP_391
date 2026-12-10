@@ -111,7 +111,7 @@ try {
   await stat("Tổng số bàn").filter({ hasText: /^2$/ }).waitFor();
   assert.equal(await stat("Đang trống").textContent(), "2");
   assert.equal(await stat("Đang có khách").textContent(), "—");
-  assert.equal(await stat("Đã đặt trước").textContent(), "—");
+  assert.equal(await stat("Đã đặt trước").count(), 0);
   await card("Bàn 01").getByText("Chưa tạo mã QR").waitFor();
 
   await menu("Bàn 01", "Chỉnh sửa bàn");

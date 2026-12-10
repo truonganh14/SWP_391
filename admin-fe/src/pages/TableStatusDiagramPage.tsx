@@ -432,8 +432,6 @@ export default function TableStatusDiagramPage({
     { key: "ALL", label: "Tất cả", count: summary.totalTables, tone: "all" },
     { key: "OCCUPIED", label: "Có khách", count: summary.occupied, tone: "occupied" },
     { key: "AVAILABLE", label: "Trống", count: summary.available, tone: "available" },
-    { key: "UNAVAILABLE", label: "Không khả dụng", count: summary.unavailable, tone: "unavailable" },
-    { key: "DISABLED", label: "Vô hiệu hóa", count: summary.disabled, tone: "disabled" },
   ];
 
   const isFiltered = selectedRoomId !== "ALL" || statusFilter !== "ALL" || debouncedSearch.trim().length > 0;
