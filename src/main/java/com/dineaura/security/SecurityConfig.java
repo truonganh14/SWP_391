@@ -49,6 +49,7 @@ public class SecurityConfig {
                                 "/actuator/health/readiness", "/actuator/health/mongo").permitAll()
                         // WF4: API khach tai ban. Route can phien ban do GuestAuthInterceptor kiem tra token guest.
                         .requestMatchers("/api/customer/**").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/payments/casso/webhook").permitAll()
                         // Socket.IO (long-polling + websocket): tu xac thuc bang auth.token trong SocketServer.
                         .requestMatchers("/socket.io/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
