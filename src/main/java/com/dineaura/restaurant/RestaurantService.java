@@ -85,12 +85,12 @@ public class RestaurantService {
             throw failure;
         }
         linkOwner(ownerId, restaurant.getId());
-        return RestaurantResponse.from(restaurant, 0);
+        return response(restaurant, 0);
     }
 
     public RestaurantResponse owned() {
         Restaurant restaurant = currentRestaurant(ownerId());
-        return RestaurantResponse.from(restaurant, tenants.getAccessibleBranchIds().size());
+        return response(restaurant, tenants.getAccessibleBranchIds().size());
     }
 
     public DefaultBankAccountResponse defaultBankAccount() {
@@ -145,13 +145,25 @@ public class RestaurantService {
             if (result == null) {
                 throw notFound();
             }
-            return RestaurantResponse.from(result, visibleBranchCount);
+            return response(result, visibleBranchCount);
         } catch (DuplicateKeyException failure) {
             if (slug != null && restaurants.existsBySlug(slug)) {
                 throw slugTaken();
             }
             throw failure;
         }
+    }
+
+    private RestaurantResponse response(Restaurant restaurant, int visibleBranchCount) {
+        Integer branchLimit = null;
+        String subscriptionId = restaurant.getSubscriptionId();
+        if (subscriptionId != null && ObjectId.isValid(subscriptionId)) {
+            Document plan = mongo.findById(new ObjectId(subscriptionId), Document.class, StarterSubscription.COLLECTION);
+            if (plan != null && plan.get("numberOfBranch") instanceof Number limit) {
+                branchLimit = limit.intValue();
+            }
+        }
+        return RestaurantResponse.from(restaurant, visibleBranchCount, branchLimit);
     }
 
     private String ownerId() {
