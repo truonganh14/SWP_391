@@ -64,7 +64,7 @@ export interface RevenueTrendData {
 }
 
 export interface TopSellingItem {
-  itemId: string;
+  itemId: string | null;
   name: string;
   quantity: number;
   revenue: number;
@@ -145,7 +145,7 @@ export const ANALYTICS_GROUP_OPTIONS: readonly { key: AnalyticsGroupBy; label: s
 ] as const;
 
 export const HEATMAP_DAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] as const;
-export const HEATMAP_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22] as const;
+export const HEATMAP_HOURS = Array.from({ length: 24 }, (_, hour) => hour);
 
 export const BRANCH_CHART_COLORS = [
   "#C14618",

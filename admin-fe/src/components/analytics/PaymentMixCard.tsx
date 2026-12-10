@@ -3,6 +3,8 @@ import { formatCurrency } from "../../analytics";
 import type { PaymentMixData, SectionStatus } from "../../analytics";
 import AnalyticsSectionShell from "./AnalyticsSectionShell";
 
+const formatShare = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 1 });
+
 interface Props {
   currency: string;
   status: SectionStatus;
@@ -33,7 +35,7 @@ export default function PaymentMixCard({ currency, status, data, errorMessage, o
       {data && (
         <div className="an-donut-layout">
           <svg width="150" height="150" viewBox="0 0 150 150" role="img" aria-label="Biểu đồ cơ cấu thanh toán">
-            <circle cx="75" cy="75" r="54" fill="none" stroke="#3E6EA6" strokeWidth="22" />
+            <circle cx="75" cy="75" r="54" fill="none" stroke={data.totalCollected > 0 ? "#3E6EA6" : "#eee5dc"} strokeWidth="22" />
             <circle
               cx="75"
               cy="75"
@@ -54,13 +56,13 @@ export default function PaymentMixCard({ currency, status, data, errorMessage, o
             <li className="an-legend-row">
               <span><i className="an-dot" style={{ background: "#C14618" }} />Tiền mặt</span>
               <span>
-                <strong>{formatCurrency(data.cashAmount, currency)}</strong> ({data.cashPercent.toFixed(1)}%)
+                <strong>{formatCurrency(data.cashAmount, currency)}</strong> ({formatShare.format(data.cashPercent)}%)
               </span>
             </li>
             <li className="an-legend-row">
               <span><i className="an-dot" style={{ background: "#3E6EA6" }} />Chuyển khoản</span>
               <span>
-                <strong>{formatCurrency(data.transferAmount, currency)}</strong> ({data.transferPercent.toFixed(1)}%)
+                <strong>{formatCurrency(data.transferAmount, currency)}</strong> ({formatShare.format(data.transferPercent)}%)
               </span>
             </li>
           </ul>

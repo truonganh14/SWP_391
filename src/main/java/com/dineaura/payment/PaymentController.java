@@ -39,6 +39,7 @@ class PaymentController {
     private final PaymentRepository payments;
     private final GuestSessionRepository sessions;
     private final PaymentRevenueService reports;
+    private final BranchAnalyticsService branchAnalytics;
     private final MongoTemplate mongo;
 
     record Cash(@Positive long received, @Positive long expectedTotal) {}
@@ -110,6 +111,21 @@ class PaymentController {
                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return ApiResponse.ok(reports.report(user, branchId, from, to));
+    }
+
+    @GetMapping("/branches/{branchId}/analytics")
+    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    Object branchReport(@PathVariable String branchId, @RequestParam(defaultValue = "7d") String period) {
+        return ApiResponse.ok(branchAnalytics.report(branchId, period));
+    }
+
+    @GetMapping("/branches/{branchId}/analytics/cell-payments")
+    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    Object branchCellPayments(@PathVariable String branchId,
+                              @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                              @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                              @RequestParam int dayIndex, @RequestParam int hour) {
+        return ApiResponse.ok(branchAnalytics.cellPayments(branchId, from, to, dayIndex, hour));
     }
 
     private GuestSession session(String id) {

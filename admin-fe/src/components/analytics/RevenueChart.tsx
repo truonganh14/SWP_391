@@ -11,6 +11,7 @@ interface Props {
   data?: RevenueTrendData | null;
   errorMessage?: string;
   onRetry?: () => void;
+  branchView?: boolean;
 }
 
 export default function RevenueChart({
@@ -20,6 +21,7 @@ export default function RevenueChart({
   data,
   errorMessage,
   onRetry,
+  branchView = false,
 }: Props) {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const isLine = groupBy === "day";
@@ -38,9 +40,9 @@ export default function RevenueChart({
   return (
     <AnalyticsSectionShell
       title="Xu hướng doanh thu"
-      subtitle={isLine ? "Biểu đồ đường theo ngày (so sánh kỳ trước)" : "Biểu đồ cột theo tuần/tháng (so sánh kỳ trước)"}
-      icon={isLine ? <TrendingUp size={17} aria-hidden="true" /> : <BarChart3 size={17} aria-hidden="true" />}
-      badge={
+      subtitle={branchView ? "Theo kỳ đã chọn" : isLine ? "Biểu đồ đường theo ngày (so sánh kỳ trước)" : "Biểu đồ cột theo tuần/tháng (so sánh kỳ trước)"}
+      icon={branchView ? undefined : isLine ? <TrendingUp size={17} aria-hidden="true" /> : <BarChart3 size={17} aria-hidden="true" />}
+      badge={branchView ? undefined :
         status === "pending_backend"
           ? <span className="an-badge an-badge-pending">Chờ API WF5</span>
           : <span className="an-badge">{isLine ? "LineChart" : "BarChart"}</span>
@@ -55,24 +57,26 @@ export default function RevenueChart({
         <>
           <div className="an-mini-stats">
             <div className="an-mini-stat">
-              <span>Tổng doanh thu</span>
+              <span>Doanh thu</span>
               <strong>{formatCurrency(data.totalRevenue, currency)}</strong>
             </div>
             <div className="an-mini-stat">
-              <span>Số hóa đơn</span>
+              <span>Hóa đơn</span>
               <strong>{data.paidOrders.toLocaleString("vi-VN")}</strong>
             </div>
             <div className="an-mini-stat">
               <span>Trung bình / hóa đơn</span>
               <strong>{formatCurrency(data.averageOrderValue, currency)}</strong>
             </div>
-            <div className="an-mini-stat">
+            {!branchView && <div className="an-mini-stat">
               <span>So với kỳ trước</span>
               <strong>{formatPercentDelta(data.changePercent)}</strong>
-            </div>
+            </div>}
           </div>
 
-          <div className="an-chart-wrap" onMouseLeave={() => setHoveredIndex(null)}>
+          {branchView && data.paidOrders === 0 ? (
+            <p className="an-chart-empty">Chưa có dữ liệu doanh thu trong kỳ này.</p>
+          ) : <div className="an-chart-wrap" onMouseLeave={() => setHoveredIndex(null)}>
             <svg className="an-chart-svg" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Biểu đồ xu hướng doanh thu">
               {[0, 0.25, 0.5, 0.75, 1].map((ratio) => {
                 const y = padY + chartH * (1 - ratio);
@@ -107,11 +111,16 @@ export default function RevenueChart({
                     const x = padX + (points.length > 1 ? (index / (points.length - 1)) * chartW : chartW / 2);
                     const y = padY + chartH * (1 - point.revenue / maxVal);
                     return (
-                      <g key={point.key} onMouseEnter={() => setHoveredIndex(index)}>
+                      <g key={point.key} tabIndex={0} aria-label={`${point.label} · ${formatCurrency(point.revenue, currency)}`}
+                        onFocus={() => setHoveredIndex(index)} onBlur={() => setHoveredIndex(null)}
+                        onMouseEnter={() => setHoveredIndex(index)}>
+                        <rect x={x - chartW / Math.max(points.length, 7) / 2} y={padY}
+                          width={chartW / Math.max(points.length, 7)} height={chartH} fill="transparent" />
                         <circle cx={x} cy={y} r={hoveredIndex === index ? 6 : 4} fill="#C14618" stroke="#fff" strokeWidth="2" />
-                        <text x={x} y={height - 4} textAnchor="middle" fontSize="10" fill="#6E6258">
+                        {(index % Math.ceil(points.length / 7) === 0 || index === points.length - 1) &&
+                          <text x={x} y={height - 4} textAnchor="middle" fontSize="10" fill="#6E6258">
                           {point.label}
-                        </text>
+                        </text>}
                       </g>
                     );
                   })}
@@ -124,7 +133,10 @@ export default function RevenueChart({
                   const barH = Math.max(2, (point.revenue / maxVal) * chartH);
                   const y = padY + chartH - barH;
                   return (
-                    <g key={point.key} onMouseEnter={() => setHoveredIndex(index)}>
+                    <g key={point.key} tabIndex={0} aria-label={`${point.label} · ${formatCurrency(point.revenue, currency)}`}
+                      onFocus={() => setHoveredIndex(index)} onBlur={() => setHoveredIndex(null)}
+                      onMouseEnter={() => setHoveredIndex(index)}>
+                      <rect x={padX + index * slot} y={padY} width={slot} height={chartH} fill="transparent" />
                       <rect
                         x={x}
                         y={y}
@@ -149,7 +161,7 @@ export default function RevenueChart({
                 <span>Số đơn: {hovered.orders.toLocaleString("vi-VN")}</span>
               </div>
             )}
-          </div>
+          </div>}
         </>
       )}
     </AnalyticsSectionShell>

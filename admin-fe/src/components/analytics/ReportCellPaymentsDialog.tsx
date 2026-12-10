@@ -1,34 +1,49 @@
 import { ReceiptText, X } from "lucide-react";
+import { useEffect, useRef } from "react";
 import { formatCurrency, HEATMAP_DAYS } from "../../analytics";
-import type { HeatmapCell } from "../../analytics";
+import type { CellPaymentDetail, HeatmapCell } from "../../analytics";
+import type { BranchCellPayment } from "../../branchAnalytics";
 
 interface Props {
   cell: HeatmapCell | null;
   currency: string;
   timezone: string;
+  branchDetails?: { payments?: BranchCellPayment[]; error: string };
   onClose: () => void;
 }
 
-function methodLabel(method: string): string {
-  if (method === "CASH") return "Tiền mặt";
-  if (method === "TRANSFER") return "Chuyển khoản";
-  return method;
+function methodLabel(method: string | null): string {
+  if (method?.toLowerCase() === "cash") return "Tiền mặt";
+  if (method && ["online", "transfer"].includes(method.toLowerCase())) return "Chuyển khoản";
+  return method ?? "—";
 }
 
-export default function ReportCellPaymentsDialog({ cell, currency, timezone, onClose }: Props) {
+export default function ReportCellPaymentsDialog({ cell, currency, timezone, branchDetails, onClose }: Props) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const open = cell !== null;
+  useEffect(() => {
+    const element = dialog.current;
+    if (!open || !element) return;
+    element.showModal();
+    return () => element.close();
+  }, [open]);
+
   if (!cell) return null;
   const dayLabel = HEATMAP_DAYS[cell.dayIndex] ?? `Ngày ${cell.dayIndex + 1}`;
   const hourLabel = `${String(cell.hour).padStart(2, "0")}:00 - ${String(cell.hour + 1).padStart(2, "0")}:00`;
-  const payments = cell.payments ?? [];
+  const payments: (BranchCellPayment | CellPaymentDetail)[] = branchDetails
+    ? branchDetails.payments ?? [] : cell.payments ?? [];
+  const dateTime = new Intl.DateTimeFormat("vi-VN", { timeZone: timezone, dateStyle: "short", timeStyle: "short" });
 
   return (
-    <div className="an-dialog-backdrop" role="presentation" onClick={onClose}>
-      <div
+      <dialog
+        ref={dialog}
         className="an-dialog an-dialog-lg"
-        role="dialog"
-        aria-modal="true"
         aria-labelledby="an-cell-payments-title"
-        onClick={(event) => event.stopPropagation()}
+        onCancel={(event) => {
+          event.preventDefault();
+          onClose();
+        }}
       >
         <div className="an-dialog-head">
           <div>
@@ -44,10 +59,13 @@ export default function ReportCellPaymentsDialog({ cell, currency, timezone, onC
           </button>
         </div>
 
-        {payments.length === 0 ? (
+        {branchDetails?.error ? (
+          <p className="an-state-box an-state-error" role="alert">{branchDetails.error}</p>
+        ) : branchDetails && !branchDetails.payments ? (
+          <p className="an-state-box" role="status">Đang tải giao dịch…</p>
+        ) : payments.length === 0 ? (
           <div className="an-state-box">
-            <strong>Chưa có danh sách hóa đơn chi tiết</strong>
-            <span>API Backend chưa trả về chi tiết thanh toán cho khung giờ này.</span>
+            <strong>Không có giao dịch trong khung giờ này.</strong>
           </div>
         ) : (
           <div style={{ overflowX: "auto" }}>
@@ -56,23 +74,21 @@ export default function ReportCellPaymentsDialog({ cell, currency, timezone, onC
                 <tr>
                   <th>Thời gian thanh toán</th>
                   <th>Bàn</th>
-                  <th>Chi nhánh</th>
+                  {!branchDetails && <th>Chi nhánh</th>}
                   <th>Phương thức</th>
                   <th>Số tiền</th>
-                  <th>Thu ngân</th>
-                  <th>Mã chuyển khoản</th>
+                  {!branchDetails && <><th>Thu ngân</th><th>Mã chuyển khoản</th></>}
                 </tr>
               </thead>
               <tbody>
                 {payments.map((payment) => (
                   <tr key={payment.id}>
-                    <td>{payment.paidAt}</td>
-                    <td>{payment.tableName}</td>
-                    <td>{payment.branchName}</td>
+                    <td>{dateTime.format(new Date(payment.paidAt))}</td>
+                    <td>{payment.tableName || "—"}</td>
+                    {"branchName" in payment && <td>{payment.branchName}</td>}
                     <td>{methodLabel(payment.paymentMethod)}</td>
                     <td><strong>{formatCurrency(payment.amount, currency)}</strong></td>
-                    <td>{payment.cashierName || "—"}</td>
-                    <td>{payment.transferReference || "—"}</td>
+                    {"branchName" in payment && <><td>{payment.cashierName || "—"}</td><td>{payment.transferReference || "—"}</td></>}
                   </tr>
                 ))}
               </tbody>
@@ -83,7 +99,6 @@ export default function ReportCellPaymentsDialog({ cell, currency, timezone, onC
         <div className="an-dialog-actions">
           <button type="button" className="an-btn" onClick={onClose}>Đóng</button>
         </div>
-      </div>
-    </div>
+      </dialog>
   );
 }

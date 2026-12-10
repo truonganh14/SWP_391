@@ -60,7 +60,11 @@ public class TableStatusService {
     ) {}
 
     public TableStatusSnapshotResponse snapshot(String branchId) {
-        Branch branch = access.requireAccessibleBranch(branchId);
+        return snapshot(access.requireAccessibleBranch(branchId));
+    }
+
+    /** Builds a snapshot for a branch whose access was verified by the calling feature. */
+    public TableStatusSnapshotResponse snapshot(Branch branch) {
         List<Room> branchRooms = findBranchRooms(branch.getRestaurantId(), branch.getId());
         Map<String, Room> roomById = branchRooms.stream()
                 .collect(Collectors.toMap(Room::getId, Function.identity()));
