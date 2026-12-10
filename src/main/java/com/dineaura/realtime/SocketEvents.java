@@ -22,6 +22,7 @@ public final class SocketEvents {
     public static final String STAFF_CALL = "staff:call";
     /** Gio hang chung cua ban vua thay doi (payload = ca gio). */
     public static final String CART_UPDATED = "cart:updated";
+    public static final String MENU_ITEM_SOLD_OUT = "menuItem:soldOut";
     public static final String SUBSCRIPTION_PURCHASED = "subscription:purchased";
     public static final String TASK_NOTIF_CREATED = "task-notif:created";
     public static final String TASK_NOTIF_TAKEN = "task-notif:taken";
