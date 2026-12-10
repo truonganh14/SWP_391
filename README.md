@@ -4,6 +4,10 @@ Khung dự án ban đầu cho backend DineAura: **Java 17 + Spring Boot 3.3 + Mo
 Đã có sẵn phần nền (cấu hình, bảo mật JWT, định dạng response, xử lý lỗi, Swagger)
 và một module mẫu (`auth`, `user`) để làm theo khi viết chức năng mới.
 
+## Tài liệu đặc tả (SDD)
+
+Dự án làm theo Spec-Driven Development: đọc [`AGENTS.md`](AGENTS.md) và [`.sdd/README.md`](.sdd/README.md) trước. Hợp đồng chung ở `.sdd/global/system-arch.md`, luật bất biến ở `.sdd/global/constitution.md`, spec từng WF ở `.sdd/specs/<wf>/SPEC.md`. Tài liệu tham khảo từng API, màn hình ở `docs/`.
+
 ## Yêu cầu
 
 - JDK 17 trở lên

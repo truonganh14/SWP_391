@@ -234,7 +234,7 @@ Mọi API REST trả **cùng một khung**:
 - **BR0-5 [U]:** THE backend SHALL lọc mọi truy vấn của nhân viên theo nhà hàng hoặc chi nhánh của người gọi, lấy từ dữ liệu phân công hiện tại trong DB, không tin claim trong JWT.
 - **BR0-6 [X]:** IF tài nguyên thuộc nhà hàng hoặc chi nhánh khác, THEN THE backend SHALL trả **404** (không lộ sự tồn tại) hoặc **403**. Chi tiết: `docs/TENANT_ISOLATION.md`.
 
-### 7.2 Theo trang admin-fe (`admin-fe/src/roleAccess.ts`)
+### 7.2 Theo trang admin-fe (`admin-fe/src/app/roleAccess.ts`)
 
 | Trang | Vai trò | Trang chủ theo vai trò |
 |---|---|---|
