@@ -16,16 +16,10 @@ import com.dineaura.user.Role;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
-import java.util.Objects;
-import java.util.function.Function;
-import java.util.stream.Collectors;
 
-/** Cac nghiep vu khach (khong gom dat mon / thanh toan): vao ban, xem nha hang, xem ban, goi nhan vien. */
+/** Cac nghiep vu khach (khong gom dat mon / thanh toan): vao ban, xem nha hang va ban cua minh, goi nhan vien. */
 @Service
 @RequiredArgsConstructor
 public class CustomerService {
@@ -58,7 +52,8 @@ public class CustomerService {
         return data;
     }
 
-    public Map<String, Object> restaurantAndBranch(String restaurantId, String branchId) {
+    /** Nha hang + chi nhanh; neu co tableId thi kem ten ban va phong cua khach (thay cho API danh sach ban cu). */
+    public Map<String, Object> restaurantAndBranch(String restaurantId, String branchId, String tableId) {
         Restaurant restaurant = restaurantRepository.findById(restaurantId)
                 .orElseThrow(() -> ApiException.notFound("RESTAURANT_NOT_FOUND", "Restaurant not found"));
         if (!restaurant.active()) {
@@ -86,43 +81,25 @@ public class CustomerService {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("restaurant", r);
         data.put("currentBranch", b);
+        if (tableId != null) {
+            data.put("table", tableView(activeTableOf(branchId, tableId)));
+        }
         return data;
     }
 
-    /** Ban dang hoat dong cua chi nhanh, nhom theo phong: { rooms: [{ roomId, roomName, tables: [...] }] }. */
-    public Map<String, Object> tablesByRoom(String branchId) {
-        guard.activeBranch(branchId);
-        List<Table> tables = tableRepository.findByBranchIdAndIsActiveTrue(branchId);
-        Map<String, Room> rooms = roomRepository.findAllById(
-                        tables.stream().map(Table::getRoomId).filter(Objects::nonNull).distinct().toList())
-                .stream().collect(Collectors.toMap(Room::getId, Function.identity()));
-
-        // Ban khong co phong (hoac phong da xoa) gom vao nhom roomId = null.
-        Map<String, List<Table>> grouped = tables.stream().collect(Collectors.groupingBy(
-                t -> t.getRoomId() != null && rooms.containsKey(t.getRoomId()) ? t.getRoomId() : "",
-                LinkedHashMap::new, Collectors.toList()));
-
-        List<Map<String, Object>> result = new ArrayList<>();
-        grouped.forEach((roomId, list) -> {
-            Room room = rooms.get(roomId);
-            Map<String, Object> g = new LinkedHashMap<>();
-            g.put("roomId", room == null ? null : room.getId());
-            g.put("roomName", room == null ? null : room.getName());
-            g.put("tables", list.stream().sorted(Comparator.comparing(Table::getName,
-                    Comparator.nullsFirst(Comparator.naturalOrder()))).map(t -> {
-                Map<String, Object> m = new LinkedHashMap<>();
-                m.put("tableId", t.getId());
-                m.put("tableName", t.getName());
-                m.put("capacity", t.getCapacity());
-                m.put("isAvailable", t.getIsAvailable());
-                return m;
-            }).toList());
-            result.add(g);
-        });
-        result.sort(Comparator.comparing(g -> (String) g.get("roomName"),
-                Comparator.nullsFirst(Comparator.naturalOrder())));
-        return Map.of("rooms", result);
+    /** Chi tra ban cua khach (khong lo danh sach moi ban cua chi nhanh). */
+    private Map<String, Object> tableView(Table t) {
+        Room room = t.getRoomId() == null ? null : roomRepository.findById(t.getRoomId()).orElse(null);
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("tableId", t.getId());
+        m.put("tableName", t.getName());
+        m.put("roomId", room == null ? null : room.getId());
+        m.put("roomName", room == null ? null : room.getName());
+        m.put("capacity", t.getCapacity());
+        m.put("isAvailable", t.getIsAvailable());
+        return m;
     }
+
 
     /**
      * UC-C04: khach goi nhan vien kem loai yeu cau; moi phien chi goi 1 lan / 60s (429).

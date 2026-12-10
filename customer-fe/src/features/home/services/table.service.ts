@@ -1,36 +1,22 @@
 import { apiClient } from "@/services/api";
-import type { Room, Table } from "@/types/table.type";
+import type { Table } from "@/types/table.type";
 
-interface CustomerTablesEnvelope {
+interface CustomerTableEnvelope {
   data?: {
-    rooms?: Room[];
+    table?: Table;
   };
 }
 
-export const getCustomerTables = async (branchId: string): Promise<Room[]> => {
-  const response = await apiClient.get<CustomerTablesEnvelope>(
-    `/customer/tables/${branchId}`,
+/** GET /customer/restaurants/{restaurantId}/{branchId}?tableId= - ten ban va phong cua khach. */
+export const getCustomerTable = async (
+  restaurantId: string,
+  branchId: string,
+  tableId: string,
+): Promise<Table | null> => {
+  const response = await apiClient.get<CustomerTableEnvelope>(
+    `/customer/restaurants/${restaurantId}/${branchId}`,
+    { params: { tableId } },
   );
 
-  return Array.isArray(response.data.data?.rooms) ? response.data.data.rooms : [];
-};
-
-export const findCustomerTable = (
-  rooms: Room[],
-  roomId: string,
-  tableId: string,
-): Table | null => {
-  const selectedRoom = rooms.find((room) => room.roomId === roomId);
-  const roomWithTable = selectedRoom?.tables.some((table) => table.tableId === tableId)
-    ? selectedRoom
-    : rooms.find((room) => room.tables.some((table) => table.tableId === tableId));
-  const table = roomWithTable?.tables.find((entry) => entry.tableId === tableId);
-
-  if (!roomWithTable || !table) return null;
-
-  return {
-    ...table,
-    roomId: roomWithTable.roomId,
-    roomName: roomWithTable.roomName,
-  };
+  return response.data.data?.table ?? null;
 };

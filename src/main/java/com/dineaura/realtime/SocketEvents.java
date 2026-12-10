@@ -12,7 +12,6 @@ public final class SocketEvents {
     // Server -> client
     public static final String ORDER_ITEM_CREATED = "order-item:created";
     public static final String ORDER_ITEM_UPDATED = "order-item:updated";
-    public static final String ORDER_ITEM_DELETED = "order-item:deleted";
     public static final String ORDER_CREATE = "order:create";
     public static final String ORDER_UPDATE = "order:update";
     public static final String ORDER_CONFIRM = "order:confirm";

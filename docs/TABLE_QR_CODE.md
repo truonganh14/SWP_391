@@ -17,7 +17,7 @@ Admin lấy dữ liệu qua các API đã xác thực. QR chỉ tạo được c
 | Admin lấy hồ sơ | `GET /api/restaurants/owned` | Tên, ID và logo nhà hàng của Owner |
 | Admin kiểm tra phạm vi | `GET /api/branches/{branchId}`, `GET /api/rooms/{branchId}`, `GET /api/tables/?branchId=…` | Kiểm tra quan hệ nhà hàng, chi nhánh, khu vực và bàn bằng logic tenant hiện có |
 | Khách mở QR | `/` trên Customer Frontend WF4 | Nhận bốn ID từ query string |
-| WF4 tải thông tin | `GET /api/customer/restaurants/{restaurantId}/{branchId}`, `GET /api/customer/tables/{branchId}` | Tải nhà hàng, chi nhánh và thông tin bàn |
+| WF4 tải thông tin | `GET /api/customer/restaurants/{restaurantId}/{branchId}?tableId=` | Tải nhà hàng, chi nhánh và tên bàn, tên phòng của khách |
 | Khách nhập tên | `POST /api/customer/auth/{restaurantId}/{branchId}/{tableId}` với `{ "name": "…" }` | Backend WF4 mở hoặc lấy phiên đang hoạt động của bàn, tạo Guest và cấp guest token |
 
 Payload hiện hành, đã đối chiếu trong `origin/feature/wf4-customer` với `customer-fe/src/features/home/hooks/useCustomerSession.ts`, các service khách và `CustomerController`:
