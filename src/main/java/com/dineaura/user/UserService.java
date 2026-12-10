@@ -14,7 +14,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
-import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -142,10 +141,7 @@ public class UserService {
         return mongo.find(query(where("restaurantId").is(restaurantId).and("role").in(safeRoles)), User.class);
     }
 
-    public List<User> findUsersByIdsInRestaurant(String restaurantId, Collection<String> userIds, List<Role> roles) {
-        if (userIds == null || userIds.isEmpty()) {
-            return List.of();
-        }
+    public List<User> findUsersByIdsInRestaurant(String restaurantId, Iterable<String> userIds, List<Role> roles) {
         return mongo.find(query(where("restaurantId").is(restaurantId)
                 .and("id").in(userIds)
                 .and("role").in(roles)), User.class);

@@ -99,13 +99,11 @@ class BranchStaffIntegrationTest {
         Branch branchB = branch(tenantB, "B-Main");
 
         String mgrJson = createAccount(branchA.getId(), tenantA.owner(), "Tran Quan Ly", "mgr.list@test.vn", "Pass1234", "0901112222", "MANAGER");
-        String mgr2Json = createAccount(branchA.getId(), tenantA.owner(), "Pham Quan Ly Hai", "mgr2.list@test.vn", "Pass1234", "0901112233", "MANAGER");
         String staffJson = createAccount(branchA.getId(), tenantA.owner(), "Nguyen Nhan Vien", "staff.list@test.vn", "Pass1234", "0903334444", "STAFF");
         createAccount(branchA.getId(), tenantA.owner(), "Le Bep Truong", "kds.list@test.vn", "Pass1234", "0905556666", "KDS");
         createAccount(branchB.getId(), tenantB.owner(), "Other Tenant Staff", "other.b@test.vn", "Pass1234", "0907778888", "STAFF");
 
         String mgrId = JSON.readTree(mgrJson).path("data").path("userId").asText();
-        String mgr2Id = JSON.readTree(mgr2Json).path("data").path("userId").asText();
         String staffId = JSON.readTree(staffJson).path("data").path("userId").asText();
         User mgrUser = mongo.findById(mgrId, User.class);
 
@@ -113,21 +111,16 @@ class BranchStaffIntegrationTest {
         ok(send("PATCH", "/api/branches/" + branchA.getId() + "/staff/" + staffId + "/status",
                 tenantA.owner(), "{\"accountStatus\":\"INACTIVE\"}"), 200);
 
-        // TEST 01: Owner lists staff (includes multiple managers assigned to the same branch)
+        // TEST 01: Owner lists staff
         var ownerListResp = send("GET", "/api/branches/" + branchA.getId() + "/staff", tenantA.owner(), null);
         assertThat(ownerListResp.body()).doesNotContain("password", "$2a$", "$2b$", "Pass1234");
         JsonNode ownerList = root(ownerListResp, 200);
-        assertThat(ownerList.path("total").asInt()).isEqualTo(4);
-        assertThat(ownerList.path("data")).hasSize(4);
-
-        JsonNode managersOnly = root(send("GET", "/api/branches/" + branchA.getId() + "/staff?role=MANAGER", tenantA.owner(), null), 200);
-        assertThat(managersOnly.path("total").asInt()).isEqualTo(2);
-        assertThat(managersOnly.path("data")).extracting(node -> node.path("userId").asText())
-                .containsExactlyInAnyOrder(mgrId, mgr2Id);
+        assertThat(ownerList.path("total").asInt()).isEqualTo(3);
+        assertThat(ownerList.path("data")).hasSize(3);
 
         // TEST 02: Assigned Manager lists staff
         JsonNode mgrList = root(send("GET", "/api/branches/" + branchA.getId() + "/staff", mgrUser, null), 200);
-        assertThat(mgrList.path("total").asInt()).isEqualTo(4);
+        assertThat(mgrList.path("total").asInt()).isEqualTo(3);
 
         // TEST 03: Filter by role
         JsonNode kdsOnly = root(send("GET", "/api/branches/" + branchA.getId() + "/staff?role=KDS", tenantA.owner(), null), 200);

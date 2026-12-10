@@ -1,4 +1,4 @@
-import { Plus, Users } from "lucide-react";
+import { Plus, RefreshCw, UserPlus, Users } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { AdminProfile } from "../../auth";
 import type { Branch } from "../../branch";
@@ -29,7 +29,9 @@ import BranchStaffFilters from "./BranchStaffFilters";
 import {
   ManagerCardSkeleton,
   StaffTableSkeleton,
+  StatsSkeleton,
 } from "./BranchStaffSkeleton";
+import BranchStaffStatsBar from "./BranchStaffStatsBar";
 import BranchStaffTable from "./BranchStaffTable";
 import BranchUserDetailSheet from "./BranchUserDetailSheet";
 import EditBranchUserDialog from "./EditBranchUserDialog";
@@ -96,8 +98,8 @@ export default function BranchStaffPageClient({
 
   // Statistics + Managers (independent of table search/page)
   const [stats, setStats] = useState<BranchStaffStats>();
+  const [statsLoading, setStatsLoading] = useState(true);
   const [statsError, setStatsError] = useState("");
-  const [removedManagers, setRemovedManagers] = useState<BranchStaffMember[]>([]);
 
   // Shared Search & Filters
   const [searchInput, setSearchInput] = useState("");
@@ -134,6 +136,7 @@ export default function BranchStaffPageClient({
 
   const showStaffSection = roleFilter === "ALL" || roleFilter === "STAFF";
   const showKdsSection = roleFilter === "ALL" || roleFilter === "KDS";
+  const isRefreshing = statsLoading || (showStaffSection && staffLoading) || (showKdsSection && kdsLoading);
   const canCreateOperational = canManageMember(role, "STAFF");
   // Role filter only toggles section visibility; "no match" messaging depends on search/status only.
   const hasSearchOrStatusFilter = Boolean(debouncedSearch || statusFilter !== "ALL");
@@ -142,7 +145,6 @@ export default function BranchStaffPageClient({
   useEffect(() => {
     setStats(undefined);
     setStatsError("");
-    setRemovedManagers([]);
     setStaffResult(undefined);
     setStaffError("");
     setKdsResult(undefined);
@@ -176,12 +178,14 @@ export default function BranchStaffPageClient({
   // Load Stats & Managers
   useEffect(() => {
     const controller = new AbortController();
+    setStatsLoading(true);
     setStatsError("");
     void branchStaffService
       .loadBranchStats(token, controller.signal, branch.id)
       .then((result) => {
         if (controller.signal.aborted) return;
         setStats(result);
+        setStatsLoading(false);
       })
       .catch((failure: unknown) => {
         if (controller.signal.aborted) return;
@@ -190,38 +194,10 @@ export default function BranchStaffPageClient({
           return;
         }
         setStatsError(branchStaffErrorMessage(failure));
+        setStatsLoading(false);
       });
     return () => controller.abort();
   }, [token, branch.id, reloadTick]);
-
-  // Load Removed Managers when viewing REMOVED assignments
-  useEffect(() => {
-    if (assignmentFilter !== "REMOVED") {
-      setRemovedManagers([]);
-      return;
-    }
-    const controller = new AbortController();
-    void branchStaffService
-      .listStaff(token, controller.signal, branch.id, {
-        role: "MANAGER",
-        accountStatus: statusFilter === "ALL" ? undefined : statusFilter,
-        assignmentStatus: "REMOVED",
-        search: debouncedSearch || undefined,
-        page: 1,
-        limit: 50,
-      })
-      .then((result) => {
-        if (controller.signal.aborted) return;
-        setRemovedManagers(result.items);
-      })
-      .catch((failure: unknown) => {
-        if (controller.signal.aborted) return;
-        if (failure instanceof BranchStaffApiError && failure.status === 401) {
-          expire();
-        }
-      });
-    return () => controller.abort();
-  }, [token, branch.id, assignmentFilter, statusFilter, debouncedSearch, reloadTick]);
 
   // Load Staff List
   useEffect(() => {
@@ -518,17 +494,8 @@ export default function BranchStaffPageClient({
         setModal((prev) => (prev?.kind === "edit" && prev.member.userId === partial.userId ? { ...prev, member: partial } : prev));
         refreshAll();
       }
-      if (failure instanceof BranchStaffApiError && failure.status === 401) {
-        expire();
-      } else if (
-        failure instanceof BranchStaffApiError
-        && failure.code === "MULTI_BRANCH_MANAGER_LOCK_REQUIRES_CONFIRMATION"
-      ) {
-        setModal({ kind: "lock", member: latest ?? member });
-        setModalError(failure);
-      } else {
-        setModalError(failure);
-      }
+      if (failure instanceof BranchStaffApiError && failure.status === 401) expire();
+      else setModalError(failure);
     } finally {
       mutationRef.current = null;
       if (!controller.signal.aborted) {
@@ -662,20 +629,44 @@ export default function BranchStaffPageClient({
 
   return (
     <div className="bs-page">
-      {/* 1. Branch Manager Card (top card, matching reference layout) */}
+      {/* Page Header */}
+      <header className="bs-header">
+        <div>
+          <h2>Quản lý nhân sự</h2>
+          <p>Tài khoản Staff, KDS và quản lý chi nhánh tại cơ sở này.</p>
+        </div>
+
+        <button
+          type="button"
+          className="button refresh-button"
+          disabled={isRefreshing}
+          onClick={refreshAll}
+        >
+          <RefreshCw size={16} className={isRefreshing ? "restaurant-spin" : undefined} aria-hidden="true" />
+          Làm mới
+        </button>
+      </header>
+
+      {/* Statistics Bar */}
       {statsError ? (
-        <div className="bs-error-box" role="alert">
-          <span>Không thể tải thông tin quản lý chi nhánh. {statsError}</span>
-          <button type="button" className="button button-small" onClick={refreshAll}>
-            Thử lại
-          </button>
+        <div className="surface bs-card">
+          <div className="bs-error-box" role="alert">
+            <span>Không thể tải thống kê nhân sự. {statsError}</span>
+            <button type="button" className="button button-small" onClick={refreshAll}>
+              Thử lại
+            </button>
+          </div>
         </div>
       ) : stats ? (
+        <BranchStaffStatsBar stats={stats} />
+      ) : (
+        <StatsSkeleton />
+      )}
+
+      {/* Branch Manager Card */}
+      {statsError ? null : stats ? (
         <BranchManagerCard
           managers={stats.managers}
-          removedManagers={removedManagers}
-          statusFilter={statusFilter}
-          assignmentFilter={assignmentFilter}
           isOwner={isOwner}
           actorRole={role}
           currentUserId={currentUserId}
@@ -690,180 +681,120 @@ export default function BranchStaffPageClient({
           onRequestLock={(member) => openModal({ kind: "lock", member })}
           onRequestUnlock={(member) => void handleUnlockDirect(member)}
           onRequestRemove={(member) => openModal({ kind: "remove", member })}
-          onRequestReassign={(member) => void handleReassignRemoved(member)}
         />
       ) : (
         <ManagerCardSkeleton />
       )}
 
-      {/* Standalone Filter Bar only when Staff POS section is hidden (KDS-only filter) */}
-      {!showStaffSection && (
-        <div className="bs-filter-card bs-form-grid">
-          <BranchStaffFilters
-            embedded
-            searchInput={searchInput}
-            roleFilter={roleFilter}
-            statusFilter={statusFilter}
-            onSearchChange={setSearchInput}
-            onRoleFilterChange={handleRoleFilterChange}
-            onStatusFilterChange={handleStatusFilterChange}
-          />
-          <div className="bs-removed-bar">
-            {assignmentFilter === "REMOVED" ? (
-              <>
-                <span>Đang xem tài khoản đã gỡ phân công. Chọn <strong>Gán lại chi nhánh</strong> trong menu thao tác để khôi phục.</span>
-                <button
-                  type="button"
-                  className="bs-text-action"
-                  onClick={() => handleAssignmentFilterChange("ACTIVE")}
-                >
-                  Quay lại đang phân công
-                </button>
-              </>
-            ) : (
-              <button
-                type="button"
-                className="bs-text-action bs-text-action-muted"
-                onClick={() => handleAssignmentFilterChange("REMOVED")}
-              >
-                Xem nhân sự đã gỡ phân công
-              </button>
-            )}
-          </div>
-        </div>
-      )}
+      {/* Shared Search & Filters above Staff and KDS */}
+      <BranchStaffFilters
+        searchInput={searchInput}
+        roleFilter={roleFilter}
+        statusFilter={statusFilter}
+        assignmentFilter={assignmentFilter}
+        onSearchChange={setSearchInput}
+        onRoleFilterChange={handleRoleFilterChange}
+        onStatusFilterChange={handleStatusFilterChange}
+        onAssignmentFilterChange={handleAssignmentFilterChange}
+      />
 
-      {/* 2. Staff POS Card (exact reference layout) */}
+      {/* Staff POS Section */}
       {showStaffSection && (
-        <section className="bs-card bs-pos-card" aria-labelledby="bs-staff-heading">
-          <div className="bs-pos-top">
-            <div className="bs-card-head">
-              <div className="bs-section-heading">
-                <h3 id="bs-staff-heading" className="bs-inline-title">
-                  <Users size={18} className="bs-title-icon-orange" aria-hidden="true" />
-                  <span>Nhân viên POS</span>
-                </h3>
-                <p>
-                  Tài khoản đăng nhập app gọi món / POS. Dùng <strong>Tạm khóa</strong> để vô hiệu hóa tài khoản (không xóa vĩnh viễn).
+        <section className="surface bs-card" aria-labelledby="bs-staff-heading">
+          <div className="bs-card-head">
+            <div className="bs-card-title-wrap">
+              <span className="bs-stat-icon bs-tone-orange" aria-hidden="true">
+                <Users size={20} />
+              </span>
+              <div>
+                <h3 id="bs-staff-heading">Nhân viên POS</h3>
+                <p>Tài khoản đăng nhập POS/app gọi món tại chi nhánh này.</p>
+                <p className="bs-card-subnote">
+                  Tạm khóa tài khoản sẽ ngăn người dùng đăng nhập; không xóa vĩnh viễn.
                 </p>
               </div>
-
-              {canCreateOperational && (
-                <div className="bs-card-actions">
-                  <button
-                    type="button"
-                    className="button bs-btn-assign-pos"
-                    onClick={() => openModal({ kind: "assignExisting", role: "STAFF" })}
-                  >
-                    Gán có sẵn
-                  </button>
-                  <button
-                    type="button"
-                    className="button primary"
-                    onClick={() => openModal({ kind: "create", role: "STAFF" })}
-                  >
-                    <Plus size={15} aria-hidden="true" /> Thêm tài khoản Staff
-                  </button>
-                </div>
-              )}
             </div>
 
-            <BranchStaffFilters
-              embedded
-              searchInput={searchInput}
-              roleFilter={roleFilter}
-              statusFilter={statusFilter}
-              onSearchChange={setSearchInput}
-              onRoleFilterChange={handleRoleFilterChange}
-              onStatusFilterChange={handleStatusFilterChange}
-            />
-
-            <div className="bs-removed-bar">
-              {assignmentFilter === "REMOVED" ? (
-                <>
-                  <span>Đang xem tài khoản đã gỡ phân công. Chọn <strong>Gán lại chi nhánh</strong> trong menu thao tác để khôi phục.</span>
-                  <button
-                    type="button"
-                    className="bs-text-action"
-                    onClick={() => handleAssignmentFilterChange("ACTIVE")}
-                  >
-                    Quay lại đang phân công
-                  </button>
-                </>
-              ) : (
+            {canCreateOperational && (
+              <div className="bs-card-actions">
                 <button
                   type="button"
-                  className="bs-text-action bs-text-action-muted"
-                  onClick={() => handleAssignmentFilterChange("REMOVED")}
+                  className="button"
+                  onClick={() => openModal({ kind: "assignExisting", role: "STAFF" })}
                 >
-                  Xem nhân sự đã gỡ phân công
+                  <UserPlus size={16} aria-hidden="true" /> Gán Staff có sẵn
                 </button>
-              )}
-            </div>
-          </div>
-
-          <div className="bs-pos-body">
-            {staffError ? (
-              <div className="bs-error-inline" role="alert">
-                <span>Không thể tải danh sách nhân sự. {staffError}</span>
-                <button type="button" className="button button-small" onClick={refreshAll}>
-                  Thử lại
+                <button
+                  type="button"
+                  className="button primary"
+                  onClick={() => openModal({ kind: "create", role: "STAFF" })}
+                >
+                  <Plus size={16} aria-hidden="true" /> Thêm tài khoản Staff
                 </button>
-              </div>
-            ) : staffLoading && !staffResult ? (
-              <StaffTableSkeleton />
-            ) : staffResult && staffResult.items.length > 0 ? (
-              <>
-                <BranchStaffTable
-                  items={staffResult.items}
-                  actorRole={role}
-                  currentUserId={currentUserId}
-                  busyUserId={busyUserId}
-                  formatDate={formatDate}
-                  onViewDetail={openDetail}
-                  onEdit={(member) => openModal({ kind: "edit", member })}
-                  onRequestLock={(member) => openModal({ kind: "lock", member })}
-                  onRequestUnlock={(member) => void handleUnlockDirect(member)}
-                  onRequestRemove={(member) => openModal({ kind: "remove", member })}
-                  onRequestReassign={(member) => void handleReassignRemoved(member)}
-                />
-
-                <TablePagination
-                  pagination={staffResult.pagination}
-                  itemLabel="nhân viên"
-                  loading={staffLoading}
-                  onPageChange={setStaffPage}
-                  onLimitChange={(nextLimit) => {
-                    setStaffLimit(nextLimit);
-                    setStaffPage(1);
-                  }}
-                />
-              </>
-            ) : (
-              <div className="bs-empty-inline">
-                <p>
-                  {assignmentFilter === "REMOVED"
-                    ? "Không có nhân viên nào đã gỡ phân công."
-                    : hasSearchOrStatusFilter
-                      ? "Không tìm thấy nhân viên phù hợp."
-                      : "Chưa có nhân viên nào."}
-                </p>
-                {assignmentFilter === "ACTIVE" && !hasSearchOrStatusFilter && canCreateOperational && (
-                  <button
-                    type="button"
-                    className="button primary"
-                    onClick={() => openModal({ kind: "create", role: "STAFF" })}
-                  >
-                    <Plus size={15} aria-hidden="true" /> Thêm tài khoản Staff
-                  </button>
-                )}
               </div>
             )}
           </div>
+
+          {staffError ? (
+            <div className="bs-error-box" role="alert">
+              <span>Không thể tải danh sách nhân sự. {staffError}</span>
+              <button type="button" className="button button-small" onClick={refreshAll}>
+                Thử lại
+              </button>
+            </div>
+          ) : staffLoading && !staffResult ? (
+            <StaffTableSkeleton />
+          ) : staffResult && staffResult.items.length > 0 ? (
+            <>
+              <BranchStaffTable
+                items={staffResult.items}
+                actorRole={role}
+                currentUserId={currentUserId}
+                busyUserId={busyUserId}
+                formatDate={formatDate}
+                onViewDetail={openDetail}
+                onEdit={(member) => openModal({ kind: "edit", member })}
+                onRequestLock={(member) => openModal({ kind: "lock", member })}
+                onRequestUnlock={(member) => void handleUnlockDirect(member)}
+                onRequestRemove={(member) => openModal({ kind: "remove", member })}
+                onRequestReassign={(member) => void handleReassignRemoved(member)}
+              />
+
+              <TablePagination
+                pagination={staffResult.pagination}
+                itemLabel="nhân viên"
+                loading={staffLoading}
+                onPageChange={setStaffPage}
+                onLimitChange={(nextLimit) => {
+                  setStaffLimit(nextLimit);
+                  setStaffPage(1);
+                }}
+              />
+            </>
+          ) : (
+            <div className="bs-empty">
+              <p>
+                {assignmentFilter === "REMOVED"
+                  ? "Không có nhân viên nào đã gỡ phân công."
+                  : hasSearchOrStatusFilter
+                    ? "Không tìm thấy nhân viên phù hợp."
+                    : "Chưa có nhân viên nào."}
+              </p>
+              {!hasSearchOrStatusFilter && assignmentFilter === "ACTIVE" && canCreateOperational && (
+                <button
+                  type="button"
+                  className="button primary"
+                  onClick={() => openModal({ kind: "create", role: "STAFF" })}
+                >
+                  <Plus size={16} aria-hidden="true" /> Thêm tài khoản Staff
+                </button>
+              )}
+            </div>
+          )}
         </section>
       )}
 
-      {/* 3. KDS Card */}
+      {/* KDS Section */}
       {showKdsSection && (
         <BranchKdsSection
           items={kdsResult?.items}

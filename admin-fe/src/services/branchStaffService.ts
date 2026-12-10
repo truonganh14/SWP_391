@@ -45,7 +45,6 @@ const staffErrorMessages: Record<string, string> = {
   RESTAURANT_NOT_FOUND: "Không tìm thấy hồ sơ nhà hàng.",
   USER_NOT_FOUND: "Không tìm thấy tài khoản nhân sự trong phạm vi chi nhánh.",
   ASSIGNMENT_NOT_FOUND: "Nhân sự hiện không có phân công tại chi nhánh này.",
-  NOT_FOUND: "Không tìm thấy đường dẫn API quản lý nhân sự. Vui lòng kiểm tra máy chủ backend.",
   DUPLICATE_EMAIL: "Email đã được sử dụng.",
   USER_ALREADY_ASSIGNED: "Tài khoản này đã được phân công tại chi nhánh hiện tại.",
   ASSIGNMENT_CONFLICT: "Nhân sự đang thuộc một chi nhánh khác hoặc dữ liệu vừa thay đổi. Vui lòng làm mới và thử lại.",

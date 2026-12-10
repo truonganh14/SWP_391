@@ -81,8 +81,8 @@ export default function AssignBranchManagerDialog({
     <BranchDialog title={title} busy={busy} onClose={onClose} className="bs-dialog-mobile">
       <div className="branch-dialog-body bs-form-grid">
         <p className="bs-muted">
-          Chọn một tài khoản Quản lý đang hoạt động trong cùng nhà hàng để gán thêm vào{" "}
-          <strong>{branchName}</strong> (không xóa các quản lý hiện có).
+          Chọn một tài khoản Quản lý đang hoạt động trong cùng nhà hàng để phân công vào{" "}
+          <strong>{branchName}</strong>.
         </p>
 
         {Boolean(submitError) && (
