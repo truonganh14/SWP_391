@@ -109,3 +109,34 @@ test("menuService calls expected WF3 backend endpoints cleanly", async () => {
   assert.equal(calls[1].method, "PUT");
   assert.deepEqual(calls[1].body, { isSoldOut: true });
 });
+
+test("menuService branch menu price, reset, hidden and query helpers work cleanly (WF3-9, WF3-13)", async () => {
+  const calls = [];
+  const { menuService, buildBranchMenuQuery } = await loadMenuService(async (url, init) => {
+    calls.push({ url, method: init.method, body: init.body ? JSON.parse(init.body) : undefined });
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ code: 200, success: true, data: [] }),
+    };
+  });
+
+  assert.equal(
+    buildBranchMenuQuery({ search: " phở ", categoryId: "c1", isVegetarian: "true" }),
+    "?search=ph%E1%BB%9F&categoryId=c1&isVegetarian=true",
+  );
+
+  await menuService.listBranchMenu("tok", "b1", { search: "bun" });
+  await menuService.updateBranchPrice("tok", "b1", "m1", 65000);
+  await menuService.resetBranchPrice("tok", "b1", "m1");
+  await menuService.updateBranchHidden("tok", "b1", "m1", true);
+
+  assert.equal(calls[0].url, "http://test.example/api/branches/b1/menu?search=bun");
+  assert.equal(calls[1].url, "http://test.example/api/branches/b1/menu/m1/price");
+  assert.equal(calls[1].method, "PUT");
+  assert.deepEqual(calls[1].body, { customPrice: 65000 });
+  assert.equal(calls[2].url, "http://test.example/api/branches/b1/menu/m1/price");
+  assert.equal(calls[2].method, "DELETE");
+  assert.equal(calls[3].url, "http://test.example/api/branches/b1/menu/m1/hidden");
+  assert.deepEqual(calls[3].body, { hidden: true });
+});

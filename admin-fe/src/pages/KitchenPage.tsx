@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AdminSession } from "../auth";
 import { BranchPicker, useWorkingBranch } from "../components/orders/BranchPicker";
+import KitchenSoldOutPanel from "../components/menu/KitchenSoldOutPanel";
 import { orderService, playBell, useOrderEvents } from "../services/orderService";
 import type { ItemStatus, KitchenTicket } from "../services/orderService";
 import "../orders.css";
@@ -90,6 +91,9 @@ export default function KitchenPage({ session }: { session: AdminSession }) {
           );
         })}
       </div>
+
+      {/* WF3-13: Bao het mon nhanh trong man bep KDS */}
+      <KitchenSoldOutPanel token={token} branchId={branchId} />
     </section>
   );
 }
