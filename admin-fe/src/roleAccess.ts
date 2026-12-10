@@ -8,6 +8,7 @@ const pageRoles: Record<string, readonly AppRole[]> = {
   "/branches": ["OWNER", "MANAGER"],
   "/dashboard/tables": ["OWNER", "MANAGER", "STAFF", "KDS"],
   "/orders": ["OWNER", "MANAGER", "STAFF"],
+  "/payments": ["OWNER", "MANAGER", "STAFF"],
   "/kds": ["OWNER", "MANAGER", "KDS"],
   "/order-history": ["OWNER", "MANAGER", "STAFF"],
   "/menu": ["OWNER"],

@@ -6,14 +6,14 @@ import URL from "@/constants/url";
 import { useCustomerSession } from "@/features/home/hooks/useCustomerSession";
 import { useSyncHomeSession } from "@/features/home/hooks/useSyncHomeSession";
 import { deleteCustomerOrderItem, updateCustomerOrder, type UpdateOrderPayload } from "@/features/home/services/order.service";
-import { createCustomerOnlinePayment, createVietQrPaymentQr, type VietQrPaymentQr } from "@/features/home/services/payment.service";
+import { createCustomerOnlinePayment, createVietQrPaymentQr, pollCustomerPayment, type VietQrPaymentQr } from "@/features/home/services/payment.service";
 import { CUSTOMER_SOCKET_EVENTS, getSocketPaymentResult, isPayloadForTable, type CustomerPaymentSocketPayload } from "@/features/home/services/customer-socket.service";
 import { canCheckoutOrders, getOrdersMoneySummary } from "@/features/home/utils/order.utils";
 import { useSocketListener } from "@/hooks/useSocket";
 import { callStaff, getCallStaffRetryAfter } from "@/features/home/services/customer-auth.service";
 import { startCallStaffCooldown } from "@/features/home/hooks/useCallStaffCooldown";
 import toast from "react-hot-toast";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 
@@ -32,6 +32,23 @@ export default function OrdersPage() {
   const [paymentSucceeded, setPaymentSucceeded] = useState(false);
   const [paymentPaidAmount, setPaymentPaidAmount] = useState(0);
   const actorName = guest.session?.name || "Guest";
+
+  const paymentId = onlinePaymentQr?.paymentInfo.paymentId;
+  useEffect(() => {
+    if (!paymentId || paymentSucceeded) return;
+    const controller = new AbortController();
+    void pollCustomerPayment(paymentId, controller.signal, result => {
+      if (result.paymentSuccess) {
+        setPaymentPaidAmount(result.amount);
+        setPaymentPaidMessage(t("orders.paymentSuccess"));
+        setPaymentSucceeded(true);
+        setOnlinePaymentQr(null);
+      } else if (result.lastFailure) {
+        setPaymentPaidMessage(t("orders.paymentFailed"));
+      }
+    });
+    return () => controller.abort();
+  }, [paymentId, paymentSucceeded, t]);
 
   useSocketListener<CustomerPaymentSocketPayload>(CUSTOMER_SOCKET_EVENTS.orderPaid, (payload) => {
     if (!isPayloadForTable(payload, session.tableId)) return;
@@ -128,6 +145,12 @@ export default function OrdersPage() {
         branchId: session.branchId,
         tableId: session.tableId,
       });
+      if (paymentInfo.paymentSuccess) {
+        setPaymentPaidMessage(t("orders.paymentSuccess"));
+        setPaymentSucceeded(true);
+        setPaymentPaidAmount(paymentInfo.amount);
+        return true;
+      }
       const totalDue = getOrdersMoneySummary(orders.orders).total;
       const qr = await createVietQrPaymentQr({
         ...paymentInfo,

@@ -15,6 +15,7 @@ export const navigationGroups = [
       { path: "/branches", label: "Chi Nhánh", icon: Building2 },
       { path: "/dashboard/tables", label: "Sơ Đồ Bàn", icon: Utensils },
       { path: "/orders", label: "Đơn Theo Bàn", icon: ClipboardList },
+      { path: "/payments", label: "Thanh Toán", icon: CreditCard },
       { path: "/kds", label: "Màn Hình Bếp", icon: ChefHat },
       { path: "/order-history", label: "Lịch Sử Đơn", icon: History },
       { path: "/menu", label: "Thực Đơn Gốc", icon: SquareMenu },
