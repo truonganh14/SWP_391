@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { MenuApiError, menuService } from "../services/menuService";
 import type {
   DefaultMenuFilter,
@@ -26,6 +26,11 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
     page: 1,
     limit: 20,
   });
+  const filterRef = useRef(filter);
+  useLayoutEffect(() => {
+    filterRef.current = filter;
+  }, [filter]);
+  const skipFilterReload = useRef(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -63,17 +68,31 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
   }, [filter, handleError, loadCategories, loadItems]);
 
   useEffect(() => {
+    if (skipFilterReload.current) {
+      skipFilterReload.current = false;
+      return;
+    }
     const controller = new AbortController();
     void refreshAll(controller.signal);
     return () => controller.abort();
   }, [refreshAll]);
 
-  const runAction = async (action: () => Promise<void>, successMessage: string) => {
+  const runAction = async (
+    action: () => Promise<void>,
+    successMessage: string,
+    filterAfterSuccess?: (current: DefaultMenuFilter) => DefaultMenuFilter,
+  ) => {
     setBusy(true);
     setError("");
     try {
       await action();
-      await Promise.all([loadCategories(), loadItems(filter)]);
+      const refreshFilter = filterAfterSuccess?.(filterRef.current);
+      if (refreshFilter) {
+        filterRef.current = refreshFilter;
+        skipFilterReload.current = true;
+        setFilter(refreshFilter);
+      }
+      await Promise.all([loadCategories(), loadItems(refreshFilter ?? filterRef.current)]);
       onNotice(successMessage);
       return true;
     } catch (err) {
@@ -102,10 +121,9 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
   const deleteCategory = (id: string) =>
     runAction(async () => {
       await menuService.deleteCategory(token, id);
-      if (filter.categoryId === id) {
-        setFilter((prev) => ({ ...prev, categoryId: "", page: 1 }));
-      }
-    }, "Đã xóa danh mục.");
+    }, "Đã xóa danh mục.", (current) => current.categoryId === id
+      ? { ...current, categoryId: "", page: 1 }
+      : { ...current });
 
   const createMenuItem = (payload: DefaultMenuPayload) =>
     runAction(async () => {

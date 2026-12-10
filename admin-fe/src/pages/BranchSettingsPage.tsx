@@ -174,7 +174,6 @@ export default function BranchSettingsPage() {
       setEditingBank(false);
       setBankDraft(branchBankAccountDraft(updated.customAccount));
       setBankAttempted(false);
-      refreshBranch();
       onNotice("Đã lưu tài khoản ngân hàng riêng của chi nhánh.");
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -216,7 +215,6 @@ export default function BranchSettingsPage() {
         setBankConfig(updated);
         setEditingBank(false);
         setConfirmModal(undefined);
-        refreshBranch();
         onNotice("Đã gỡ tài khoản ngân hàng riêng của chi nhánh.");
       }
     } catch (failure) {

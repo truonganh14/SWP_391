@@ -18,12 +18,11 @@ WF2-15 xây dựng giao diện quản lý nhân sự vận hành (`MANAGER`, `ST
 ### Cấu trúc mã nguồn mới / cập nhật trong `admin-fe/src/`
 
 - `types/branchStaff.ts` — Kiểu TypeScript khớp hoàn toàn `BranchStaffResponse` và các Request DTO của WF2-14.
-- `services/branchStaffService.ts` — API client dùng `authenticatedRequest` hiện có, hàm tổng hợp thống kê đa trang, bộ validate form tạo/sửa, bộ kiểm tra quyền RBAC và ánh xạ mã lỗi tiếng Việt.
+- `services/branchStaffService.ts` — API adapter dùng HTTP helpers Fetch chung, hàm tổng hợp thống kê đa trang, bộ validate form tạo/sửa, bộ kiểm tra quyền RBAC và ánh xạ mã lỗi tiếng Việt.
 - `branchStaff.css` — Style tuân thủ bộ DineAura Design Tokens (`#FAF7F2`, `#FBF1E4`, `#1A1410`, `#C14618`, `#FFFFFF`, `#EEE5DC`, Violet/Amber/Green/Red accents) và responsive tại 5 kích thước màn hình.
 - `pages/BranchStaffPage.tsx` — Trang tab `staff` bên trong `BranchDetailLayout`, đọc Branch Context từ `useBranchDetail()`.
 - `components/branch-staff/`:
   - `BranchStaffPageClient.tsx` — Điều phối trạng thái tải dữ liệu, debounce search, filter, phân trang, thao tác CRUD và đồng bộ Detail Sheet.
-  - `BranchStaffStatsBar.tsx` — Thanh 4 thẻ thống kê nhân sự từ dữ liệu API thật.
   - `BranchManagerCard.tsx` — Thẻ quản lý chi nhánh với thao tác gán/đổi/tạo/chi tiết/sửa/khóa/gỡ phân công (chỉ `OWNER`).
   - `BranchStaffFilters.tsx` — Khu vực tìm kiếm & bộ lọc dùng chung đặt phía trên cả bảng Staff và lưới KDS.
   - `BranchStaffTable.tsx` & `BranchStaffMobileList.tsx` — Bảng 7 cột cho Desktop/Tablet và danh sách thẻ gọn gàng cho Mobile (`390px`).
@@ -66,7 +65,7 @@ WF2-15 xây dựng giao diện quản lý nhân sự vận hành (`MANAGER`, `ST
 
 | Thành phần giao diện | Method & Endpoint WF2-14 | Mục đích & Tham số |
 | --- | --- | --- |
-| `BranchStaffStatsBar` & `BranchManagerCard` | `GET /api/branches/{branchId}/staff` | `assignmentStatus=ACTIVE&limit=200&page=1..N` — tổng hợp thống kê đầy đủ và danh sách Manager đang phụ trách (không phụ thuộc trang hiện tại của bảng Staff/KDS). |
+| Summary trong `BranchStaffPageClient` & `BranchManagerCard` | `GET /api/branches/{branchId}/staff` | `assignmentStatus=ACTIVE&limit=200&page=1..N` — tổng hợp thống kê đầy đủ và danh sách Manager đang phụ trách (không phụ thuộc trang hiện tại của bảng Staff/KDS). |
 | `BranchStaffTable` + `TablePagination` | `GET /api/branches/{branchId}/staff` | `role=STAFF&accountStatus=...&assignmentStatus=...&search=...&page=...&limit=...` |
 | `BranchKdsSection` + `BranchKdsCard` | `GET /api/branches/{branchId}/staff` | `role=KDS&accountStatus=...&assignmentStatus=...&search=...&page=...&limit=...` |
 | `AssignBranchManagerDialog` | `GET /api/branches/{branchId}/staff/candidates` | `role=MANAGER&search=...&page=1&limit=50` |
@@ -139,12 +138,12 @@ WF2-15 xây dựng giao diện quản lý nhân sự vận hành (`MANAGER`, `ST
 
 ## 8. Statistics
 
-- `BranchStaffStatsBar` gồm 4 thẻ:
+- Summary trong `BranchStaffPageClient` hiển thị 4 thẻ:
   1. **NHÂN VIÊN POS** (tổng `STAFF` đang phân công + ghi chú số đang hoạt động, icon `Users`, nền cam nhạt).
   2. **ĐANG HOẠT ĐỘNG** (số `STAFF` có `accountStatus === "ACTIVE"`, ghi chú `Tài khoản Staff`, icon `UserCheck`, nền xanh lá nhạt).
   3. **MÀN HÌNH KDS** (tổng `KDS` đang phân công — đã khử trùng lặp `userId` — + số `đang bật`, icon `Monitor`, nền tím nhạt).
   4. **QUẢN LÝ CHI NHÁNH** (số `MANAGER` đang phân công + trạng thái/tên quản lý, icon `Shield`, nền xám nhạt).
-- Tính trực tiếp từ `loadBranchStats()` (duyệt toàn bộ trang `assignmentStatus=ACTIVE` với `limit=200`), không bao giờ cộng `REMOVED` và không bị sai lệch khi bảng Staff/KDS đang lọc hoặc phân trang.
+- Tính trực tiếp từ `loadBranchStats()` (duyệt toàn bộ trang `assignmentStatus=ACTIVE` với `limit=200`), không bao giờ cộng `REMOVED` và không bị sai lệch khi bảng Staff/KDS đang lọc hoặc phân trang. Request trang đầu của Summary được chia sẻ với bảng Staff/KDS khi đang lọc `assignmentStatus=ACTIVE`, không có tìm kiếm hay trạng thái tài khoản và dữ liệu summary chỉ có một trang. Các bộ lọc khác vẫn gọi endpoint theo query riêng để giữ đúng semantics phân trang từ Backend.
 
 ---
 

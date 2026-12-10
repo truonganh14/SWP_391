@@ -332,6 +332,63 @@ test("calls all 9 WF2-14 endpoints with exact paths, query params, headers, and 
   ]);
 });
 
+test("uses one staff request for the summary and both unfiltered role lists", async () => {
+  const branchId = "6748762d9758a962e4dfbd81";
+  const calls = [];
+  const items = [
+    sampleMember({ userId: "manager", role: "MANAGER" }),
+    sampleMember({ userId: "first-staff", role: "STAFF" }),
+    sampleMember({ userId: "second-staff", role: "STAFF" }),
+    sampleMember({ userId: "kds", role: "KDS" }),
+  ];
+  const { branchStaffService } = await load(async (url) => {
+    calls.push(url);
+    return { ok: true, json: async () => ({
+      success: true, data: items, total: 4, pagination: { page: 1, limit: 200, total: 4, totalPages: 1 },
+    }) };
+  });
+  const { signal } = new AbortController();
+  const { firstPage, stats } = branchStaffService.loadBranchStats("tok", signal, branchId);
+  const [summary, staff, kds] = await Promise.all([
+    stats,
+    branchStaffService.listStaff("tok", signal, branchId,
+      { assignmentStatus: "ACTIVE", role: "STAFF", page: 2, limit: 1 }, firstPage),
+    branchStaffService.listStaff("tok", signal, branchId,
+      { assignmentStatus: "ACTIVE", role: "KDS", page: 1, limit: 10 }, firstPage),
+  ]);
+  assert.equal(calls.length, 1);
+  assert.equal(summary.managerCount, 1);
+  assert.equal(staff.items[0].userId, "second-staff");
+  assert.equal(staff.pagination.totalPages, 2);
+  assert.equal(kds.items[0].userId, "kds");
+  assert.equal(kds.total, 1);
+});
+
+test("staff lists use the server for filters or an incomplete summary and skip cancelled fallbacks", async () => {
+  const calls = [];
+  const branchId = "6748762d9758a962e4dfbd81";
+  const { branchStaffService } = await load(async (url) => {
+    calls.push(url);
+    return { ok: true, json: async () => ({ success: true, data: [] }) };
+  });
+  const { signal } = new AbortController();
+  const params = { assignmentStatus: "ACTIVE", role: "STAFF", page: 1, limit: 10 };
+  const partial = Promise.resolve({
+    items: [], total: 1, pagination: { page: 1, limit: 200, total: 1, totalPages: 1 },
+  });
+  await branchStaffService.listStaff("tok", signal, branchId, params, partial);
+  await branchStaffService.listStaff("tok", signal, branchId, { ...params, search: "an" },
+    Promise.resolve({ items: [], total: 0, pagination: { page: 1, limit: 200, total: 0, totalPages: 0 } }));
+  assert.equal(calls.length, 2);
+  assert.match(calls[1], /search=an/);
+
+  const cancelled = new AbortController();
+  const pending = branchStaffService.listStaff("tok", cancelled.signal, branchId, params, partial);
+  cancelled.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+  assert.equal(calls.length, 2);
+});
+
 test("aggregates multi-page branch stats and maps WF2-14 error codes cleanly", async () => {
   const branchId = "6748762d9758a962e4dfbd81";
   const pageCalls = [];
@@ -359,7 +416,7 @@ test("aggregates multi-page branch stats and maps WF2-14 error codes cleanly", a
     };
   });
 
-  const stats = await branchStaffService.loadBranchStats("tok", new AbortController().signal, branchId);
+  const stats = await branchStaffService.loadBranchStats("tok", new AbortController().signal, branchId).stats;
   assert.equal(pageCalls.length, 2);
   assert.equal(stats.staffTotal, 1);
   assert.equal(stats.staffActive, 1);
@@ -372,6 +429,7 @@ test("aggregates multi-page branch stats and maps WF2-14 error codes cleanly", a
     json: async () => ({
       success: false,
       errorCode: "MULTI_BRANCH_MANAGER_LOCK_REQUIRES_CONFIRMATION",
+      message: "Manager is assigned to multiple branches",
     }),
   }));
 
@@ -382,6 +440,7 @@ test("aggregates multi-page branch stats and maps WF2-14 error codes cleanly", a
     (error) =>
       error.status === 409
       && error.code === "MULTI_BRANCH_MANAGER_LOCK_REQUIRES_CONFIRMATION"
+      && error.serverMessage === "Manager is assigned to multiple branches"
       && failing.branchStaffErrorMessage(error).includes("nhiều chi nhánh"),
   );
 });

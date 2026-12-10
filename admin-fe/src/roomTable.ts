@@ -1,4 +1,4 @@
-import { authenticatedRequest } from "./auth";
+import { requestEnvelope } from "./auth";
 import { BranchApiError } from "./branch";
 import type { Branch } from "./branch";
 
@@ -71,22 +71,9 @@ export function mutationNeedsReload(error: unknown) {
   return !(error instanceof BranchApiError) || error.status >= 500 || error.code === "BRANCH_MUTATION_BUSY";
 }
 
-async function request<T>(token: string, signal: AbortSignal, path: string, method = "GET", body?: object): Promise<T> {
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
-  const response = await authenticatedRequest(path, token, { method, signal: requestSignal, body: body && JSON.stringify(body) });
-  const payload = await response.json().catch(() => {
-    requestSignal.throwIfAborted();
-    return null;
-  });
-  if (!response.ok || payload?.success !== true || !Object.hasOwn(payload, "data")) {
-    throw new RoomTableApiError(response.ok ? 502 : response.status, payload?.errorCode);
-  }
-  return payload.data;
-}
-
 export function roomTableService(token: string, signal: AbortSignal) {
-  const send = <T>(path: string, method?: "GET" | "POST" | "PUT", body?: object) =>
-    request<T>(token, signal, `/api/${path}`, method, body);
+  const send = <T>(path: string, method: "GET" | "POST" | "PUT" = "GET", body?: object) =>
+    requestEnvelope<T>(`/api/${path}`, token, signal, RoomTableApiError, method, body);
   const id = encodeURIComponent;
   const status = (active: boolean) => active ? "active" : "deactive";
   return {

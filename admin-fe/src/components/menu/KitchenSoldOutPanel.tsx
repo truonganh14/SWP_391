@@ -17,6 +17,7 @@ export default function KitchenSoldOutPanel({ token, branchId }: KitchenSoldOutP
   const { items, filter, setFilter, loading, busyId, error, clearError, toggleSoldOut } = useBranchMenu({
     token,
     branchId,
+    includeCategories: false,
   });
 
   if (!branchId) return null;

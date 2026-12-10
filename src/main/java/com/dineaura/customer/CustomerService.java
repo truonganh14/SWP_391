@@ -4,8 +4,8 @@ import com.dineaura.branch.Branch;
 import com.dineaura.common.ApiException;
 import com.dineaura.restaurant.Restaurant;
 import com.dineaura.restaurant.RestaurantRepository;
-import com.dineaura.table.Room;
-import com.dineaura.table.RoomRepository;
+import com.dineaura.room.Room;
+import com.dineaura.room.RoomRepository;
 import com.dineaura.table.Table;
 import com.dineaura.table.TableRepository;
 import com.dineaura.realtime.RealtimeNotifier;
@@ -91,9 +91,9 @@ public class CustomerService {
 
     /** Ban dang hoat dong cua chi nhanh, nhom theo phong: { rooms: [{ roomId, roomName, tables: [...] }] }. */
     public Map<String, Object> tablesByRoom(String branchId) {
-        guard.activeBranch(branchId);
+        Branch branch = guard.activeBranch(branchId);
         List<Table> tables = tableRepository.findByBranchIdAndIsActiveTrue(branchId);
-        Map<String, Room> rooms = roomRepository.findAllById(
+        Map<String, Room> rooms = roomRepository.findByIdsInBranch(branch.getRestaurantId(), branch.getId(),
                         tables.stream().map(Table::getRoomId).filter(Objects::nonNull).distinct().toList())
                 .stream().collect(Collectors.toMap(Room::getId, Function.identity()));
 

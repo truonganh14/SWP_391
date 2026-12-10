@@ -1,4 +1,4 @@
-import { authenticatedRequest } from "./auth";
+import { requestEnvelope } from "./auth";
 import { BranchApiError } from "./branch";
 import type { Branch } from "./branch";
 import type { Room, RoomWithTables, Table } from "./roomTable";
@@ -211,7 +211,7 @@ export function applyTableStatusEvent(state: TableStatusState, event: TableStatu
     };
   }
 
-  const needsReconciliation = state.branchRevision > 0 && event.branchRevision > state.branchRevision + 1;
+  const needsReconciliation = event.branchRevision > state.branchRevision + 1;
   const updatedItem = itemFromEvent(event, existing);
   let nextTables: TableStatusItem[];
   if (index >= 0) {
@@ -242,10 +242,11 @@ export function reconcileSnapshot(
   current: TableStatusState | undefined,
   snapshot: TableStatusSnapshot,
   bufferedEvents: readonly TableStatusEvent[] = [],
-): TableStatusState {
+) {
   const validTables = sortTableItems(
     snapshot.tables.filter((item) => item.branchId === snapshot.branchId && item.restaurantId === snapshot.restaurantId),
   );
+  const bufferedIds = new Set(bufferedEvents.map((event) => event.eventId));
   let next: TableStatusState = {
     restaurantId: snapshot.restaurantId,
     branchId: snapshot.branchId,
@@ -254,13 +255,16 @@ export function reconcileSnapshot(
     snapshotAt: snapshot.snapshotAt,
     tables: validTables,
     summary: computeStatusSummary(validTables),
-    seenEventIds: current && current.branchId === snapshot.branchId ? current.seenEventIds : [],
+    seenEventIds: current?.branchId === snapshot.branchId && current.restaurantId === snapshot.restaurantId
+      ? current.seenEventIds.filter((id) => !bufferedIds.has(id)) : [],
   };
-  for (const event of bufferedEvents) {
+  let needsReconciliation = false;
+  for (const event of [...bufferedEvents].sort((a, b) => a.branchRevision - b.branchRevision)) {
     const result = applyTableStatusEvent(next, event);
     next = result.state;
+    needsReconciliation ||= result.needsReconciliation;
   }
-  return next;
+  return { state: next, needsReconciliation };
 }
 
 export function buildRoomTabs(
@@ -289,6 +293,10 @@ export function buildRoomTabs(
       occupiedTables: 0,
       availableTables: 0,
     };
+    if (existing.totalTables === 0) {
+      existing.name = table.roomName ?? existing.name;
+      existing.isActive = table.roomActive;
+    }
     existing.totalTables += 1;
     if (table.tableStatus === "OCCUPIED") existing.occupiedTables += 1;
     if (table.tableStatus === "AVAILABLE") existing.availableTables += 1;
@@ -356,16 +364,7 @@ export function qrEntryForTableStatus(
 }
 
 async function request<T>(token: string, signal: AbortSignal, path: string): Promise<T> {
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
-  const response = await authenticatedRequest(path, token, { method: "GET", signal: requestSignal });
-  const payload = await response.json().catch(() => {
-    requestSignal.throwIfAborted();
-    return null;
-  });
-  if (!response.ok || payload?.success !== true || !Object.hasOwn(payload, "data")) {
-    throw new BranchApiError(response.ok ? 502 : response.status, payload?.errorCode);
-  }
-  return payload.data;
+  return requestEnvelope<T>(path, token, signal, BranchApiError, "GET");
 }
 
 export const tableStatusService = {

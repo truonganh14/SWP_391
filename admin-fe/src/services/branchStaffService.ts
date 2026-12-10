@@ -1,4 +1,5 @@
-import { authenticatedRequest } from "../auth";
+import { requestPayload } from "../auth";
+import type { ApiPayload } from "../auth";
 import type { AdminProfile } from "../auth";
 import { restaurantErrorMessage } from "../restaurant";
 import type {
@@ -341,25 +342,8 @@ async function rawRequest(
   signal: AbortSignal,
   method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE" = "GET",
   body?: unknown,
-): Promise<Record<string, unknown>> {
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
-  const response = await authenticatedRequest(path, token, {
-    method,
-    signal: requestSignal,
-    body: body !== undefined ? JSON.stringify(body) : undefined,
-  });
-  const payload = await response.json().catch(() => {
-    requestSignal.throwIfAborted();
-    return null;
-  });
-  if (!response.ok || !payload || payload.success !== true || !Object.hasOwn(payload, "data")) {
-    throw new BranchStaffApiError(
-      response.ok ? 502 : response.status,
-      typeof payload?.errorCode === "string" ? payload.errorCode : undefined,
-      typeof payload?.message === "string" ? payload.message : undefined,
-    );
-  }
-  return payload as Record<string, unknown>;
+): Promise<ApiPayload<unknown>> {
+  return requestPayload(path, token, signal, BranchStaffApiError, method, body);
 }
 
 async function pageRequest(
@@ -397,6 +381,7 @@ export const branchStaffService = {
     signal: AbortSignal,
     branchId: string,
     params: BranchStaffListParams = {},
+    activeSummary?: Promise<BranchStaffPageResult>,
   ): Promise<BranchStaffPageResult> {
     const query = buildQuery({
       role: params.role,
@@ -406,35 +391,57 @@ export const branchStaffService = {
       page: params.page,
       limit: params.limit,
     });
-    return pageRequest(`/api/branches/${encodeURIComponent(branchId)}/staff${query}`, token, signal);
+    const requestPage = async () => {
+      signal.throwIfAborted();
+      return pageRequest(`/api/branches/${encodeURIComponent(branchId)}/staff${query}`, token, signal);
+    };
+    const { role, page = 1, limit = 20 } = params;
+    if (!activeSummary || (role !== "STAFF" && role !== "KDS") || params.assignmentStatus !== "ACTIVE"
+      || params.accountStatus || params.search?.trim() || !Number.isInteger(page) || page < 1
+      || !Number.isInteger(limit) || limit < 1 || limit > SUMMARY_PAGE_LIMIT) {
+      return requestPage();
+    }
+    return activeSummary.then((summary) => {
+      signal.throwIfAborted();
+      if (summary.pagination.totalPages > 1 || summary.items.length !== summary.total
+        || summary.items.length !== summary.pagination.total) {
+        return requestPage();
+      }
+      // Filtering by role preserves the server's order within that role.
+      const members = summary.items.filter((member) => member.role === role);
+      const offset = (page - 1) * limit;
+      const total = members.length;
+      return {
+        items: members.slice(offset, offset + limit),
+        pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+        total,
+      };
+    }, requestPage);
   },
 
-  async loadBranchStats(
+  loadBranchStats(
     token: string,
     signal: AbortSignal,
     branchId: string,
-  ): Promise<BranchStaffStats> {
-    const first = await this.listStaff(token, signal, branchId, {
+  ): { firstPage: Promise<BranchStaffPageResult>; stats: Promise<BranchStaffStats> } {
+    const firstPage = this.listStaff(token, signal, branchId, {
       assignmentStatus: "ACTIVE",
       page: 1,
       limit: SUMMARY_PAGE_LIMIT,
     });
-    if (first.pagination.totalPages <= 1) {
-      return computeBranchStaffStats(first.items);
-    }
-    const extraPages: Promise<BranchStaffPageResult>[] = [];
-    for (let page = 2; page <= first.pagination.totalPages; page += 1) {
-      extraPages.push(
-        this.listStaff(token, signal, branchId, {
+    const stats = firstPage.then(async (first) => {
+      const extraPages: Promise<BranchStaffPageResult>[] = [];
+      for (let page = 2; page <= first.pagination.totalPages; page += 1) {
+        extraPages.push(this.listStaff(token, signal, branchId, {
           assignmentStatus: "ACTIVE",
           page,
           limit: SUMMARY_PAGE_LIMIT,
-        }),
-      );
-    }
-    const rest = await Promise.all(extraPages);
-    const combined = [...first.items, ...rest.flatMap((result) => result.items)];
-    return computeBranchStaffStats(combined);
+        }));
+      }
+      const rest = await Promise.all(extraPages);
+      return computeBranchStaffStats([...first.items, ...rest.flatMap((result) => result.items)]);
+    });
+    return { firstPage, stats };
   },
 
   listCandidates(

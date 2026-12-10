@@ -31,7 +31,7 @@ WF2-11 triển khai màn hình **Sơ Đồ Trạng Thái Bàn** cho phép **Owne
 
 ## 4. Room Navigation
 
-- Lấy danh sách phòng từ `GET /api/rooms/{branchId}` (Owner/Manager, bao gồm cả phòng trống) kết hợp các phòng trong Snapshot (`buildRoomTabs` trong `admin-fe/src/tableStatus.ts`).
+- Lấy danh sách phòng từ `GET /api/rooms/{branchId}` (Owner/Manager, bao gồm cả phòng trống) kết hợp các phòng trong Snapshot (`buildRoomTabs` trong `admin-fe/src/tableStatus.ts`). Request metadata phòng có controller riêng với Snapshot: chỉ chạy cho Owner/Manager, không gửi thêm khi request phòng của chi nhánh đó đang chạy, bị hủy khi đổi chi nhánh, và bỏ qua response cũ.
 - Hiển thị tab **Tất cả** cùng từng phòng (kèm bộ đếm `đang có khách / tổng số bàn`).
 - Thanh tab cuộn ngang mượt trên màn hình hẹp mà không gây tràn trang.
 
@@ -65,7 +65,8 @@ Thống kê 5 thẻ phía trên luôn phản ánh tổng toàn chi nhánh (`summ
 - Client `tableStatusService` (`admin-fe/src/tableStatus.ts`):
   - `GET /api/branches/{branchId}/table-status` — tải toàn bộ bàn, `summary`, `branchRevision` và `version` từng bàn.
   - `GET /api/branches/{branchId}/table-status/{tableId}` — truy vấn trạng thái 1 bàn cụ thể.
-- Nút **Làm mới** gọi lại Snapshot API với spinner `Đang đồng bộ` mà **không** tạo kết nối WebSocket mới hay nhân đôi subscription.
+- Snapshot dùng helper envelope Fetch dùng chung trong `auth.ts`; URL, quyền, envelope và DTO vẫn thuộc adapter WF2-10.
+- Nút **Làm mới** gọi Snapshot và (với Owner/Manager) metadata phòng mà **không** tạo kết nối WebSocket mới hay nhân đôi subscription. Reconnect cũng tải lại cả hai phần; event gap chỉ yêu cầu đối chiếu Snapshot.
 
 ---
 
@@ -104,7 +105,7 @@ Nhận trực tiếp payload `TableStatusEvent` từ WF2-10:
 ## 12. Event Ordering
 
 - Nếu `event.version <= existingTable.version`: bỏ qua event đến muộn, không ghi đè trạng thái mới hơn.
-- Nếu `event.branchRevision > state.branchRevision + 1`: phát hiện khả năng mất gói → tự động gọi Snapshot API ở chế độ nền để đối chiếu.
+- Nếu `event.branchRevision > state.branchRevision + 1`: phát hiện khả năng mất gói kể cả khi revision hiện tại là `0` → tự động gọi Snapshot API ở chế độ nền để đối chiếu. Event đến trong lúc Snapshot đang chạy được buffer và replay theo revision; nếu replay vẫn cho thấy gap, client yêu cầu thêm một Snapshot trước khi chốt state.
 - Cập nhật bất biến chỉ trên phần tử bàn bị thay đổi để giữ nguyên tham chiếu các bàn khác cho `React.memo`.
 
 ---
@@ -112,7 +113,7 @@ Nhận trực tiếp payload `TableStatusEvent` từ WF2-10:
 ## 13. Reconnect
 
 - Khi mất kết nối WebSocket, tự động thử kết nối lại theo exponential backoff (`1s → 2s → 4s → 8s → max 15s`) và hiển thị banner nhẹ *Đang mất kết nối realtime. Đang đồng bộ lại dữ liệu...*.
-- Ngay khi `CONNECTED` lại sau reconnect: resubscribe đúng chi nhánh hiện tại, đệm các event đến trong lúc tải Snapshot, áp dụng Snapshot mới rồi replay các event có `version > snapshotTable.version`.
+- Ngay khi `CONNECTED` lại sau reconnect: resubscribe đúng chi nhánh hiện tại, tải Snapshot và metadata phòng, đệm event đến trong lúc tải Snapshot rồi replay theo revision/version. Khi đổi chi nhánh, request cũ bị hủy và mọi kết quả đến muộn bị bỏ qua.
 
 ---
 

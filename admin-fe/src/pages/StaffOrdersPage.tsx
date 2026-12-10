@@ -7,7 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { AdminSession } from "../auth";
 import { BranchPicker, useWorkingBranch } from "../components/orders/BranchPicker";
 import { money, orderService, playBell, statusLabels, time, useOrderEvents } from "../services/orderService";
-import type { OrderCard, OrderItem } from "../services/orderService";
+import type { KitchenTicket, OrderCard, OrderItem } from "../services/orderService";
 import "../orders.css";
 
 const editable = (item: OrderItem) => item.status === "pending" || item.status === "confirmed";
@@ -37,11 +37,21 @@ export default function StaffOrdersPage({ session }: { session: AdminSession }) 
     void load();
   });
 
-  // 3. Moi nut bam goi 1 API roi tai lai danh sach.
-  const run = async (action: () => Promise<unknown>) => {
+  // 3. Response cap nhat card ngay; su kien realtime van tai lai danh sach canonical.
+  const run = async (action: () => Promise<OrderCard | KitchenTicket>) => {
     try {
-      await action();
-      await load();
+      const updated = await action();
+      setOrders((current) => current.map((order) => {
+        if ("items" in updated) return order.orderId === updated.orderId ? updated : order;
+        if (order.orderId !== updated.orderId) return order;
+        return {
+          ...order,
+          items: order.items.map((item) => item._id === updated.orderItemId
+            ? { ...item, status: updated.status }
+            : item),
+        };
+      }));
+      setError("");
     } catch (e) {
       setError((e as Error).message);
     }

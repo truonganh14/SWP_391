@@ -133,11 +133,11 @@ export default function TableStatusDiagramPage({
   const [releaseBusy, setReleaseBusy] = useState(false);
   const [releaseError, setReleaseError] = useState("");
 
-  const snapshotRequest = useRef<AbortController>(null);
+  const currentStatus = useRef<TableStatusState>(undefined);
+  const snapshotRequest = useRef<{ branchId: string; controller: AbortController; events: TableStatusEvent[] }>(null);
+  const roomRequest = useRef<AbortController>(null);
   const releaseRequest = useRef<AbortController>(null);
   const realtimeClient = useRef<TableStatusRealtimeClient | null>(null);
-  const snapshotInFlight = useRef(false);
-  const eventBuffer = useRef<TableStatusEvent[]>([]);
   const activeBranchRef = useRef(selectedBranchId);
   activeBranchRef.current = selectedBranchId;
 
@@ -155,7 +155,6 @@ export default function TableStatusDiagramPage({
 
   // Cleanup on unmount
   useEffect(() => () => {
-    snapshotRequest.current?.abort();
     releaseRequest.current?.abort();
     realtimeClient.current?.disconnect();
     realtimeClient.current = null;
@@ -190,73 +189,91 @@ export default function TableStatusDiagramPage({
     return () => controller.abort();
   }, [token, isOwnerOrManager, profile.branchId, branchListAttempt]);
 
-  // Snapshot loader (used on initial load, branch switch, manual Refresh, reconnect, and gap reconciliation)
-  const loadSnapshot = useCallback(async (branchId: string, background = false) => {
-    if (!branchId) return;
-    snapshotRequest.current?.abort();
+  const loadRooms = useCallback(async (branchId: string) => {
+    if (!isOwnerOrManager || !branchId || activeBranchRef.current !== branchId || roomRequest.current) return;
     const controller = new AbortController();
-    snapshotRequest.current = controller;
-    snapshotInFlight.current = true;
-    eventBuffer.current = [];
+    roomRequest.current = controller;
+    try {
+      const rooms = await roomTableService(token, controller.signal).rooms(branchId);
+      if (!controller.signal.aborted && activeBranchRef.current === branchId) setRooms(rooms);
+    } catch {
+      // The snapshot still supplies rooms that contain tables.
+      if (!controller.signal.aborted && activeBranchRef.current === branchId) setRooms([]);
+    } finally {
+      if (roomRequest.current === controller) roomRequest.current = null;
+    }
+  }, [token, isOwnerOrManager]);
+
+  const loadSnapshot = useCallback(async (
+    branchId: string, background = false, triggeringEvent?: TableStatusEvent,
+  ) => {
+    if (!branchId || activeBranchRef.current !== branchId) return;
+    const previousRequest = snapshotRequest.current;
+    previousRequest?.controller.abort();
+    const controller = new AbortController();
+    const events = previousRequest?.branchId === branchId ? previousRequest.events : [];
+    if (triggeringEvent) events.push(triggeringEvent);
+    const request = { branchId, controller, events };
+    snapshotRequest.current = request;
     setSnapshotError("");
     if (background) setSyncing(true);
     else setSnapshotLoading(true);
 
     try {
-      const snapshotPromise = tableStatusService.snapshot(token, controller.signal, branchId);
-      const roomsPromise = isOwnerOrManager
-        ? roomTableService(token, controller.signal).rooms(branchId).catch(() => null)
-        : Promise.resolve(null);
-      const [snapshot, fetchedRooms] = await Promise.all([snapshotPromise, roomsPromise]);
+      let snapshot = await tableStatusService.snapshot(token, controller.signal, branchId);
       if (controller.signal.aborted || activeBranchRef.current !== branchId) return;
-
-      const buffered = eventBuffer.current;
-      eventBuffer.current = [];
-      snapshotInFlight.current = false;
-
-      if (fetchedRooms) setRooms(fetchedRooms);
-      else setRooms([]);
-
-      setStatusState((previous) => reconcileSnapshot(previous, snapshot, buffered));
+      let result = reconcileSnapshot(currentStatus.current, snapshot, events);
+      if (result.needsReconciliation) {
+        // The first snapshot can predate a gap that arrived while it was in flight.
+        snapshot = await tableStatusService.snapshot(token, controller.signal, branchId);
+        if (controller.signal.aborted || activeBranchRef.current !== branchId) return;
+        result = reconcileSnapshot(currentStatus.current, snapshot, events);
+      }
+      currentStatus.current = result.state;
+      setStatusState(result.state);
       setRealtimeAccessError("");
     } catch (failure) {
-      if (controller.signal.aborted) return;
-      snapshotInFlight.current = false;
+      if (controller.signal.aborted || activeBranchRef.current !== branchId) return;
       if (failure instanceof BranchApiError && failure.status === 401) {
         expire();
         return;
       }
       setSnapshotError(branchErrorMessage(failure));
     } finally {
-      if (snapshotRequest.current === controller) snapshotRequest.current = null;
-      if (!controller.signal.aborted) {
+      if (snapshotRequest.current === request) {
+        snapshotRequest.current = null;
         setSnapshotLoading(false);
         setSyncing(false);
       }
     }
-  }, [token, isOwnerOrManager]);
+  }, [token]);
+
+  const refreshBranch = useCallback((branchId: string, background: boolean) => {
+    void loadSnapshot(branchId, background);
+    void loadRooms(branchId);
+  }, [loadSnapshot, loadRooms]);
 
   const handleIncomingEvent = useEffectEvent((event: TableStatusEvent) => {
     if (event.branchId !== activeBranchRef.current) return;
-    if (snapshotInFlight.current) {
-      eventBuffer.current.push(event);
+    const request = snapshotRequest.current;
+    if (request?.branchId === event.branchId) {
+      request.events.push(event);
       return;
     }
-    let gapDetected = false;
-    setStatusState((current) => {
-      if (!current || current.branchId !== event.branchId) return current;
-      const result = applyTableStatusEvent(current, event);
-      gapDetected = result.needsReconciliation;
-      return result.state;
-    });
-    if (gapDetected) {
-      void loadSnapshot(event.branchId, true);
+    const current = currentStatus.current;
+    if (!current || current.branchId !== event.branchId) return;
+    const result = applyTableStatusEvent(current, event);
+    currentStatus.current = result.state;
+    setStatusState(result.state);
+    if (result.needsReconciliation) {
+      void loadSnapshot(event.branchId, true, event);
     }
   });
 
   const handleReconnected = useEffectEvent((branchId: string) => {
     if (branchId === activeBranchRef.current) {
-      void loadSnapshot(branchId, true);
+      // Empty room changes have no table event, so refresh rooms after reconnect.
+      refreshBranch(branchId, true);
     }
   });
 
@@ -289,16 +306,24 @@ export default function TableStatusDiagramPage({
     setQrTable(undefined);
     setReleaseTarget(undefined);
     setRealtimeAccessError("");
+    currentStatus.current = undefined;
+    setStatusState(undefined);
+    setRooms([]);
+    setSnapshotLoading(false);
+    setSyncing(false);
     if (!selectedBranchId) {
-      setStatusState(undefined);
-      setRooms([]);
       realtimeClient.current?.unsubscribeAll();
       return;
     }
-    setStatusState(undefined);
-    void loadSnapshot(selectedBranchId, false);
+    refreshBranch(selectedBranchId, false);
     realtimeClient.current?.subscribeBranch(selectedBranchId);
-  }, [selectedBranchId, loadSnapshot]);
+    return () => {
+      snapshotRequest.current?.controller.abort();
+      snapshotRequest.current = null;
+      roomRequest.current?.abort();
+      roomRequest.current = null;
+    };
+  }, [selectedBranchId, refreshBranch]);
 
   const selectedBranch = useMemo(
     () => branches?.find((item) => item.id === selectedBranchId),
@@ -307,8 +332,9 @@ export default function TableStatusDiagramPage({
 
   const selectedBranchName = selectedBranch?.name ?? (selectedBranchId ? "Chi nhánh được phân công" : "");
 
-  const tables = statusState?.tables ?? [];
-  const summary = statusState?.summary ?? {
+  const branchStatus = statusState?.branchId === selectedBranchId ? statusState : undefined;
+  const tables = branchStatus?.tables ?? [];
+  const summary = branchStatus?.summary ?? {
     totalTables: 0, available: 0, occupied: 0, unavailable: 0, disabled: 0,
   };
 
@@ -514,7 +540,7 @@ export default function TableStatusDiagramPage({
           type="button"
           className="button ts-refresh-btn"
           disabled={!selectedBranchId || snapshotLoading || syncing}
-          onClick={() => void loadSnapshot(selectedBranchId, true)}
+          onClick={() => refreshBranch(selectedBranchId, true)}
         >
           <RefreshCw size={15} className={syncing || snapshotLoading ? "restaurant-spin" : undefined} aria-hidden="true" />
           Làm mới
@@ -559,12 +585,12 @@ export default function TableStatusDiagramPage({
                 <button
                   type="button"
                   className="button primary"
-                  onClick={() => void loadSnapshot(selectedBranchId, false)}
+                  onClick={() => refreshBranch(selectedBranchId, false)}
                 >
                   Thử lại
                 </button>
               </div>
-            ) : snapshotLoading && !statusState ? (
+            ) : snapshotLoading && !branchStatus ? (
               <div className="ts-skeleton-wrap" role="status" aria-label="Đang tải sơ đồ trạng thái bàn">
                 <div className="surface branch-skeleton ts-skeleton-bar" aria-hidden="true" />
                 <div className="ts-skeleton-grid" aria-hidden="true">
@@ -573,7 +599,7 @@ export default function TableStatusDiagramPage({
               </div>
             ) : (
               <>
-                {statusState && !statusState.branchActive && (
+                {branchStatus && !branchStatus.branchActive && (
                   <p className="ts-inactive-note">
                     Chi nhánh đang ở trạng thái vô hiệu hóa — toàn bộ bàn hiển thị trạng thái Vô hiệu hóa.
                   </p>

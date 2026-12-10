@@ -25,7 +25,6 @@ import BranchMenuPage from "./pages/BranchMenuPage";
 import MenuManagementPage from "./pages/MenuManagementPage";
 import BranchRoomTablePage from "./pages/BranchRoomTablePage";
 import BranchStaffPage from "./pages/BranchStaffPage";
-import BranchReportsPage from "./pages/BranchReportsPage";
 import AnalyticsPage from "./pages/AnalyticsPage";
 import BranchAnalyticsPage from "./pages/BranchAnalyticsPage";
 import { chainAnalyticsPath } from "./analytics";
@@ -471,7 +470,7 @@ export default function App() {
       <Route path="rooms-tables" element={<BranchRoomTablePage />} />
       <Route path="staff" element={<BranchStaffPage />} />
       <Route path="analytics" element={<BranchAnalyticsPage />} />
-      <Route path="reports" element={<BranchReportsPage />} />
+      <Route path="reports" element={<BranchAnalyticsPage />} />
       <Route path="activity" element={<BranchActivityPage />} />
       <Route path="settings" element={<BranchSettingsPage />} />
       <Route path="*" element={notFound} />

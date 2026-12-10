@@ -47,8 +47,11 @@ export default function KitchenPage({ session }: { session: AdminSession }) {
   // 3. Chuyen mon sang buoc tiep theo.
   const move = async (ticket: KitchenTicket, next: ItemStatus) => {
     try {
-      await orderService.moveStatus(token, branchId, ticket.orderItemId, next);
-      await load();
+      const updated = await orderService.moveStatus(token, branchId, ticket.orderItemId, next);
+      setTickets((current) => current.map((item) => (
+        item.orderItemId === updated.orderItemId ? updated : item
+      )));
+      setError("");
     } catch (e) {
       setError((e as Error).message);
     }

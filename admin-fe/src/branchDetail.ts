@@ -1,4 +1,4 @@
-import { authenticatedRequest } from "./auth";
+import { requestEnvelope } from "./auth";
 import { BranchApiError } from "./branch";
 import { branchListPath } from "./roomTable";
 
@@ -174,20 +174,14 @@ async function bankRequest<T>(
   token: string, signal: AbortSignal, branchId: string, method: "GET" | "PUT" | "DELETE" = "GET",
   body?: BranchBankAccountPayload,
 ): Promise<T> {
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
-  const response = await authenticatedRequest(`/api/branches/${encodeURIComponent(branchId)}/bank-account`, token, {
+  return requestEnvelope<T>(
+    `/api/branches/${encodeURIComponent(branchId)}/bank-account`,
+    token,
+    signal,
+    BranchApiError,
     method,
-    signal: requestSignal,
-    body: body && JSON.stringify(body),
-  });
-  const payload = await response.json().catch(() => {
-    requestSignal.throwIfAborted();
-    return null;
-  });
-  if (!response.ok || payload?.success !== true || !Object.hasOwn(payload, "data")) {
-    throw new BranchApiError(response.ok ? 502 : response.status, payload?.errorCode);
-  }
-  return payload.data;
+    body,
+  );
 }
 
 export const branchBankAccountService = {

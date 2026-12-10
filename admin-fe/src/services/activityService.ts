@@ -1,4 +1,4 @@
-import { authenticatedRequest } from "../auth";
+import { requestEnvelope } from "../auth";
 import type { AdminProfile } from "../auth";
 import type {
   AuditCategoryKey,
@@ -360,23 +360,7 @@ async function auditGetRequest<T>(
   signal: AbortSignal,
   path: string,
 ): Promise<T> {
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
-  const response = await authenticatedRequest(path, token, {
-    method: "GET",
-    signal: requestSignal,
-  });
-  const payload = await response.json().catch(() => {
-    requestSignal.throwIfAborted();
-    return null;
-  });
-  if (!response.ok || payload?.success !== true || !Object.hasOwn(payload, "data")) {
-    throw new ActivityApiError(
-      response.ok ? 502 : response.status,
-      typeof payload?.errorCode === "string" ? payload.errorCode : undefined,
-      typeof payload?.message === "string" ? payload.message : undefined,
-    );
-  }
-  return payload.data as T;
+  return requestEnvelope<T>(path, token, signal, ActivityApiError, "GET");
 }
 
 /**

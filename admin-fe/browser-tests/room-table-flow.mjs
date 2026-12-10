@@ -194,13 +194,28 @@ try {
       }
       await button("Đóng", dialog).click();
     }
-    await button("In QR khu vực", area("Khu Máy Lạnh")).click();
-    await dialog.getByText("2 mã QR sẽ in").waitFor();
+    const failQrDecode = () => page.evaluateHandle(() => {
+      const decode = Image.prototype.decode;
+      Image.prototype.decode = () => Promise.reject(new Error("Test QR decode failure"));
+      return decode;
+    });
+    const openWithFailedQrThenRetry = async (trigger) => {
+      const originalDecode = await failQrDecode();
+      try {
+        await trigger.click();
+        await dialog.getByText("0 mã QR sẽ in").waitFor();
+      } finally {
+        await page.evaluate((decode) => { Image.prototype.decode = decode; }, originalDecode);
+        await originalDecode.dispose();
+      }
+      await button("Thử tải lại mã lỗi", dialog).click();
+      await dialog.getByText("2 mã QR sẽ in").waitFor();
+    };
+    await openWithFailedQrThenRetry(button("In QR khu vực", area("Khu Máy Lạnh")));
     await checkPrint("In toàn bộ mã đã chọn", 2);
     await button("Đóng", dialog).click();
 
-    await button("In toàn bộ QR chi nhánh").click();
-    await dialog.getByText("2 mã QR sẽ in").waitFor();
+    await openWithFailedQrThenRetry(button("In toàn bộ QR chi nhánh"));
     await dialog.getByRole("checkbox", { name: "Khu Máy Lạnh", exact: true }).uncheck();
     assert.equal(await button("In toàn bộ mã đã chọn", dialog).isDisabled(), true);
     await dialog.getByRole("checkbox", { name: "In Bàn 02", exact: true }).check();

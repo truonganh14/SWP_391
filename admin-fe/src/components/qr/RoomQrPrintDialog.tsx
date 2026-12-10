@@ -1,14 +1,15 @@
 import { AlertTriangle, Check, Printer, RefreshCw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { computePrintMetrics, defaultPrintSettings } from "../../tableQr";
-import { generateTableQrAsset, generateTableQrBatch, prepareAndPrintSurface } from "../../services/tableQrService";
+import { prepareAndPrintSurface } from "../../services/tableQrService";
 import type {
-  QrGeneratedItem, QrPrintSettings, QrRestaurant, QrRoomGroup, TableQrEntry,
+  QrPrintSettings, QrRestaurant, QrRoomGroup, TableQrEntry,
 } from "../../types/tableQr";
 import BranchDialog from "../BranchDialog";
 import QRDownloadActions from "./QRDownloadActions";
 import QRPrintCard from "./QRPrintCard";
 import QRPrintPreview from "./QRPrintPreview";
+import { useQrPrintBatch } from "./useQrPrintBatch";
 import "./qr-print.css";
 
 interface Props {
@@ -34,9 +35,8 @@ export default function RoomQrPrintDialog({
   onNotice,
   onClose,
 }: Props) {
-  const [items, setItems] = useState<QrGeneratedItem[]>();
-  const [retrying, setRetrying] = useState(false);
-  const [omitted, setOmitted] = useState<Set<string>>(() => new Set());
+  const { items, retrying, omitted, readyItems, failedItems, selectedReadyItems, chooseItems, selectAll, retryFailed }
+    = useQrPrintBatch(entries, unavailable);
   const [printError, setPrintError] = useState("");
   const [toast, setToast] = useState("");
   const [settings, setSettings] = useState<QrPrintSettings>(() => defaultPrintSettings("room"));
@@ -53,35 +53,6 @@ export default function RoomQrPrintDialog({
     onNotice?.(message);
   }
 
-  useEffect(() => {
-    if (unavailable || !entries.length) {
-      setItems(undefined);
-      return;
-    }
-    let cancelled = false;
-    setItems(undefined);
-    setOmitted(new Set());
-    void generateTableQrBatch(entries, () => cancelled).then((generated) => {
-      if (!cancelled) setItems(generated);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [entries, unavailable]);
-
-  const readyItems = useMemo(
-    () => (items ?? []).filter((item) => item.status === "ready"),
-    [items],
-  );
-  const failedItems = useMemo(
-    () => (items ?? []).filter((item) => item.status === "error"),
-    [items],
-  );
-  const selectedReadyItems = useMemo(
-    () => readyItems.filter((item) => !omitted.has(item.entry.table.id)),
-    [readyItems, omitted],
-  );
-
   const resolvedRoomName = roomName || entries[0]?.room.name || "Khu vực";
   const resolvedRoomId = entries[0]?.room.id || "room";
 
@@ -92,37 +63,6 @@ export default function RoomQrPrintDialog({
   ), [resolvedRoomId, resolvedRoomName, selectedReadyItems]);
 
   const metrics = computePrintMetrics(settings, "room");
-
-  function toggleTable(tableId: string, checked: boolean) {
-    setOmitted((previous) => {
-      const next = new Set(previous);
-      if (checked) next.delete(tableId);
-      else next.add(tableId);
-      return next;
-    });
-  }
-
-  function selectAll(checked: boolean) {
-    if (checked) {
-      setOmitted(new Set());
-    } else {
-      setOmitted(new Set(readyItems.map((item) => item.entry.table.id)));
-    }
-  }
-
-  async function retryFailed() {
-    if (!items || !failedItems.length || retrying) return;
-    setRetrying(true);
-    try {
-      const refreshed = new Map<string, QrGeneratedItem>();
-      for (const failed of failedItems) {
-        refreshed.set(failed.entry.table.id, await generateTableQrAsset(failed.entry));
-      }
-      setItems((previous) => previous?.map((item) => refreshed.get(item.entry.table.id) ?? item));
-    } finally {
-      setRetrying(false);
-    }
-  }
 
   async function handlePrint() {
     setPrintError("");
@@ -235,7 +175,7 @@ export default function RoomQrPrintDialog({
                             <input
                               type="checkbox"
                               checked={isSelected}
-                              onChange={(event) => toggleTable(item.entry.table.id, event.target.checked)}
+                              onChange={(event) => chooseItems([item], event.target.checked)}
                             />
                             In {item.entry.table.name}
                           </label>
