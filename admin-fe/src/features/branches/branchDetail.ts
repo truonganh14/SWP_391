@@ -1,6 +1,5 @@
 import { authenticatedRequest } from "@/shared/auth";
-import { BranchApiError } from "./branch";
-import { branchListPath } from "@/features/tables/roomTable";
+import { BranchApiError, branchListPath } from "./branch";
 
 export type BranchModuleKey = "menu" | "rooms-tables" | "staff" | "reports" | "activity" | "settings";
 export type BranchRouteModule = BranchModuleKey | "analytics";

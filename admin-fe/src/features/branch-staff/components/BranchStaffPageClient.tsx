@@ -36,7 +36,7 @@ import EditBranchUserDialog from "./EditBranchUserDialog";
 import type { EditBranchUserSubmission } from "./EditBranchUserDialog";
 import LockBranchUserDialog from "./LockBranchUserDialog";
 import RemoveAssignmentDialog from "./RemoveAssignmentDialog";
-import TablePagination from "./TablePagination";
+import TablePagination from "@/shared/TablePagination";
 import "../branchStaff.css";
 
 interface Props {

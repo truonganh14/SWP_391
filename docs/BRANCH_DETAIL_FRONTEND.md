@@ -42,7 +42,7 @@ Quy tắc định tuyến:
 
 ## 3. Branch Context
 
-`BranchDetailLayout` (`admin-fe/src/features/branches/components/BranchDetailLayout.tsx`) là nguồn dữ liệu chi nhánh duy nhất (Single Source of Truth) cho cả 6 module thông qua React Router `<Outlet context={...} />` và hook `useBranchDetail()`:
+`BranchDetailLayout` (`admin-fe/src/features/branches/components/BranchDetailLayout.tsx`) là nguồn dữ liệu chi nhánh duy nhất (Single Source of Truth) cho cả 6 module thông qua React Router `<Outlet context={...} />` và hook `useBranchDetail()` (`admin-fe/src/features/branches/useBranchDetail.ts`):
 
 - Gọi `GET /api/branches/{branchId}` một lần cho mỗi `(token, branchId)` và kiểm tra `result.id === branchId`, `result.isDeleted !== true`, và với Owner kiểm tra thêm `result.restaurantId === restaurant.id`.
 - Chuyển đổi giữa 6 tab không unmount `BranchDetailLayout` nên **không gọi lại** `GET /api/branches/{branchId}` một cách dư thừa.

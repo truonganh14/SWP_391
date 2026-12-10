@@ -117,3 +117,5 @@ export const branchService = {
   assign: (token: string, signal: AbortSignal, branchId: string, managerId: string) =>
     request<null>(token, signal, "managers", "POST", { branchId, managerId }),
 };
+
+export const branchListPath = (dashboardPath: string) => dashboardPath === "/dashboard" ? "/branches" : `${dashboardPath}/branches`;

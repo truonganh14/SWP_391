@@ -1,7 +1,6 @@
 import type { AdminProfile } from "@/shared/auth";
-import { BranchApiError } from "@/features/branches/branch";
+import { BranchApiError, branchListPath } from "@/features/branches/branch";
 import type { Branch } from "@/features/branches/branch";
-import { branchListPath } from "@/features/tables/roomTable";
 import { tableStatusService } from "@/features/tables/tableStatus";
 import type { TableStatusSnapshot } from "@/features/tables/tableStatus";
 

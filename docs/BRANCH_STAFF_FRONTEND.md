@@ -30,7 +30,7 @@ WF2-15 xây dựng giao diện quản lý nhân sự vận hành (`MANAGER`, `ST
   - `BranchKdsSection.tsx` & `BranchKdsCard.tsx` — Khu vực màn hình KDS với lưới 2 cột (1 cột trên mobile) và dải tiêu đề xoay vòng 3 tông màu.
   - `BranchStaffSwitch.tsx` — Công tắc bật/tắt trạng thái tài khoản có spinner, vô hiệu hóa khi đang xử lý / tự khóa / tài khoản `BANNED` / đã gỡ phân công.
   - `BranchStaffUserMenu.tsx` — Trình đơn thao tác tái sử dụng `Dropdown`.
-  - `TablePagination.tsx` — Phân trang dùng metadata từ Backend (`10 / 20 / 50` dòng mỗi trang).
+  - `TablePagination` (`shared/TablePagination.tsx`, dùng chung với Nhật ký hoạt động) — Phân trang dùng metadata từ Backend (`10 / 20 / 50` dòng mỗi trang).
   - `AddBranchUserDialog.tsx` — Hộp thoại tạo tài khoản `MANAGER` / `STAFF` / `KDS`.
   - `AssignBranchManagerDialog.tsx` — Hộp thoại tìm ứng viên `MANAGER` để gán hoặc đổi quản lý chi nhánh.
   - `AssignBranchStaffDialog.tsx` — Hộp thoại gán tài khoản `STAFF` / `KDS` đã tồn tại (hỗ trợ xác nhận chuyển chi nhánh `transfer: true`).

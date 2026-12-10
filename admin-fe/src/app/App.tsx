@@ -41,7 +41,8 @@ import {
   branchDetailPath, defaultBranchModule, managerBranchDetailRoute,
   matchBranchDetailPath, ownerBranchDetailRoute,
 } from "@/features/branches/branchDetail";
-import { branchListPath, validBranchId } from "@/features/tables/roomTable";
+import { validBranchId } from "@/features/tables/roomTable";
+import { branchListPath } from "@/features/branches/branch";
 import type { BranchRecovery } from "@/features/branches/components/BranchForm";
 import RestaurantSettingsPage, { SettingsLoading } from "@/features/restaurant/RestaurantSettingsPage";
 import { getOwnedRestaurant, RestaurantApiError, restaurantDashboard, restaurantErrorMessage } from "@/features/restaurant/restaurant";

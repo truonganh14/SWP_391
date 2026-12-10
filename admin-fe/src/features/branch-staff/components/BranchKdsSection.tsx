@@ -6,7 +6,7 @@ import type {
   StaffAssignmentFilter,
 } from "../types";
 import BranchKdsCard from "./BranchKdsCard";
-import TablePagination from "./TablePagination";
+import TablePagination from "@/shared/TablePagination";
 
 interface Props {
   items?: BranchStaffMember[];

@@ -2,7 +2,7 @@ import { Building2, CalendarDays, CircleCheck, Ellipsis, LayoutGrid, Plus, QrCod
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { BranchApiError, branchErrorMessage } from "@/features/branches/branch";
-import { useBranchDetail } from "@/features/branches/components/BranchDetailLayout";
+import { useBranchDetail } from "@/features/branches/useBranchDetail";
 import Dropdown from "@/shared/Dropdown";
 import RoomTableDialog from "./components/RoomTableDialog";
 import type { RoomTableAction } from "./components/RoomTableDialog";

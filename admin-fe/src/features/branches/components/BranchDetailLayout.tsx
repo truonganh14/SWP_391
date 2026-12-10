@@ -3,7 +3,7 @@ import {
   Settings, UsersRound, UtensilsCrossed,
 } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { Link, NavLink, Outlet, useLocation, useOutletContext } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import type { AdminProfile } from "@/shared/auth";
 import { BranchApiError, branchErrorMessage, branchService } from "../branch";
 import type { Branch } from "../branch";
@@ -12,6 +12,7 @@ import {
 } from "../branchDetail";
 import type { BranchModuleKey } from "../branchDetail";
 import type { BranchRecovery } from "./BranchForm";
+import type { BranchDetailContextValue } from "../useBranchDetail";
 import type { RestaurantProfile } from "@/features/restaurant/restaurant";
 import "../branch.css";
 import "../branchDetail.css";
@@ -24,29 +25,6 @@ const tabIcons: Record<BranchModuleKey, typeof LayoutGrid> = {
   activity: History,
   settings: Settings,
 };
-
-export interface BranchDetailContextValue {
-  branch: Branch;
-  branchId: string;
-  token: string;
-  role: AdminProfile["role"];
-  currentUserId?: string;
-  userRestaurantId?: string;
-  isOwner: boolean;
-  restaurant?: RestaurantProfile;
-  dashboardPath: string;
-  branchesPath: string;
-  settingsDraft?: BranchRecovery;
-  setSettingsDraft: (draft?: BranchRecovery) => void;
-  refreshBranch: () => void;
-  updateBranchState: (next: Branch) => void;
-  onExpired: (draft?: BranchRecovery) => void;
-  onNotice: (message: string) => void;
-}
-
-export function useBranchDetail() {
-  return useOutletContext<BranchDetailContextValue>();
-}
 
 interface Props {
   branchId: string;

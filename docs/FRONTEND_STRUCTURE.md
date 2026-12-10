@@ -34,7 +34,8 @@ admin-fe/src/
 ├─ main.tsx, styles.css       Khởi động React; CSS toàn cục
 ├─ app/                       Khung app: App.tsx (route), AdminLayout, Sidebar, Header,
 │                             NotificationList, navigation.ts (menu), roleAccess.ts (quyền)
-├─ shared/                    auth.ts (phiên, authenticatedRequest), Dropdown, BranchDialog (khung dialog chung)
+├─ shared/                    auth.ts (phiên, authenticatedRequest), Dropdown, BranchDialog (khung dialog chung),
+│                             TablePagination (phân trang bảng)
 └─ features/
    ├─ auth/  admin/  dashboard/
    ├─ restaurant/  branches/  branch-staff/  tables/
@@ -47,12 +48,12 @@ Trong mỗi tính năng: **trang** (`*Page.tsx`) và file API / logic / CSS nằ
 | Nghiệp vụ (WF) | Thư mục | File chính |
 |---|---|---|
 | Khung app, menu, quyền (chung) | `app/` | `App.tsx` (khai báo route), `navigation.ts`, `roleAccess.ts`, `AdminLayout.tsx`, `Sidebar.tsx`, `Header.tsx` |
-| Phiên đăng nhập, gọi API (chung) | `shared/` | `auth.ts` (`authenticatedRequest`, `verifyAdminSession`) |
+| Phiên đăng nhập, gọi API, component dùng chung | `shared/` | `auth.ts` (`authenticatedRequest`, `verifyAdminSession`), `Dropdown.tsx`, `BranchDialog.tsx`, `TablePagination.tsx` |
 | Đăng nhập, đăng ký, OTP, đổi mật khẩu (WF1) | `features/auth/` | `LoginPage.tsx`, `RegisterPage.tsx`, `VerifyEmailPage.tsx`, `ForgotPasswordPage.tsx`, `ChangePasswordPage.tsx`, `authForm.ts`, `wf1.css` |
 | Quản trị nền tảng ADMIN (WF1) | `features/admin/` | `Admin*Page.tsx`, `AdminDialog.tsx`, `adminApi.ts` |
 | Dashboard chủ nhà hàng | `features/dashboard/` | `DashboardPage.tsx` |
 | Nhà hàng (WF2) | `features/restaurant/` | `CreateRestaurantPage.tsx`, `RestaurantSettingsPage.tsx`, `restaurant.ts` (API), `restaurantForm.ts`, `components/` |
-| Chi nhánh (WF2) | `features/branches/` | `BranchManagementPage.tsx`, `BranchSettingsPage.tsx`, `branch.ts` (API), `branchForm.ts`, `branchDetail.ts`, `components/BranchForm.tsx`, `components/BranchDetailLayout.tsx` (khung tab chi nhánh) |
+| Chi nhánh (WF2) | `features/branches/` | `BranchManagementPage.tsx`, `BranchSettingsPage.tsx`, `branch.ts` (API, `branchListPath`), `branchForm.ts`, `branchDetail.ts`, `useBranchDetail.ts` (hook cho các tab chi nhánh), `components/BranchForm.tsx`, `components/BranchDetailLayout.tsx` (khung tab chi nhánh) |
 | Nhân sự chi nhánh (WF2) | `features/branch-staff/` | `BranchStaffPage.tsx`, `branchStaffService.ts`, `types.ts`, `components/` |
 | Phòng, bàn, sơ đồ bàn realtime (WF2) | `features/tables/` | `BranchRoomTablePage.tsx`, `TableStatusDiagramPage.tsx`, `roomTable.ts`, `tableStatus.ts`, `tableStatusRealtime.ts` (STOMP), `components/` |
 | QR bàn (WF2) | `features/tables/qr/` | `TableQrDialog.tsx` (chọn kiểu in), `SingleTableQrDialog.tsx`, `RoomQrPrintDialog.tsx`, `BranchQrPrintDialog.tsx`, `tableQr.ts`, `tableQrService.ts`, `types.ts` |
@@ -69,6 +70,7 @@ Test (`admin-fe/tests/*.test.mjs`) nạp file nguồn theo đường dẫn; khi 
 1. **Trang Thanh toán sang TypeScript** (`features/payments/*.js`): việc của WF5, làm riêng.
 2. **`features/index.ts` cho từng tính năng** (xuất ra những gì tính năng khác được dùng) khi số import chéo tăng; hiện nhiều nhất là `branches/branch` (14 chỗ) và `restaurant/restaurant` (11 chỗ).
 3. **`shared/BranchDialog.tsx`** là khung dialog dùng chung cho mọi tính năng: có thể đổi tên thành `Dialog.tsx` trong một PR riêng.
+4. **Hai ngoại lệ đang chấp nhận:** `orders/KitchenPage.tsx` nhúng `menu/components/KitchenSoldOutPanel.tsx` (panel báo hết món thuộc nghiệp vụ thực đơn), và `dashboard/DashboardPage.tsx` đọc `app/navigation.ts` để dựng lối tắt. Nếu có tính năng thứ hai cần, chuyển ra `shared/`.
 
 Khi thêm tính năng mới: tạo `features/<tên>/`, khai báo route trong `app/App.tsx`, mục menu trong `app/navigation.ts`, quyền trong `app/roleAccess.ts`.
 
@@ -78,3 +80,4 @@ Khi thêm tính năng mới: tạo `features/<tên>/`, khai báo route trong `ap
 |---|---|
 | 2026-12-10 | Bản đầu: quy ước, bản đồ admin-fe. Cùng PR: xoá 8 file sao chép `-DESKTOP-FKG2HN3`, đổi tên hai `TableQrDialog`, thêm alias `@/` cho admin-fe, viết lại `customer-fe/README.md` |
 | 2026-12-10 | Chuyển admin-fe sang `app/`, `shared/`, `features/` (131 file, chỉ đổi chỗ và import, không đổi logic); cập nhật test và tài liệu |
+| 2026-12-10 | Bỏ import component con chéo tính năng: tách `useBranchDetail` ra `branches/useBranchDetail.ts`, chuyển `TablePagination` (kèm CSS) sang `shared/`, chuyển `branchListPath` từ `tables/roomTable.ts` về `branches/branch.ts` |

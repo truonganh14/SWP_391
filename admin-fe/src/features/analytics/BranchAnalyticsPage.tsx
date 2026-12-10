@@ -2,7 +2,7 @@ import { ArrowLeft, ShieldAlert } from "lucide-react";
 import { Link } from "react-router-dom";
 import { canAccessAnalytics } from "./analytics";
 import AnalyticsWorkspace from "./components/AnalyticsWorkspace";
-import { useBranchDetail } from "@/features/branches/components/BranchDetailLayout";
+import { useBranchDetail } from "@/features/branches/useBranchDetail";
 
 export default function BranchAnalyticsPage() {
   const { branch, token, role, restaurant, dashboardPath, onExpired, onNotice } = useBranchDetail();

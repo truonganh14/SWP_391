@@ -1,8 +1,15 @@
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import type { BranchStaffPagination } from "../types";
+import "./TablePagination.css";
+
+export interface TablePaginationState {
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+}
 
 interface Props {
-  pagination: BranchStaffPagination;
+  pagination: TablePaginationState;
   itemLabel?: string;
   loading?: boolean;
   onPageChange: (page: number) => void;

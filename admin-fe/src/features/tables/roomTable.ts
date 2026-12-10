@@ -41,7 +41,6 @@ interface BulkChange {
 
 export const ownerRoomTableRoute = "/:slug/dashboard/branches/:branchId/rooms-tables";
 export const managerRoomTableRoute = "/branches/:branchId/rooms-tables";
-export const branchListPath = (dashboardPath: string) => dashboardPath === "/dashboard" ? "/branches" : `${dashboardPath}/branches`;
 export const validBranchId = (id: string) => /^[a-f\d]{24}$/i.test(id);
 
 const messages: Record<string, string> = {

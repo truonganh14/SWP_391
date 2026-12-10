@@ -1,6 +1,6 @@
 import { Check, Eye, EyeOff, Flame, ImageOff, Pencil, RefreshCw, RotateCcw, Search, UtensilsCrossed, X } from "lucide-react";
 import { useState } from "react";
-import { useBranchDetail } from "@/features/branches/components/BranchDetailLayout";
+import { useBranchDetail } from "@/features/branches/useBranchDetail";
 import { useBranchMenu } from "./hooks/useBranchMenu";
 import { formatVnd } from "./menuService";
 import "./menu.css";

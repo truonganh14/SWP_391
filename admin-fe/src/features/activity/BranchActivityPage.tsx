@@ -1,10 +1,10 @@
 import { History, Info, Lock, Shield } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useBranchDetail } from "@/features/branches/components/BranchDetailLayout";
+import { useBranchDetail } from "@/features/branches/useBranchDetail";
 import AuditLogDetailSheet from "./components/AuditLogDetailSheet";
 import AuditTrailFilters from "./components/AuditTrailFilters";
 import AuditTrailTable from "./components/AuditTrailTable";
-import TablePagination from "@/features/branch-staff/components/TablePagination";
+import TablePagination from "@/shared/TablePagination";
 import {
   ActivityApiError,
   activityErrorMessage,
@@ -20,7 +20,6 @@ import type {
   AuditLogPagination,
   AuditTimePreset,
 } from "./types";
-import "../branch-staff/branchStaff.css";
 import "./activity.css";
 
 const SEARCH_DEBOUNCE_MS = 350;

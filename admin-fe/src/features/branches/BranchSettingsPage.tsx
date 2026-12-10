@@ -14,7 +14,7 @@ import type {
 import { branchDraft, prepareBranch } from "./branchForm";
 import type { BranchDraft } from "./branchForm";
 import BranchDialog, { BusyLabel } from "@/shared/BranchDialog";
-import { useBranchDetail } from "./components/BranchDetailLayout";
+import { useBranchDetail } from "./useBranchDetail";
 
 type ConfirmModal = "status" | "delete" | "clearBank";
 

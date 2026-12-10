@@ -1,4 +1,4 @@
-import { useBranchDetail } from "@/features/branches/components/BranchDetailLayout";
+import { useBranchDetail } from "@/features/branches/useBranchDetail";
 import BranchStaffPageClient from "./components/BranchStaffPageClient";
 
 export default function BranchStaffPage() {
