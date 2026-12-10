@@ -46,10 +46,10 @@ export default function BranchKdsCard({
 
   return (
     <li className="bs-kds-card">
-      <div className={`bs-kds-head bs-kds-band-${bandIndex}`}>
+      <div className="bs-kds-head">
         <div className="bs-kds-head-left">
           <span className={`bs-kds-head-icon ${bandIcons[bandIndex]}`} aria-hidden="true">
-            <Monitor size={17} />
+            <Monitor size={16} />
           </span>
           <span className="bs-kds-station" title={stationLabel}>
             {stationLabel}

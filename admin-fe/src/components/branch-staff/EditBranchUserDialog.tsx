@@ -53,9 +53,7 @@ export default function EditBranchUserDialog({
   const isBanned = member.accountStatus === "BANNED";
   const isKds = member.role === "KDS";
   const canSwitchRole = isOwner && (member.role === "STAFF" || member.role === "KDS");
-  // MANAGER lock must go through LockBranchUserDialog (multi-branch confirmation flow of WF2-14).
-  const isManager = member.role === "MANAGER";
-  const allowToggleStatus = !isManager && canToggleMemberStatus(actorRole, currentUserId, member);
+  const allowToggleStatus = canToggleMemberStatus(actorRole, currentUserId, member);
   const prepared = prepareUpdateStaff(member, draft, isOwner);
   const initialActive = member.accountStatus === "ACTIVE";
   const statusChanged = allowToggleStatus && targetActive !== initialActive;
@@ -228,9 +226,7 @@ export default function EditBranchUserDialog({
             <span className="bs-field-hint">
               {isBanned
                 ? "Tài khoản bị quản trị hệ thống khóa cứng (BANNED) và không thể kích hoạt lại tại đây."
-                : isManager
-                  ? "Dùng thao tác Tạm khóa / Kích hoạt lại trong trình đơn để thay đổi trạng thái tài khoản quản lý."
-                  : !allowToggleStatus
+                : !allowToggleStatus
                   ? "Bạn không thể thay đổi trạng thái tài khoản này."
                   : "Bật hoặc tắt quyền đăng nhập của tài khoản; phân công chi nhánh vẫn được giữ nguyên."}
             </span>
