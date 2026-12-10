@@ -8,7 +8,7 @@
 | Chủ sở hữu | Trường Anh (trưởng nhóm) |
 | Căn cứ | Code nhánh `main`, commit `282d662` (sau PR #13) |
 | Phạm vi | Toàn hệ thống: Backend (Spring Boot), `admin-fe`, `customer-fe` |
-| Tài liệu đi kèm | [`CONSTITUTION.md`](CONSTITUTION.md) (luật bất biến), [`../CLAUDE.md`](../CLAUDE.md) (bối cảnh cho AI agent) |
+| Tài liệu đi kèm | [`CONSTITUTION.md`](CONSTITUTION.md) (luật bất biến), [`CLAUDE.md`](CLAUDE.md) (bối cảnh cho AI agent) |
 
 > **Nguyên tắc của bản thỏa thuận này**
 > 1. Đây là **nguồn sự thật duy nhất** cho giao tiếp giữa các phần: API, sự kiện realtime, trạng thái, phân quyền, dữ liệu. Frontend chỉ gọi những gì ghi ở đây. Backend không đổi những gì ghi ở đây khi chưa sửa spec.
@@ -688,14 +688,14 @@ Một thay đổi được coi là **xong** khi đủ cả 4 lớp:
 
 1. **Tự động:** `./mvnw test` qua hết với biến `DINEAURA_TEST_MONGOD` trỏ tới `mongod` (hiện tại **177/177**; thiếu biến thì test tích hợp bị bỏ qua); `admin-fe`: `npm test` (hiện tại **73/73**) và `npm run build`; `customer-fe`: `npm run lint` và `npm run build`.
 2. **Theo spec:** mỗi yêu cầu `BR` bị chạm tới có code tương ứng; thêm luật mới thì **thêm test** và thêm dòng vào mục 14; không có code cho tính năng ở mục 2.2.
-3. **Theo constitution:** không vi phạm luật ở `docs/CONSTITUTION.md` (không secret, có kiểm quyền, có lọc tenant).
+3. **Theo constitution:** không vi phạm luật ở `doc/CONSTITUTION.md` (không secret, có kiểm quyền, có lọc tenant).
 4. **Nghiệm thu:** chạy tay tiêu chí ✋ liên quan ở mục 13; PR có mô tả, không xung đột với `main`, được ít nhất một thành viên khác xem.
 
 ---
 
 ## 16. Quy trình thay đổi hợp đồng
 
-1. Ai cần đổi API, sự kiện, trạng thái, dữ liệu hoặc phân quyền thì **sửa `docs/SPEC.md` trong cùng PR** với code, ghi ở mô tả PR: "Đổi hợp đồng: BRx-y …".
+1. Ai cần đổi API, sự kiện, trạng thái, dữ liệu hoặc phân quyền thì **sửa `doc/SPEC.md` trong cùng PR** với code, ghi ở mô tả PR: "Đổi hợp đồng: BRx-y …".
 2. Thay đổi **làm vỡ** bên khác (đổi tên trường, xoá API, đổi mã lỗi, đổi tên sự kiện) cần **người phụ trách bên bị ảnh hưởng duyệt** trước khi merge.
 3. Thay đổi chỉ **thêm** (API mới, trường mới không bắt buộc) chỉ cần một người review như bình thường.
 4. Mỗi lần đổi: tăng phiên bản (MAJOR khi làm vỡ, MINOR khi thêm, PATCH khi sửa chữ), ghi vào mục 18; sau khi merge gắn tag `spec/system/v<phiên bản>`.
@@ -756,4 +756,4 @@ Một thay đổi được coi là **xong** khi đủ cả 4 lớp:
 
 ## Phụ lục B. Tài liệu chi tiết liên quan
 
-`docs/CONSTITUTION.md`, `CLAUDE.md`, `docs/WF4-luong-code.md` (nút nào gọi code nào của WF4), `WF5.md`, `docs/TENANT_ISOLATION.md`, `docs/REALTIME_TABLE_STATUS_API.md`, `docs/BRANCH_API.md`, `docs/BRANCH_STAFF_API.md`, `docs/ROOM_TABLE_API.md`, `docs/RESTAURANT_API.md`, `docs/DEFAULT_BANK_ACCOUNT_API.md`, `docs/BRANCH_BANK_ACCOUNT_API.md`, `docs/TABLE_QR_CODE.md`.
+`doc/CONSTITUTION.md`, `doc/CLAUDE.md`, `docs/WF4-luong-code.md` (nút nào gọi code nào của WF4), `docs/WF5.md`, `docs/TENANT_ISOLATION.md`, `docs/REALTIME_TABLE_STATUS_API.md`, `docs/BRANCH_API.md`, `docs/BRANCH_STAFF_API.md`, `docs/ROOM_TABLE_API.md`, `docs/RESTAURANT_API.md`, `docs/DEFAULT_BANK_ACCOUNT_API.md`, `docs/BRANCH_BANK_ACCOUNT_API.md`, `docs/TABLE_QR_CODE.md`.

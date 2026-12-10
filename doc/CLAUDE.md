@@ -1,6 +1,6 @@
 # CLAUDE.md: bối cảnh dự án DineAura cho AI agent
 
-> Đọc file này đầu mỗi phiên. Hợp đồng chi tiết nằm ở [`docs/SPEC.md`](docs/SPEC.md), luật bất biến ở [`docs/CONSTITUTION.md`](docs/CONSTITUTION.md). Ba file mâu thuẫn nhau thì CONSTITUTION thắng, rồi tới SPEC.
+> Đọc file này đầu mỗi phiên. Hợp đồng chi tiết nằm ở [`doc/SPEC.md`](SPEC.md), luật bất biến ở [`doc/CONSTITUTION.md`](CONSTITUTION.md). Ba file mâu thuẫn nhau thì CONSTITUTION thắng, rồi tới SPEC.
 
 ## Tóm tắt
 
@@ -32,7 +32,7 @@
 
 ## Cách làm việc
 
-1. Task chạm vào API, sự kiện, trạng thái hay phân quyền: đọc mục liên quan trong `docs/SPEC.md` trước. Đổi hợp đồng thì sửa SPEC trong cùng PR.
+1. Task chạm vào API, sự kiện, trạng thái hay phân quyền: đọc mục liên quan trong `doc/SPEC.md` trước. Đổi hợp đồng thì sửa SPEC trong cùng PR.
 2. Nêu kế hoạch ngắn (file sẽ sửa, test sẽ chạy) trước khi sửa nhiều file; chờ người dùng đồng ý nếu thay đổi lớn.
 3. Thêm luật nghiệp vụ thì thêm test và cập nhật ma trận truy vết SPEC mục 14.
 4. "Xong" = Definition of Done ở SPEC mục 15. Báo số test qua/rớt thật.

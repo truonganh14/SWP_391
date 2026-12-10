@@ -3,7 +3,7 @@
 | Mục | Nội dung |
 |---|---|
 | Phiên bản | 1.0.0 |
-| Trạng thái | DRAFT, duyệt cùng `docs/SPEC.md` (mục 17) |
+| Trạng thái | DRAFT, duyệt cùng `doc/SPEC.md` (mục 17) |
 | Chủ sở hữu | Trưởng nhóm (Trường Anh) |
 | Áp dụng cho | Mọi code, spec, PR của backend, `admin-fe`, `customer-fe`, kể cả code do AI sinh |
 
@@ -58,7 +58,7 @@ Constitution là luật **đứng trên** mọi spec tính năng. Spec, kế ho�
 - Đọc, in hay ghi secret (`.env`, biến `MAIL_PASSWORD`, `MONGODB_URI`…) vào file hoặc log.
 
 **Bắt buộc:**
-- Trước task mới: đọc `CLAUDE.md`, phần liên quan của `docs/SPEC.md` và file này; nêu kế hoạch (file sẽ sửa, test sẽ chạy) trước khi sửa nhiều file.
+- Trước task mới: đọc `doc/CLAUDE.md`, phần liên quan của `doc/SPEC.md` và file này; nêu kế hoạch (file sẽ sửa, test sẽ chạy) trước khi sửa nhiều file.
 - Gặp chỗ spec không nói rõ: hỏi, không tự đoán; ghi lại câu trả lời vào spec.
 - Báo kết quả test thật (số qua/rớt), không nói "xong" khi chưa chạy.
 - Lặp cùng một lỗi quá 3 lần thì dừng lại báo người dùng.
