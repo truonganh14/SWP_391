@@ -2,6 +2,7 @@ package com.dineaura.customer;
 
 import org.springframework.data.mongodb.repository.MongoRepository;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface GuestSessionRepository extends MongoRepository<GuestSession, String> {
@@ -9,4 +10,6 @@ public interface GuestSessionRepository extends MongoRepository<GuestSession, St
             String restaurantId, String branchId, String tableId);
 
     Optional<GuestSession> findFirstByTableIdAndEndedAtIsNullOrderByCreatedAtDesc(String tableId);
+
+    List<GuestSession> findByBranchIdAndEndedAtIsNull(String branchId);
 }

@@ -11,4 +11,7 @@ public interface BranchMenuItemSoldOutRepository extends MongoRepository<BranchM
     /** Mon het hang trong khoang [from, to) - dung cho "hom nay". */
     @Query("{ 'branchId': ?0, 'isSoldOut': true, 'businessDay': { $gte: ?1, $lt: ?2 } }")
     List<BranchMenuItemSoldOut> findSoldOutBetween(ObjectId branchId, Instant from, Instant to);
+
+    @Query("{ 'branchId': ?0, 'defaultMenuItemId': ?1, 'businessDay': { $gte: ?2, $lt: ?3 } }")
+    List<BranchMenuItemSoldOut> findAllForDay(ObjectId branchId, ObjectId defaultMenuItemId, Instant from, Instant to);
 }

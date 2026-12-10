@@ -22,6 +22,7 @@ import AdminPlansPage from "./pages/admin/AdminPlansPage";
 import CreateRestaurantPage from "./pages/CreateRestaurantPage";
 import BranchManagementPage from "./pages/BranchManagementPage";
 import BranchMenuPage from "./pages/BranchMenuPage";
+import MenuManagementPage from "./pages/MenuManagementPage";
 import BranchRoomTablePage from "./pages/BranchRoomTablePage";
 import BranchStaffPage from "./pages/BranchStaffPage";
 import BranchReportsPage from "./pages/BranchReportsPage";
@@ -94,7 +95,7 @@ export default function App() {
   const dashboardPath = restaurant ? restaurantDashboard(restaurant.slug) : "/dashboard";
   const from = typeof state?.from === "string" ? state.from : "";
   const fromBranchDetail = matchBranchDetailPath(from);
-  const canReturn = ["/create-restaurant", "/settings", "/branches", "/dashboard/tables", "/rooms-tables", "/analytics", "/reports"].includes(from)
+  const canReturn = ["/create-restaurant", "/settings", "/branches", "/dashboard/tables", "/rooms-tables", "/analytics", "/reports", "/menu"].includes(from)
     || Boolean(matchPath("/:slug/dashboard", from) || matchPath("/:slug/dashboard/settings", from)
       || matchPath("/:slug/dashboard/branches", from) || matchPath("/:slug/dashboard/tables", from)
       || matchPath("/:slug/dashboard/analytics", from) || fromBranchDetail);
@@ -287,6 +288,21 @@ export default function App() {
     if (!restaurant) return <Navigate to="/create-restaurant" replace />;
     if (!scoped) return <Navigate to={dashboardPath} replace />;
     return dashboardRoute?.params.slug === restaurant.slug ? dashboard : notFound;
+  }
+
+  function ownerMenu() {
+    if (!token) return session ? forbidden : toLogin;
+    if (lookup.status !== "complete") return ownerStatus;
+    if (!restaurant) return <Navigate to="/create-restaurant" replace />;
+    return (
+      <MenuManagementPage
+        key={restaurant.id}
+        token={token}
+        restaurantName={restaurant.name}
+        onExpired={expired}
+        onNotice={setNotice}
+      />
+    );
   }
 
   function settings() {
@@ -517,10 +533,11 @@ export default function App() {
           <Route path="/orders" element={orderPage(StaffOrdersPage, "/orders")} />
           <Route path="/kds" element={orderPage(KitchenPage, "/kds")} />
           <Route path="/order-history" element={orderPage(OrderHistoryPage, "/order-history")} />
+          <Route path="/menu" element={ownerMenu()} />
           <Route path="/rooms-tables" element={<Navigate to={tablesDiagramPath(dashboardPath)} replace />} />
           <Route path="/dashboard/staff" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
           <Route path="/dashboard/workers" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
-          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/reports", "/change-password", "/orders", "/kds", "/order-history"].includes(path)).map(({ path, label }) => (
+          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/reports", "/change-password", "/orders", "/kds", "/order-history", "/menu"].includes(path)).map(({ path, label }) => (
             <Route key={path} path={path} element={session && !canAccessPage(path, session.profile.role)
               ? <StatusPage title="Không có quyền truy cập" dashboardPath={dashboardPath}
                 message="Vai trò của tài khoản này không được dùng tính năng này." />
