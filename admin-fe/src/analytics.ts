@@ -377,28 +377,31 @@ export async function fetchScopeTableSnapshots(
   if (branchIds.length === 0) {
     return { snapshots: [], failedBranchIds: [], unauthorized: false };
   }
-  const results = await Promise.allSettled(
-    branchIds.map(async (branchId) => ({
-      branchId,
-      snapshot: await tableStatusService.snapshot(token, signal, branchId),
-    })),
-  );
-
   const snapshots: TableStatusSnapshot[] = [];
   const failedBranchIds: string[] = [];
   let unauthorized = false;
 
-  results.forEach((result, index) => {
-    if (result.status === "fulfilled") {
-      snapshots.push(result.value.snapshot);
-    } else {
-      const reason = result.reason;
-      if (reason instanceof BranchApiError && reason.status === 401) {
-        unauthorized = true;
+  for (let start = 0; start < branchIds.length; start += 6) {
+    const batch = branchIds.slice(start, start + 6);
+    const results = await Promise.allSettled(
+      batch.map(async (branchId) => ({
+        branchId,
+        snapshot: await tableStatusService.snapshot(token, signal, branchId),
+      })),
+    );
+
+    results.forEach((result, index) => {
+      if (result.status === "fulfilled") {
+        snapshots.push(result.value.snapshot);
+      } else {
+        const reason = result.reason;
+        if (reason instanceof BranchApiError && reason.status === 401) {
+          unauthorized = true;
+        }
+        failedBranchIds.push(batch[index]);
       }
-      failedBranchIds.push(branchIds[index]);
-    }
-  });
+    });
+  }
 
   return { snapshots, failedBranchIds, unauthorized };
 }

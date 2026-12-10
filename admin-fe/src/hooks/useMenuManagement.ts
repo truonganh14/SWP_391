@@ -27,10 +27,11 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
     limit: 20,
   });
   const filterRef = useRef(filter);
+  const observedFilter = useRef(filter);
+  const skipFilterReload = useRef(false);
   useLayoutEffect(() => {
     filterRef.current = filter;
   }, [filter]);
-  const skipFilterReload = useRef(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -59,19 +60,31 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
     setLoading(true);
     setError("");
     try {
-      await Promise.all([loadCategories(signal), loadItems(filter, signal)]);
+      await Promise.all([loadCategories(signal), loadItems(filterRef.current, signal)]);
     } catch (err) {
       handleError(err);
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [filter, handleError, loadCategories, loadItems]);
+  }, [handleError, loadCategories, loadItems]);
 
   useEffect(() => {
+    if (observedFilter.current === filter) return;
+    observedFilter.current = filter;
     if (skipFilterReload.current) {
       skipFilterReload.current = false;
       return;
     }
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    void loadItems(filter, controller.signal).catch(handleError).finally(() => {
+      if (!controller.signal.aborted) setLoading(false);
+    });
+    return () => controller.abort();
+  }, [filter, handleError, loadItems]);
+
+  useEffect(() => {
     const controller = new AbortController();
     void refreshAll(controller.signal);
     return () => controller.abort();
