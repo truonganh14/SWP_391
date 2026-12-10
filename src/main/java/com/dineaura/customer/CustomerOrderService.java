@@ -10,6 +10,7 @@ import com.dineaura.order.OrderItem;
 import com.dineaura.order.OrderItemRepository;
 import com.dineaura.order.OrderItemStatus;
 import com.dineaura.order.OrderRepository;
+import com.dineaura.payment.PaymentRepository;
 import com.dineaura.table.Table;
 import com.dineaura.table.TableRepository;
 import com.dineaura.realtime.RealtimeNotifier;
@@ -51,8 +52,16 @@ public class CustomerOrderService {
     private final RealtimeNotifier notifier;
     private final ObjectMapper objectMapper;
     private final SessionCartService cartService;
+    private final PaymentRepository payments;
 
     public Order create(GuestPrincipal guest, String restaurantId, String branchId, CreateOrderRequest req) {
+        return SessionMutationLock.within(guest.sessionId(), () -> {
+            requireUnpaidSession(guest);
+            return createOrder(guest, restaurantId, branchId, req);
+        });
+    }
+
+    private Order createOrder(GuestPrincipal guest, String restaurantId, String branchId, CreateOrderRequest req) {
         guard.activeBranchOf(restaurantId, branchId);
         // Ban lay tu phien cua token, khong tin ban client gui len.
         GuestSession session = currentSession(guest);
@@ -168,6 +177,13 @@ public class CustomerOrderService {
 
     /** Khach chi duoc giam so luong / sua ghi chu cua mon chua nau. */
     public Order updateItems(GuestPrincipal guest, String orderId, UpdateOrderItemsRequest req) {
+        return SessionMutationLock.within(guest.sessionId(), () -> {
+            requireUnpaidSession(guest);
+            return updateOrderItems(guest, orderId, req);
+        });
+    }
+
+    private Order updateOrderItems(GuestPrincipal guest, String orderId, UpdateOrderItemsRequest req) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> ApiException.notFound("NOT_FOUND", "Order not found"));
         requireOwnSession(guest, order);
@@ -212,6 +228,14 @@ public class CustomerOrderService {
     }
 
     public void deleteItem(GuestPrincipal guest, String orderItemId) {
+        SessionMutationLock.within(guest.sessionId(), () -> {
+            requireUnpaidSession(guest);
+            deleteOrderItem(guest, orderItemId);
+            return null;
+        });
+    }
+
+    private void deleteOrderItem(GuestPrincipal guest, String orderItemId) {
         OrderItem oi = orderItemRepository.findById(orderItemId)
                 .orElseThrow(() -> ApiException.notFound("ORDER_ITEM_NOT_FOUND", "Order item not found"));
         Order order = orderRepository.findById(oi.getOrderId())
@@ -252,6 +276,12 @@ public class CustomerOrderService {
         return sessionRepository.findById(guest.sessionId())
                 .filter(GuestSession::open)
                 .orElseThrow(() -> ApiException.notFound("TABLE_NOT_FOUND", CustomerService.INVALID_TABLE_MESSAGE));
+    }
+
+    private void requireUnpaidSession(GuestPrincipal guest) {
+        if (payments.existsBySessionIdAndPaymentSuccessTrue(guest.sessionId())) {
+            throw ApiException.badRequest("NOT_ALLOW_UPDATE", "Order has been paid");
+        }
     }
 
     private static void requireOwnSession(GuestPrincipal guest, Order order) {

@@ -9,6 +9,8 @@ export interface CustomerOnlinePaymentRequest {
 }
 
 export interface CustomerOnlinePaymentInfo {
+  paymentId?: string;
+  paymentSuccess?: boolean;
   amount: number;
   accountNo: string;
   accountName: string;
@@ -85,6 +87,8 @@ const normalizePaymentInfo = (payload: unknown): CustomerOnlinePaymentInfo => {
   );
 
   return {
+    paymentId: toText(paymentRecord.id, paymentRecord._id),
+    paymentSuccess: paymentRecord.paymentSuccess === true,
     amount: toNumber(paymentRecord.amount, paymentRecord.totalAmount, paymentRecord.total, dataRecord.amount),
     accountNo: toText(
       paymentRecord.accountNo,
@@ -139,7 +143,7 @@ const normalizePaymentInfo = (payload: unknown): CustomerOnlinePaymentInfo => {
       paymentRecord.orderCode,
       paymentRecord.paymentCode,
     ),
-    qrCode: toText(paymentRecord.qrCode, paymentRecord.qrImage, paymentRecord.qrUrl, paymentRecord.qrDataURL),
+    qrCode: toText(dataRecord.qrUrl, paymentRecord.qrCode, paymentRecord.qrImage, paymentRecord.qrUrl, paymentRecord.qrDataURL),
     qrData: toText(paymentRecord.qrData, paymentRecord.paymentUrl, paymentRecord.qrContent),
   };
 };
@@ -169,6 +173,36 @@ export const createCustomerOnlinePayment = async (
   const response = await apiClient.post<unknown>("/customer/payment/pay-online", payload);
   return normalizePaymentInfo(response.data);
 };
+
+type CustomerPaymentStatus = { paymentSuccess: boolean; amount: number; lastFailure?: string };
+
+const getCustomerPaymentStatus = async (paymentId: string, signal: AbortSignal) => {
+  const response = await apiClient.get<{
+    data: CustomerPaymentStatus;
+  }>("/customer/checkout/" + encodeURIComponent(paymentId), { signal });
+  return response.data.data;
+};
+
+export async function pollCustomerPayment(
+  paymentId: string,
+  signal: AbortSignal,
+  onStatus: (status: CustomerPaymentStatus) => void,
+) {
+  while (!signal.aborted) {
+    let status: CustomerPaymentStatus | undefined;
+    try {
+      status = await getCustomerPaymentStatus(paymentId, signal);
+    } catch {
+      // Lỗi mạng tạm thời. Thử lại nếu khách vẫn đang xem QR.
+    }
+    if (signal.aborted) return;
+    if (status) {
+      onStatus(status);
+      if (status.paymentSuccess) return;
+    }
+    await new Promise<void>(resolve => setTimeout(resolve, 4000));
+  }
+}
 
 export const createVietQrPaymentQr = async (
   paymentInfo: CustomerOnlinePaymentInfo,

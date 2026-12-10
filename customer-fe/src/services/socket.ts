@@ -3,6 +3,7 @@ import { io, Socket } from "socket.io-client";
 const trimTrailingSlash = (value: string) => value.trim().replace(/\/+$/, "");
 
 const resolveSocketUrl = () => {
+  if (import.meta.env.VITE_WF5_DEV_PROXY === "true") return window.location.origin;
   const socketUrl = trimTrailingSlash(import.meta.env.VITE_APP_SOCKET_URL || "");
   if (socketUrl) return socketUrl.replace(/\/api$/, "");
 

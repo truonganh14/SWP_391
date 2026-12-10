@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>DineAura · Thanh toán và doanh thu</title>
+    <link rel="stylesheet" href="/src/wf5/payment.css">
+  </head>
+  <body>
+    <header><h1>DineAura · Thanh toán và doanh thu</h1></header>
+    <main>
+      <section id="payment-login" aria-labelledby="login-title">
+        <h2 id="login-title">Đăng nhập nhân viên</h2>
+        <form id="payment-login-form" method="post">
+          <label>
+            Email
+            <input name="email" type="email" autocomplete="username" required>
+          </label>
+          <label>
+            Mật khẩu
+            <input name="password" type="password" autocomplete="current-password" required>
+          </label>
+          <button type="submit" disabled>Đăng nhập</button>
+        </form>
+        <p id="payment-login-error" role="alert" hidden></p>
+      </section>
+      <div id="payment-app"></div>
+    </main>
+    <script type="module" src="/src/wf5/main.js"></script>
+  </body>
+</html>

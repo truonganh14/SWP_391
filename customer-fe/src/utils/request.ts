@@ -3,7 +3,9 @@ import axios, { AxiosError, type AxiosRequestConfig, type AxiosResponse } from "
 const CUSTOMER_AUTH_STORAGE_KEY = "dineaura.customerAuth";
 const CUSTOMER_AUTH_CHANGED_EVENT = "dineaura:customer-auth-changed";
 
-const rawApiBaseUrl = (import.meta.env.VITE_APP_API || "http://localhost:3000/api").replace(/\/$/, "");
+const rawApiBaseUrl = import.meta.env.VITE_WF5_DEV_PROXY === "true"
+  ? "/api"
+  : (import.meta.env.VITE_APP_API || "http://localhost:3000/api").replace(/\/$/, "");
 const apiBaseUrl = rawApiBaseUrl.endsWith("/api") ? rawApiBaseUrl : rawApiBaseUrl + "/api";
 
 interface CustomRequestConfig extends AxiosRequestConfig {
