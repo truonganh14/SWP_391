@@ -8,7 +8,7 @@ import type { AdminProfile } from "../auth";
 import { BranchApiError, branchErrorMessage, branchService } from "../branch";
 import type { Branch, BranchManager } from "../branch";
 import BranchDialog, { BusyLabel } from "../components/BranchDialog";
-import TableQrDialog from "../components/TableQrDialog";
+import TableQrDialog from "@/components/qr/TableQrDialog";
 import TableStatusDetailPanel from "../components/TableStatusDetailPanel";
 import type { RestaurantProfile } from "../restaurant";
 import { roomTableService } from "../roomTable";

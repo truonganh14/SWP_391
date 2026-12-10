@@ -127,7 +127,7 @@ Nhận trực tiếp payload `TableStatusEvent` từ WF2-10:
 
 ## 15. QR Integration (WF2-09)
 
-- Tái sử dụng trực tiếp `customerQrBase`, `tableQrEntries` (`admin-fe/src/tableQr.ts`) và `TableQrDialog` (`admin-fe/src/components/TableQrDialog.tsx`).
+- Tái sử dụng trực tiếp `customerQrBase`, `tableQrEntries` (`admin-fe/src/tableQr.ts`) và `TableQrDialog` (`admin-fe/src/components/qr/TableQrDialog.tsx`).
 - Nút **Xem QR** trên card và **Xem QR gọi món** + **Sao chép link QR** trong Detail Panel mở đúng mã QR gọi món của bàn (có nút **Sao chép link**, **Tải PNG**, **In QR**). Không tạo QR thanh toán và không lộ `guestToken`.
 
 ---

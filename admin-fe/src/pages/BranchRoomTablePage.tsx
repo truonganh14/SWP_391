@@ -6,7 +6,7 @@ import { useBranchDetail } from "../components/BranchDetailLayout";
 import Dropdown from "../components/Dropdown";
 import RoomTableDialog from "../components/RoomTableDialog";
 import type { RoomTableAction } from "../components/RoomTableDialog";
-import TableQrDialog from "../components/TableQrDialog";
+import TableQrDialog from "@/components/qr/TableQrDialog";
 import { joinRoomTables, moveDestinations, mutationNeedsReload, roomTableService, tableIsFree, tableOperates } from "../roomTable";
 import type { RoomWithTables, Table } from "../roomTable";
 import { copyTextToClipboard, downloadTableQrPng } from "../services/tableQrService";

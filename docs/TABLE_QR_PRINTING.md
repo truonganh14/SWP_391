@@ -65,7 +65,7 @@ Quy tắc kiểm tra tính hợp lệ (`customerQrBase` trong `admin-fe/src/tabl
 
 ## 5. Single Table QR
 
-Component: `admin-fe/src/components/qr/TableQrDialog.tsx` (tích hợp tại `BranchRoomTablePage.tsx` và `TableStatusDiagramPage.tsx`).
+Component: `admin-fe/src/components/qr/SingleTableQrDialog.tsx`, mở qua `components/qr/TableQrDialog.tsx` (tích hợp tại `BranchRoomTablePage.tsx` và `TableStatusDiagramPage.tsx`).
 
 - Tại mỗi **Table Card** có nút **"Xem QR"** và menu thao tác nhanh (**Sao chép link QR**, **Tải QR (PNG)**, **In QR bàn**).
 - Tiêu đề modal: **`QR – [Tên bàn]`**.
