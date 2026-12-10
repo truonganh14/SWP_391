@@ -15,5 +15,10 @@ public class Category extends BaseDocument {
     private String restaurantId;
 
     private String name;
+    private Boolean isActive = true;
     private Boolean isSeed;
+
+    public boolean active() {
+        return !Boolean.FALSE.equals(isActive);
+    }
 }
