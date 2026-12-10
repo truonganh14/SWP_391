@@ -1,0 +1,470 @@
+import { Calendar, Download, Globe, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
+import {
+  ANALYTICS_GROUP_OPTIONS,
+  ANALYTICS_PRESETS,
+  buildBranchComparisonItems,
+  computePresetDateRange,
+  computePreviousDateRange,
+  DEFAULT_CURRENCY,
+  fetchScopeTableSnapshots,
+  formatDisplayDate,
+  resolveTimezone,
+  summarizeBranches,
+  summarizeTableSnapshots,
+  validateDateRange,
+} from "../analytics";
+import type {
+  AnalyticsGroupBy,
+  AnalyticsPreset,
+  AnalyticsScope,
+  DateRange,
+  HeatmapCell,
+  LiveTableOperationsSummary,
+  SectionStatus,
+} from "../analytics";
+import { BranchApiError, branchErrorMessage, branchService } from "@/features/branches/branch";
+import type { Branch } from "@/features/branches/branch";
+import type { RestaurantProfile } from "@/features/restaurant/restaurant";
+import type { TableStatusSnapshot } from "@/features/tables/tableStatus";
+import BranchComparison from "./BranchComparison";
+import HourHeatmap from "./HourHeatmap";
+import PaymentMixCard from "./PaymentMixCard";
+import ReportCellPaymentsDialog from "./ReportCellPaymentsDialog";
+import ReportExportDialog from "./ReportExportDialog";
+import ReportOperationsCard from "./ReportOperationsCard";
+import ReportSummaryCards from "./ReportSummaryCards";
+import RevenueChart from "./RevenueChart";
+import TopItemsList from "./TopItemsList";
+import "../analytics.css";
+
+interface Props {
+  scope: AnalyticsScope;
+  token: string;
+  canExport: boolean;
+  restaurant?: RestaurantProfile;
+  fixedBranch?: Branch<unknown>;
+  onExpired: () => void;
+  onNotice?: (message: string) => void;
+}
+
+export default function AnalyticsWorkspace({
+  scope,
+  token,
+  canExport,
+  restaurant,
+  fixedBranch,
+  onExpired,
+  onNotice,
+}: Props) {
+  const timezone = resolveTimezone(restaurant?.settings?.timezone);
+  const currency = restaurant?.settings?.currency?.trim() || DEFAULT_CURRENCY;
+
+  const [preset, setPreset] = useState<AnalyticsPreset>("7d");
+  const [dateRange, setDateRange] = useState<DateRange>(() => computePresetDateRange("7d", timezone));
+  const [groupBy, setGroupBy] = useState<AnalyticsGroupBy>("day");
+  const [selectedBranchId, setSelectedBranchId] = useState<string>(fixedBranch?.id ?? "ALL");
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [selectedHeatmapCell, setSelectedHeatmapCell] = useState<HeatmapCell | null>(null);
+
+  // Chain branches state (chain scope only)
+  const [branches, setBranches] = useState<Branch<unknown>[]>(fixedBranch ? [fixedBranch] : []);
+  const [branchesStatus, setBranchesStatus] = useState<SectionStatus>(scope === "chain" ? "loading" : "ready");
+  const [branchesError, setBranchesError] = useState("");
+
+  // Live table snapshots state (WF2 real API)
+  const [snapshots, setSnapshots] = useState<TableStatusSnapshot[]>([]);
+  const [failedSnapshotBranchIds, setFailedSnapshotBranchIds] = useState<string[]>([]);
+  const [tableStatus, setTableStatus] = useState<SectionStatus>("loading");
+  const [tableError, setTableError] = useState("");
+
+  const expire = useEffectEvent(onExpired);
+
+  // Keep fixedBranch synced when switching branch detail routes
+  useEffect(() => {
+    if (scope === "branch" && fixedBranch) {
+      setBranches([fixedBranch]);
+      setSelectedBranchId(fixedBranch.id);
+      setBranchesStatus("ready");
+      setBranchesError("");
+    }
+  }, [scope, fixedBranch]);
+
+  // Fetch accessible branches for chain-wide scope
+  useEffect(() => {
+    if (scope !== "chain") return;
+    const controller = new AbortController();
+    setBranchesStatus("loading");
+    setBranchesError("");
+
+    void branchService.list(token, controller.signal).then((list) => {
+      if (controller.signal.aborted) return;
+      const scoped = list.filter((item) => {
+        if (item.isDeleted === true) return false;
+        if (restaurant?.id && item.restaurantId !== restaurant.id) return false;
+        return true;
+      });
+      setBranches(scoped);
+      setBranchesStatus(scoped.length > 0 ? "ready" : "empty");
+      setSelectedBranchId((current) => {
+        if (current === "ALL") return "ALL";
+        return scoped.some((item) => item.id === current) ? current : "ALL";
+      });
+    }).catch((failure: unknown) => {
+      if (controller.signal.aborted) return;
+      if (failure instanceof BranchApiError && failure.status === 401) {
+        expire();
+        return;
+      }
+      setBranches([]);
+      setBranchesStatus("error");
+      setBranchesError(branchErrorMessage(failure));
+    });
+
+    return () => controller.abort();
+  }, [scope, token, restaurant?.id, refreshTick]);
+
+  // Determine target branch IDs for live table snapshot fetch
+  const targetBranchIds = useMemo(() => {
+    if (scope === "branch") {
+      return fixedBranch ? [fixedBranch.id] : [];
+    }
+    if (branchesStatus !== "ready") return [];
+    if (selectedBranchId !== "ALL") return [selectedBranchId];
+    return branches.map((branch) => branch.id);
+  }, [scope, fixedBranch, branchesStatus, selectedBranchId, branches]);
+
+  // Fetch real live table status snapshots (WF2 API)
+  useEffect(() => {
+    if (scope === "chain" && branchesStatus === "loading") {
+      setTableStatus("loading");
+      return;
+    }
+    if (scope === "chain" && branchesStatus === "error") {
+      setSnapshots([]);
+      setFailedSnapshotBranchIds([]);
+      setTableStatus("error");
+      setTableError(branchesError || "Không thể tải danh sách chi nhánh.");
+      return;
+    }
+    if (targetBranchIds.length === 0) {
+      setSnapshots([]);
+      setFailedSnapshotBranchIds([]);
+      setTableStatus("empty");
+      setTableError("");
+      return;
+    }
+
+    const controller = new AbortController();
+    setTableStatus("loading");
+    setTableError("");
+
+    void fetchScopeTableSnapshots(token, controller.signal, targetBranchIds).then((result) => {
+      if (controller.signal.aborted) return;
+      if (result.unauthorized) {
+        expire();
+        return;
+      }
+      setSnapshots(result.snapshots);
+      setFailedSnapshotBranchIds(result.failedBranchIds);
+      if (result.snapshots.length === 0 && result.failedBranchIds.length > 0) {
+        setTableStatus("error");
+        setTableError("Không thể tải dữ liệu trạng thái bàn từ máy chủ. Vui lòng thử lại.");
+        return;
+      }
+      const summary = summarizeTableSnapshots(result.snapshots);
+      setTableStatus(summary.totalTables > 0 ? "ready" : "empty");
+    }).catch((failure: unknown) => {
+      if (controller.signal.aborted) return;
+      if (failure instanceof BranchApiError && failure.status === 401) {
+        expire();
+        return;
+      }
+      setSnapshots([]);
+      setFailedSnapshotBranchIds(targetBranchIds);
+      setTableStatus("error");
+      setTableError(branchErrorMessage(failure));
+    });
+
+    return () => controller.abort();
+  }, [scope, token, branchesStatus, branchesError, targetBranchIds, refreshTick]);
+
+  const handlePresetClick = useCallback((nextPreset: Exclude<AnalyticsPreset, "custom">) => {
+    setPreset(nextPreset);
+    setDateRange(computePresetDateRange(nextPreset, timezone));
+  }, [timezone]);
+
+  const handleCustomDateChange = useCallback((field: "from" | "to", value: string) => {
+    setPreset("custom");
+    setDateRange((current) => ({ ...current, [field]: value }));
+  }, []);
+
+  const handleRefresh = useCallback(() => {
+    setRefreshTick((tick) => tick + 1);
+  }, []);
+
+  const rangeValidation = useMemo(() => validateDateRange(dateRange.from, dateRange.to), [dateRange.from, dateRange.to]);
+  const previousRange = useMemo(
+    () => (rangeValidation.valid ? computePreviousDateRange(dateRange.from, dateRange.to) : null),
+    [rangeValidation.valid, dateRange.from, dateRange.to],
+  );
+
+  const branchSummary = useMemo(
+    () => (scope === "chain" ? summarizeBranches(branches) : null),
+    [scope, branches],
+  );
+
+  const tableSummary: LiveTableOperationsSummary | null = useMemo(
+    () => (snapshots.length > 0 ? summarizeTableSnapshots(snapshots) : null),
+    [snapshots],
+  );
+
+  const snapshotsByBranchId = useMemo(() => {
+    const map = new Map<string, TableStatusSnapshot>();
+    for (const snap of snapshots) {
+      map.set(snap.branchId, snap);
+    }
+    return map;
+  }, [snapshots]);
+
+  const branchComparisonItems = useMemo(
+    () => buildBranchComparisonItems(branches, snapshotsByBranchId),
+    [branches, snapshotsByBranchId],
+  );
+
+  const activeBranchObj = useMemo(() => {
+    if (scope === "branch") return fixedBranch;
+    if (selectedBranchId === "ALL") return undefined;
+    return branches.find((branch) => branch.id === selectedBranchId);
+  }, [scope, fixedBranch, selectedBranchId, branches]);
+
+  const effectiveScopeForCard4: AnalyticsScope = scope === "chain" && selectedBranchId === "ALL" ? "chain" : "branch";
+  const showBranchComparison = scope === "chain" && selectedBranchId === "ALL";
+  const scopeLabel = activeBranchObj ? `Chi nhánh: ${activeBranchObj.name}` : "Toàn chuỗi nhà hàng";
+  const isRefreshing = branchesStatus === "loading" || tableStatus === "loading";
+
+  // Financial / Order / Payment / Heatmap endpoints are not yet available on Backend WF2.
+  const financialSectionStatus: SectionStatus = "pending_backend";
+
+  return (
+    <div className="an-page">
+      {/* SECTION A: HEADER & FILTERS */}
+      <header className="an-card an-header-card">
+        <div className="an-header-top">
+          <div className="an-title-group">
+            <div className="an-title-row">
+              {scope === "chain" ? <h1>Báo cáo &amp; Thống kê</h1> : <h2>Báo cáo &amp; Thống kê</h2>}
+              <span className="an-scope-pill">{scopeLabel}</span>
+            </div>
+            <p className="an-subtitle">
+              {scope === "chain"
+                ? `Tổng hợp hiệu suất kinh doanh và vận hành bàn toàn chuỗi${restaurant ? ` ${restaurant.name}` : ""}.`
+                : `Theo dõi doanh thu, hiệu suất bàn và cơ cấu thanh toán riêng của chi nhánh ${fixedBranch?.name ?? ""}.`}
+            </p>
+          </div>
+
+          <div className="an-header-actions">
+            <button
+              type="button"
+              className="an-btn"
+              onClick={handleRefresh}
+              disabled={isRefreshing}
+            >
+              <RefreshCw size={15} className={isRefreshing ? "an-spin" : undefined} aria-hidden="true" />
+              Làm mới
+            </button>
+            <button
+              type="button"
+              className="an-btn an-btn-primary"
+              onClick={() => setExportOpen(true)}
+              disabled={!rangeValidation.valid}
+            >
+              <Download size={15} aria-hidden="true" />
+              Xuất báo cáo
+            </button>
+          </div>
+        </div>
+
+        <div className="an-filter-bar" aria-label="Bộ lọc báo cáo">
+          <div className="an-presets" role="group" aria-label="Khoảng thời gian nhanh">
+            {ANALYTICS_PRESETS.map(({ key, label }) => (
+              <button
+                key={key}
+                type="button"
+                className={`an-preset-btn${preset === key ? " active" : ""}`}
+                onClick={() => handlePresetClick(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="an-field">
+            <label htmlFor="an-date-from">Từ ngày</label>
+            <input
+              id="an-date-from"
+              type="date"
+              className="an-input"
+              value={dateRange.from}
+              onChange={(event) => handleCustomDateChange("from", event.target.value)}
+            />
+          </div>
+
+          <div className="an-field">
+            <label htmlFor="an-date-to">Đến ngày</label>
+            <input
+              id="an-date-to"
+              type="date"
+              className="an-input"
+              value={dateRange.to}
+              onChange={(event) => handleCustomDateChange("to", event.target.value)}
+            />
+          </div>
+
+          {scope === "chain" && (
+            <div className="an-field">
+              <label htmlFor="an-branch-filter">Phạm vi chi nhánh</label>
+              <select
+                id="an-branch-filter"
+                className="an-select"
+                value={selectedBranchId}
+                onChange={(event) => setSelectedBranchId(event.target.value)}
+                disabled={branchesStatus === "loading"}
+              >
+                <option value="ALL">Toàn chuỗi ({branches.length})</option>
+                {branches.map((branch) => (
+                  <option key={branch.id} value={branch.id}>
+                    {branch.name}{branch.isActive === false ? " (Đã tắt)" : ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="an-field">
+            <label htmlFor="an-group-by">Nhóm theo</label>
+            <select
+              id="an-group-by"
+              className="an-select"
+              value={groupBy}
+              onChange={(event) => setGroupBy(event.target.value as AnalyticsGroupBy)}
+            >
+              {ANALYTICS_GROUP_OPTIONS.map(({ key, label }) => (
+                <option key={key} value={key}>{label}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        {!rangeValidation.valid ? (
+          <p className="an-range-error" role="alert">{rangeValidation.error}</p>
+        ) : (
+          <div className="an-meta-strip">
+            <div className="an-meta-badges">
+              <span className="an-meta-item">
+                <Calendar size={14} aria-hidden="true" />
+                Kỳ báo cáo: <strong>{formatDisplayDate(dateRange.from)} – {formatDisplayDate(dateRange.to)}</strong> ({rangeValidation.dayCount} ngày)
+              </span>
+              {previousRange && (
+                <span className="an-meta-item">
+                  Kỳ so sánh: <strong>{formatDisplayDate(previousRange.from)} – {formatDisplayDate(previousRange.to)}</strong>
+                </span>
+              )}
+            </div>
+            <span className="an-meta-item">
+              <Globe size={14} aria-hidden="true" />
+              Múi giờ: <strong>{timezone}</strong> · Tiền tệ: <strong>{currency}</strong>
+            </span>
+          </div>
+        )}
+      </header>
+
+      {/* SECTION B: 4 SUMMARY KPI CARDS */}
+      <ReportSummaryCards
+        scope={effectiveScopeForCard4}
+        currency={currency}
+        financialStatus={financialSectionStatus}
+        operationalStatus={effectiveScopeForCard4 === "chain" ? branchesStatus : tableStatus}
+        branchSummary={branchSummary}
+        tableSummary={tableSummary}
+        operationalError={effectiveScopeForCard4 === "chain" ? branchesError : tableError}
+        onRetryOperational={handleRefresh}
+      />
+
+      {/* SECTION C: REVENUE TREND + TOP SELLING ITEMS */}
+      <div className="an-grid-2">
+        <RevenueChart
+          groupBy={groupBy}
+          currency={currency}
+          status={financialSectionStatus}
+          onRetry={handleRefresh}
+        />
+        <TopItemsList
+          currency={currency}
+          status={financialSectionStatus}
+          onRetry={handleRefresh}
+        />
+      </div>
+
+      {/* SECTION D: REVENUE HEATMAP */}
+      <HourHeatmap
+        timezone={timezone}
+        currency={currency}
+        status={financialSectionStatus}
+        onRetry={handleRefresh}
+        onSelectCell={setSelectedHeatmapCell}
+      />
+
+      {/* SECTION E: TABLE OPERATIONS + PAYMENT MIX */}
+      <div className="an-grid-equal">
+        <ReportOperationsCard
+          liveStatus={tableStatus}
+          liveData={tableSummary}
+          liveError={tableError}
+          partialFailedBranchesCount={failedSnapshotBranchIds.length}
+          onRetryLive={handleRefresh}
+        />
+        <PaymentMixCard
+          currency={currency}
+          status={financialSectionStatus}
+          onRetry={handleRefresh}
+        />
+      </div>
+
+      {/* SECTION F: BRANCH COMPARISON (Chain-wide only when "Toàn chuỗi" is selected) */}
+      {showBranchComparison && (
+        <BranchComparison
+          currency={currency}
+          status={branchesStatus}
+          items={branchComparisonItems}
+          errorMessage={branchesError}
+          onRetry={handleRefresh}
+        />
+      )}
+
+      {/* SECTION G: EXPORT DIALOG & SECTION D: CELL PAYMENTS DIALOG */}
+      <ReportExportDialog
+        open={exportOpen}
+        canExport={canExport}
+        scopeLabel={scopeLabel}
+        dateRange={dateRange}
+        groupBy={groupBy}
+        timezone={timezone}
+        currency={currency}
+        branchSummary={branchSummary}
+        tableSummary={tableSummary}
+        branchItems={showBranchComparison ? branchComparisonItems : undefined}
+        onClose={() => setExportOpen(false)}
+        onExported={onNotice}
+      />
+
+      <ReportCellPaymentsDialog
+        cell={selectedHeatmapCell}
+        currency={currency}
+        timezone={timezone}
+        onClose={() => setSelectedHeatmapCell(null)}
+      />
+    </div>
+  );
+}

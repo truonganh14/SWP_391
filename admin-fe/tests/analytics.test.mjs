@@ -3,12 +3,13 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createContext, SourceTextModule } from "node:vm";
 import ts from "typescript";
+import { byFileName, srcUrl } from "./srcFiles.mjs";
 
 async function load(fetch = globalThis.fetch) {
   const context = createContext({ AbortSignal, fetch, Intl, Date, Number, Math, Map, Set, Promise, Array, Object, String, Boolean, Error, URL, encodeURIComponent, decodeURIComponent });
   const modules = new Map();
   for (const name of ["analytics", "branchDetail", "tableStatus", "tableQr", "roomTable", "branch", "auth", "restaurant"]) {
-    const source = await readFile(new URL(`../src/${name}.ts`, import.meta.url), "utf8");
+    const source = await readFile(srcUrl(name), "utf8");
     const { outputText } = ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
     });
@@ -18,10 +19,10 @@ async function load(fetch = globalThis.fetch) {
     }));
   }
   const module = modules.get("./analytics");
-  await module.link((specifier) => modules.get(specifier));
+  await module.link(byFileName(modules));
   await module.evaluate();
   const branchDetail = modules.get("./branchDetail");
-  await branchDetail.link((specifier) => modules.get(specifier));
+  await branchDetail.link(byFileName(modules));
   await branchDetail.evaluate();
   return { ...module.namespace, ...branchDetail.namespace };
 }

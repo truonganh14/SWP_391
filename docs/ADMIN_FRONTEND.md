@@ -36,17 +36,23 @@ Trên npm 11, chính sách lifecycle script có thể cảnh báo về script c�
 
 ## Cấu trúc
 
+Bản đồ "nghiệp vụ nào nằm ở file nào"và quy ước đặt file: xem [`FRONTEND_STRUCTURE.md`](FRONTEND_STRUCTURE.md) (mục 4).
+
+Các file khung chính:
+
 | Tệp hoặc thư mục | Vai trò |
 | --- | --- |
-| `src/main.tsx` và `src/App.tsx` | Khởi động React, quản lý phiên hiện tại và khai báo route |
-| `src/navigation.ts` | Nguồn chung cho route, tên trang, icon và nhóm điều hướng |
-| `src/components/AdminLayout.tsx` | Khung dùng chung, điểm render `Outlet` và ngăn điều hướng trên mobile |
-| `src/components/Sidebar.tsx` | Logo, vai trò, nhóm menu và nút thu gọn |
-| `src/components/Header.tsx` | Tiêu đề theo route, tìm kiếm, thông báo và hồ sơ |
-| `src/components/Dropdown.tsx` | Điều khiển mở, đóng khi click bên ngoài, di chuyển focus và Escape |
-| `src/pages/` | Dashboard Home và đăng nhập |
-| `src/auth.ts` | Gọi các endpoint xác thực và hồ sơ có sẵn |
+| `src/main.tsx` và `src/app/App.tsx` | Khởi động React, quản lý phiên hiện tại và khai báo route |
+| `src/app/navigation.ts` | Nguồn chung cho route, tên trang, icon và nhóm điều hướng |
+| `src/app/roleAccess.ts` | Vai trò nào được vào trang nào và trang chủ của từng vai trò |
+| `src/app/AdminLayout.tsx` | Khung dùng chung, điểm render `Outlet` và ngăn điều hướng trên mobile |
+| `src/app/Sidebar.tsx` | Logo, vai trò, nhóm menu và nút thu gọn |
+| `src/app/Header.tsx` | Tiêu đề theo route, tìm kiếm, thông báo và hồ sơ |
+| `src/features/<tên>/` | Mỗi nghiệp vụ một thư mục: trang, API, component, CSS |
+| `src/shared/auth.ts` | Gọi các endpoint xác thực, hồ sơ và `authenticatedRequest` cho mọi API cần đăng nhập |
 | `src/styles.css` | Màu thương hiệu, component và bố cục responsive |
+
+Import đi ra khỏi thư mục hiện tại có thể dùng alias `@/` (trỏ tới `src/`).
 
 ## Điều hướng và bố cục
 
@@ -82,8 +88,8 @@ Dashboard dùng số 0 và trạng thái trống cho doanh thu, đơn hàng, gi�
 
 ## Thêm trang nghiệp vụ
 
-1. Tạo component trang trong `src/pages/` hoặc một module nghiệp vụ riêng khi phần đó lớn hơn.
-2. Thay placeholder tương ứng bằng route con dưới `AdminLayout` trong `src/App.tsx`. Nếu thêm đường dẫn mới, cập nhật nhóm menu và nhãn trong `src/navigation.ts`.
+1. Tạo trang theo quy ước ở [`FRONTEND_STRUCTURE.md`](FRONTEND_STRUCTURE.md): code mới của một nghiệp vụ đặt chung một thư mục `src/features/<tên>/`.
+2. Thay placeholder tương ứng bằng route con dưới `AdminLayout` trong `src/app/App.tsx`. Nếu thêm đường dẫn mới, cập nhật nhóm menu và nhãn trong `src/app/navigation.ts`.
 3. Xác minh hợp đồng API và quyền trong Swagger, rồi nối service của trang với phiên và thông tin tenant từ backend.
 
 | Nhiệm vụ | Vị trí mở rộng |

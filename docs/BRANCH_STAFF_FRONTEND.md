@@ -17,11 +17,11 @@ WF2-15 xây dựng giao diện quản lý nhân sự vận hành (`MANAGER`, `ST
 
 ### Cấu trúc mã nguồn mới / cập nhật trong `admin-fe/src/`
 
-- `types/branchStaff.ts` — Kiểu TypeScript khớp hoàn toàn `BranchStaffResponse` và các Request DTO của WF2-14.
-- `services/branchStaffService.ts` — API client dùng `authenticatedRequest` hiện có, hàm tổng hợp thống kê đa trang, bộ validate form tạo/sửa, bộ kiểm tra quyền RBAC và ánh xạ mã lỗi tiếng Việt.
+- `features/branch-staff/types.ts` — Kiểu TypeScript khớp hoàn toàn `BranchStaffResponse` và các Request DTO của WF2-14.
+- `features/branch-staff/branchStaffService.ts` — API client dùng `authenticatedRequest` hiện có, hàm tổng hợp thống kê đa trang, bộ validate form tạo/sửa, bộ kiểm tra quyền RBAC và ánh xạ mã lỗi tiếng Việt.
 - `branchStaff.css` — Style tuân thủ bộ DineAura Design Tokens (`#FAF7F2`, `#FBF1E4`, `#1A1410`, `#C14618`, `#FFFFFF`, `#EEE5DC`, Violet/Amber/Green/Red accents) và responsive tại 5 kích thước màn hình.
-- `pages/BranchStaffPage.tsx` — Trang tab `staff` bên trong `BranchDetailLayout`, đọc Branch Context từ `useBranchDetail()`.
-- `components/branch-staff/`:
+- `features/branch-staff/BranchStaffPage.tsx` — Trang tab `staff` bên trong `BranchDetailLayout`, đọc Branch Context từ `useBranchDetail()`.
+- `features/branch-staff/components/`:
   - `BranchStaffPageClient.tsx` — Điều phối trạng thái tải dữ liệu, debounce search, filter, phân trang, thao tác CRUD và đồng bộ Detail Sheet.
   - `BranchStaffStatsBar.tsx` — Thanh 4 thẻ thống kê nhân sự từ dữ liệu API thật.
   - `BranchManagerCard.tsx` — Thẻ quản lý chi nhánh với thao tác gán/đổi/tạo/chi tiết/sửa/khóa/gỡ phân công (chỉ `OWNER`).
@@ -30,7 +30,7 @@ WF2-15 xây dựng giao diện quản lý nhân sự vận hành (`MANAGER`, `ST
   - `BranchKdsSection.tsx` & `BranchKdsCard.tsx` — Khu vực màn hình KDS với lưới 2 cột (1 cột trên mobile) và dải tiêu đề xoay vòng 3 tông màu.
   - `BranchStaffSwitch.tsx` — Công tắc bật/tắt trạng thái tài khoản có spinner, vô hiệu hóa khi đang xử lý / tự khóa / tài khoản `BANNED` / đã gỡ phân công.
   - `BranchStaffUserMenu.tsx` — Trình đơn thao tác tái sử dụng `Dropdown`.
-  - `TablePagination.tsx` — Phân trang dùng metadata từ Backend (`10 / 20 / 50` dòng mỗi trang).
+  - `TablePagination` (`shared/TablePagination.tsx`, dùng chung với Nhật ký hoạt động) — Phân trang dùng metadata từ Backend (`10 / 20 / 50` dòng mỗi trang).
   - `AddBranchUserDialog.tsx` — Hộp thoại tạo tài khoản `MANAGER` / `STAFF` / `KDS`.
   - `AssignBranchManagerDialog.tsx` — Hộp thoại tìm ứng viên `MANAGER` để gán hoặc đổi quản lý chi nhánh.
   - `AssignBranchStaffDialog.tsx` — Hộp thoại gán tài khoản `STAFF` / `KDS` đã tồn tại (hỗ trợ xác nhận chuyển chi nhánh `transfer: true`).

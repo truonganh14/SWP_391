@@ -21,7 +21,7 @@ Không gian Branch Detail tổ chức 6 module vận hành với URL riêng bi�
 
 ## 2. Routing
 
-Định nghĩa tập trung tại `admin-fe/src/branchDetail.ts` và khai báo nested route tại `admin-fe/src/App.tsx`:
+Định nghĩa tập trung tại `admin-fe/src/features/branches/branchDetail.ts` và khai báo nested route tại `admin-fe/src/app/App.tsx`:
 
 | Vai trò | Đường dẫn gốc | Đường dẫn 6 module |
 | --- | --- | --- |
@@ -42,7 +42,7 @@ Quy tắc định tuyến:
 
 ## 3. Branch Context
 
-`BranchDetailLayout` (`admin-fe/src/components/BranchDetailLayout.tsx`) là nguồn dữ liệu chi nhánh duy nhất (Single Source of Truth) cho cả 6 module thông qua React Router `<Outlet context={...} />` và hook `useBranchDetail()`:
+`BranchDetailLayout` (`admin-fe/src/features/branches/components/BranchDetailLayout.tsx`) là nguồn dữ liệu chi nhánh duy nhất (Single Source of Truth) cho cả 6 module thông qua React Router `<Outlet context={...} />` và hook `useBranchDetail()` (`admin-fe/src/features/branches/useBranchDetail.ts`):
 
 - Gọi `GET /api/branches/{branchId}` một lần cho mỗi `(token, branchId)` và kiểm tra `result.id === branchId`, `result.isDeleted !== true`, và với Owner kiểm tra thêm `result.restaurantId === restaurant.id`.
 - Chuyển đổi giữa 6 tab không unmount `BranchDetailLayout` nên **không gọi lại** `GET /api/branches/{branchId}` một cách dư thừa.

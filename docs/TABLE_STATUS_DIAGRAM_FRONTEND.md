@@ -12,7 +12,7 @@ WF2-11 triển khai màn hình **Sơ Đồ Trạng Thái Bàn** cho phép **Owne
 
 ## 2. Routing
 
-- **Sidebar:** Mục **Bàn & Đơn Hàng** (`admin-fe/src/navigation.ts`, `Sidebar.tsx`, `AdminLayout.tsx`).
+- **Sidebar:** Mục **Bàn & Đơn Hàng** (`admin-fe/src/app/navigation.ts`, `Sidebar.tsx`, `AdminLayout.tsx`).
 - **Owner:** `/:slug/dashboard/tables` (truy cập `/dashboard/tables` hoặc `/rooms-tables` tự chuẩn hóa sang `/:slug/dashboard/tables`).
 - **Manager / Staff / KDS:** `/dashboard/tables` (`/rooms-tables` chuyển hướng sang `/dashboard/tables`).
 - **Breadcrumb:** `Dashboard > Bàn & Đơn Hàng`.
@@ -31,7 +31,7 @@ WF2-11 triển khai màn hình **Sơ Đồ Trạng Thái Bàn** cho phép **Owne
 
 ## 4. Room Navigation
 
-- Lấy danh sách phòng từ `GET /api/rooms/{branchId}` (Owner/Manager, bao gồm cả phòng trống) kết hợp các phòng trong Snapshot (`buildRoomTabs` trong `admin-fe/src/tableStatus.ts`).
+- Lấy danh sách phòng từ `GET /api/rooms/{branchId}` (Owner/Manager, bao gồm cả phòng trống) kết hợp các phòng trong Snapshot (`buildRoomTabs` trong `admin-fe/src/features/tables/tableStatus.ts`).
 - Hiển thị tab **Tất cả** cùng từng phòng (kèm bộ đếm `đang có khách / tổng số bàn`).
 - Thanh tab cuộn ngang mượt trên màn hình hẹp mà không gây tràn trang.
 
@@ -62,7 +62,7 @@ Thống kê 5 thẻ phía trên luôn phản ánh tổng toàn chi nhánh (`summ
 
 ## 7. Snapshot API
 
-- Client `tableStatusService` (`admin-fe/src/tableStatus.ts`):
+- Client `tableStatusService` (`admin-fe/src/features/tables/tableStatus.ts`):
   - `GET /api/branches/{branchId}/table-status` — tải toàn bộ bàn, `summary`, `branchRevision` và `version` từng bàn.
   - `GET /api/branches/{branchId}/table-status/{tableId}` — truy vấn trạng thái 1 bàn cụ thể.
 - Nút **Làm mới** gọi lại Snapshot API với spinner `Đang đồng bộ` mà **không** tạo kết nối WebSocket mới hay nhân đôi subscription.
@@ -71,7 +71,7 @@ Thống kê 5 thẻ phía trên luôn phản ánh tổng toàn chi nhánh (`summ
 
 ## 8. Realtime Connection
 
-- Cài đặt tại `admin-fe/src/tableStatusRealtime.ts` (`TableStatusRealtimeClient`): giao thức **STOMP 1.2** qua native `WebSocket` tới `ws://<API_HOST>/ws/table-status` (HTTPS tự chuyển `wss://`).
+- Cài đặt tại `admin-fe/src/features/tables/tableStatusRealtime.ts` (`TableStatusRealtimeClient`): giao thức **STOMP 1.2** qua native `WebSocket` tới `ws://<API_HOST>/ws/table-status` (HTTPS tự chuyển `wss://`).
 - Duy trì duy nhất **1 kết nối** cho mỗi phiên đăng nhập (`token`), gửi heartbeat mỗi 10 giây, đóng sạch kết nối và xóa toàn bộ timer khi rời trang, đăng xuất hoặc hết phiên.
 - Hiển thị chỉ báo nhỏ gọn ở góc phải header: **Đang kết nối**, **Đang hoạt động**, **Đang đồng bộ**, **Đang kết nối lại**, **Mất kết nối**.
 
@@ -127,7 +127,7 @@ Nhận trực tiếp payload `TableStatusEvent` từ WF2-10:
 
 ## 15. QR Integration (WF2-09)
 
-- Tái sử dụng trực tiếp `customerQrBase`, `tableQrEntries` (`admin-fe/src/tableQr.ts`) và `TableQrDialog` (`admin-fe/src/components/TableQrDialog.tsx`).
+- Tái sử dụng trực tiếp `customerQrBase`, `tableQrEntries` (`admin-fe/src/features/tables/qr/tableQr.ts`) và `TableQrDialog` (`admin-fe/src/features/tables/qr/TableQrDialog.tsx`).
 - Nút **Xem QR** trên card và **Xem QR gọi món** + **Sao chép link QR** trong Detail Panel mở đúng mã QR gọi món của bàn (có nút **Sao chép link**, **Tải PNG**, **In QR**). Không tạo QR thanh toán và không lộ `guestToken`.
 
 ---

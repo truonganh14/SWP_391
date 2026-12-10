@@ -3,12 +3,13 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createContext, SourceTextModule } from "node:vm";
 import ts from "typescript";
+import { byFileName, srcUrl } from "./srcFiles.mjs";
 
 async function loadBranch(fetch = globalThis.fetch) {
   const context = createContext({ AbortSignal, fetch });
   const modules = new Map();
   for (const name of ["branchForm", "branch", "auth", "restaurant"]) {
-    const source = await readFile(new URL(`../src/${name}.ts`, import.meta.url), "utf8");
+    const source = await readFile(srcUrl(name), "utf8");
     const { outputText } = ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
     });
@@ -18,7 +19,7 @@ async function loadBranch(fetch = globalThis.fetch) {
     }));
   }
   const form = modules.get("./branchForm");
-  await form.link((specifier) => modules.get(specifier));
+  await form.link(byFileName(modules));
   await form.evaluate();
   return { ...form.namespace, ...modules.get("./branch").namespace };
 }
