@@ -4,7 +4,7 @@ import test from "node:test";
 import { createContext, SourceTextModule } from "node:vm";
 import ts from "typescript";
 
-const source = await readFile(new URL("../src/roleAccess.ts", import.meta.url), "utf8");
+const source = await readFile(new URL("../src/app/roleAccess.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });

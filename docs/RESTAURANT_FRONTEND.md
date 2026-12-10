@@ -80,7 +80,7 @@ Dùng hai tài khoản Owner trong database kiểm thử. Tạo một nhà hàng
 
 ### Tệp thay đổi ở lượt hoàn thiện
 
-- `admin-fe/src/main.tsx`, `App.tsx`, `auth.ts` và `components/UnsavedSettingsDialog.tsx` cho router, xác thực khi tải lại và xác nhận rời trang.
-- `admin-fe/src/pages/RestaurantSettingsPage.tsx`, `restaurant.ts`, `restaurantForm.ts`, `restaurant.css` và `admin-fe/tests/restaurantForm.test.mjs` cho số chi nhánh, biểu mẫu, phục hồi bản nháp và kiểm thử.
+- `admin-fe/src/main.tsx`, `app/App.tsx`, `shared/auth.ts` và `features/restaurant/components/UnsavedSettingsDialog.tsx` cho router, xác thực khi tải lại và xác nhận rời trang.
+- `admin-fe/src/features/restaurant/RestaurantSettingsPage.tsx`, `restaurant.ts`, `restaurantForm.ts`, `restaurant.css` và `admin-fe/tests/restaurantForm.test.mjs` cho số chi nhánh, biểu mẫu, phục hồi bản nháp và kiểm thử.
 - `RestaurantService.java`, `RestaurantResponse.java` và `RestaurantIntegrationTest.java` cho trường phản hồi và kiểm thử tích hợp Backend.
 - `docs/RESTAURANT_API.md` và tài liệu này cho hợp đồng API, giới hạn upload và bước xác minh.

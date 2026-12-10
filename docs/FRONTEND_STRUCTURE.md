@@ -16,7 +16,7 @@
 1. **Tính năng là đơn vị.** Mỗi màn / nghiệp vụ một thư mục `src/features/<tên>/`, tên theo nghiệp vụ và khớp WF trong `doc/SPEC.md` (ví dụ `orders`, `payments`, `branch-staff`).
 2. **Bên trong tính năng** dùng các thư mục con khi cần: `components/`, `hooks/`, `services/` (gọi API), `types/`, `utils/`, `constants/`. Tính năng nhỏ có thể để phẳng vài file.
 3. **Dùng chung:** chỉ đưa ra ngoài `features/` khi **hai tính năng trở lên** cùng dùng.
-4. **Không import ruột tính năng khác.** Tính năng A cần đồ của B thì B xuất ra qua `features/B/index.ts`, hoặc chuyển thứ đó ra thư mục dùng chung.
+4. **Hạn chế import ruột tính năng khác.** Được import file API / logic của tính năng khác (ví dụ `@/features/branches/branch`, `@/features/restaurant/restaurant`); không import component con của tính năng khác. Thứ gì nhiều tính năng cùng cần thì chuyển ra `shared/`.
 5. **CSS nằm cạnh component / trang của nó**, không để ở gốc `src/`. Gốc chỉ có CSS toàn cục (`styles.css`).
 6. **Import đi ra khỏi thư mục hiện tại dùng alias `@/`** (cả hai frontend đã có). Import trong cùng thư mục dùng `./`.
 7. **Một tên file, một nghĩa.** Không có hai file trùng tên ở hai thư mục khác nhau mà làm việc khác nhau; tên file trùng tên component được export.
@@ -27,53 +27,54 @@
 
 Xem [`customer-fe/README.md`](../customer-fe/README.md). Phần lớn code nằm trong `src/features/home/`; `cart`, `orders`, `menu-detail` là các trang mỏng dùng lại component của `home`.
 
-## 4. admin-fe: hiện trạng và bản đồ tìm code
-
-admin-fe đang **chia theo loại file** (`pages/`, `components/`, `services/`, `hooks/`, `types/`) và còn khoảng 30 file `.ts`/`.css` để phẳng ở gốc `src/`. Trong lúc chưa chuyển sang `features/` (mục 5), tra bảng sau:
-
-| Nghiệp vụ (WF) | Trang | Component | Logic / API / CSS |
-|---|---|---|---|
-| Khung app, menu, quyền (chung) | `App.tsx` (khai báo route) | `components/AdminLayout.tsx`, `Sidebar.tsx`, `Header.tsx` | `navigation.ts`, `roleAccess.ts`, `styles.css` |
-| Đăng nhập, đăng ký, OTP, đổi mật khẩu (WF1) | `pages/LoginPage.tsx`, `pages/auth/*`, `pages/ChangePasswordPage.tsx` | | `auth.ts` (gồm `authenticatedRequest`), `pages/auth/authForm.ts`, `wf1.css` |
-| Quản trị nền tảng ADMIN (WF1) | `pages/admin/*` | `pages/admin/AdminDialog.tsx` | `pages/admin/adminApi.ts` |
-| Nhà hàng (WF2) | `pages/CreateRestaurantPage.tsx`, `pages/RestaurantSettingsPage.tsx` | `components/RestaurantLogoPreview.tsx` | `restaurant.ts`, `restaurantForm.ts`, `restaurant.css` |
-| Chi nhánh (WF2) | `pages/BranchManagementPage.tsx`, `pages/BranchSettingsPage.tsx` | `components/BranchDialog.tsx`, `BranchForm.tsx`, `BranchDetailLayout.tsx` | `branch.ts`, `branchForm.ts`, `branchDetail.ts`, `branch.css`, `branchDetail.css` |
-| Nhân sự chi nhánh (WF2) | `pages/BranchStaffPage.tsx` | `components/branch-staff/*` | `services/branchStaffService.ts`, `types/branchStaff.ts`, `branchStaff.css` |
-| Phòng, bàn (WF2) | `pages/BranchRoomTablePage.tsx` | `components/RoomTableDialog.tsx` | `roomTable.ts`, `roomTable.css` |
-| Sơ đồ, trạng thái bàn realtime (WF2) | `pages/TableStatusDiagramPage.tsx` | `components/TableStatusDetailPanel.tsx` | `tableStatus.ts`, `tableStatusRealtime.ts`, `tableStatus.css` |
-| QR bàn (WF2) | (mở từ hai trang trên) | `components/qr/TableQrDialog.tsx` (chọn kiểu in), `qr/SingleTableQrDialog.tsx`, `qr/RoomQrPrintDialog.tsx`, `qr/BranchQrPrintDialog.tsx` | `tableQr.ts`, `services/tableQrService.ts`, `types/tableQr.ts` |
-| Thực đơn (WF3) | `pages/MenuManagementPage.tsx`, `pages/BranchMenuPage.tsx` | `components/menu/*` | `hooks/useMenuManagement.ts`, `hooks/useBranchMenu.ts`, `services/menuService.ts`, `menu.css` |
-| Đơn theo bàn, màn bếp, lịch sử đơn (WF4) | `pages/StaffOrdersPage.tsx`, `pages/KitchenPage.tsx`, `pages/OrderHistoryPage.tsx` | `components/orders/BranchPicker.tsx` | `services/orderService.ts` (API, socket, chuông), `orders.css` |
-| Thanh toán, doanh thu (WF5) | `pages/payments/PaymentsPage.js` | `pages/payments/*.js` | `pages/payments/payment.css` |
-| Báo cáo, phân tích | `pages/AnalyticsPage.tsx`, `pages/BranchAnalyticsPage.tsx`, `pages/BranchReportsPage.tsx` | `components/analytics/*` | `analytics.ts`, `analytics.css` |
-| Nhật ký hoạt động | `pages/BranchActivityPage.tsx` | `components/activity/*` | `services/activityService.ts`, `types/activity.ts`, `activity.css` |
-| Thông báo (chung) | | `components/NotificationList.tsx`, `NotificationErrorBoundary.tsx` | |
-
-## 5. Lộ trình chuyển admin-fe sang `features/`
-
-Đích:
+## 4. admin-fe: bản đồ tìm code
 
 ```text
 admin-fe/src/
-├─ app/          App.tsx, routes, AdminLayout, Sidebar, Header, navigation.ts, roleAccess.ts
-├─ features/
-│  ├─ auth/  admin/  restaurant/  branches/  branch-staff/  tables/  menu/
-│  ├─ orders/    (WF4)
-│  ├─ payments/  (WF5)
-│  └─ analytics/  activity/
-├─ shared/       Dropdown, NotificationList, request helper, kiểu dùng chung
-└─ styles.css
+├─ main.tsx, styles.css       Khởi động React; CSS toàn cục
+├─ app/                       Khung app: App.tsx (route), AdminLayout, Sidebar, Header,
+│                             NotificationList, navigation.ts (menu), roleAccess.ts (quyền)
+├─ shared/                    auth.ts (phiên, authenticatedRequest), Dropdown, BranchDialog (khung dialog chung)
+└─ features/
+   ├─ auth/  admin/  dashboard/
+   ├─ restaurant/  branches/  branch-staff/  tables/
+   ├─ menu/  orders/  payments/
+   └─ analytics/  activity/
 ```
 
-Cách làm để không vỡ việc của người khác:
-1. Chuyển **từng tính năng một**, mỗi tính năng một PR, do người phụ trách WF đó làm hoặc đồng ý.
-2. Chỉ chuyển file, sửa import; **không sửa logic** trong cùng PR (để review dễ).
-3. Làm khi không có PR đang mở chạm vào cùng file; báo nhóm trước khi merge.
-4. Sau mỗi PR: `npm test`, `npm run build`, mở thử trang đó.
-5. Trang Thanh toán chuyển sang TypeScript là việc riêng của WF5, không gộp với việc chuyển thư mục.
+Trong mỗi tính năng: **trang** (`*Page.tsx`) và file API / logic / CSS nằm ở gốc thư mục; component con ở `components/`; hook ở `hooks/`; kiểu ở `types.ts`.
+
+| Nghiệp vụ (WF) | Thư mục | File chính |
+|---|---|---|
+| Khung app, menu, quyền (chung) | `app/` | `App.tsx` (khai báo route), `navigation.ts`, `roleAccess.ts`, `AdminLayout.tsx`, `Sidebar.tsx`, `Header.tsx` |
+| Phiên đăng nhập, gọi API (chung) | `shared/` | `auth.ts` (`authenticatedRequest`, `verifyAdminSession`) |
+| Đăng nhập, đăng ký, OTP, đổi mật khẩu (WF1) | `features/auth/` | `LoginPage.tsx`, `RegisterPage.tsx`, `VerifyEmailPage.tsx`, `ForgotPasswordPage.tsx`, `ChangePasswordPage.tsx`, `authForm.ts`, `wf1.css` |
+| Quản trị nền tảng ADMIN (WF1) | `features/admin/` | `Admin*Page.tsx`, `AdminDialog.tsx`, `adminApi.ts` |
+| Dashboard chủ nhà hàng | `features/dashboard/` | `DashboardPage.tsx` |
+| Nhà hàng (WF2) | `features/restaurant/` | `CreateRestaurantPage.tsx`, `RestaurantSettingsPage.tsx`, `restaurant.ts` (API), `restaurantForm.ts`, `components/` |
+| Chi nhánh (WF2) | `features/branches/` | `BranchManagementPage.tsx`, `BranchSettingsPage.tsx`, `branch.ts` (API), `branchForm.ts`, `branchDetail.ts`, `components/BranchForm.tsx`, `components/BranchDetailLayout.tsx` (khung tab chi nhánh) |
+| Nhân sự chi nhánh (WF2) | `features/branch-staff/` | `BranchStaffPage.tsx`, `branchStaffService.ts`, `types.ts`, `components/` |
+| Phòng, bàn, sơ đồ bàn realtime (WF2) | `features/tables/` | `BranchRoomTablePage.tsx`, `TableStatusDiagramPage.tsx`, `roomTable.ts`, `tableStatus.ts`, `tableStatusRealtime.ts` (STOMP), `components/` |
+| QR bàn (WF2) | `features/tables/qr/` | `TableQrDialog.tsx` (chọn kiểu in), `SingleTableQrDialog.tsx`, `RoomQrPrintDialog.tsx`, `BranchQrPrintDialog.tsx`, `tableQr.ts`, `tableQrService.ts`, `types.ts` |
+| Thực đơn (WF3) | `features/menu/` | `MenuManagementPage.tsx`, `BranchMenuPage.tsx`, `menuService.ts`, `hooks/`, `components/` |
+| Đơn theo bàn, màn bếp, lịch sử đơn (WF4) | `features/orders/` | `StaffOrdersPage.tsx`, `KitchenPage.tsx`, `OrderHistoryPage.tsx`, `orderService.ts` (API, socket, chuông), `components/BranchPicker.tsx`, `orders.css` |
+| Thanh toán, doanh thu (WF5) | `features/payments/` | `PaymentsPage.js`, `staff.js`, `revenue.js`, `bank.js`, `ui.js`, `payment.css` |
+| Báo cáo, phân tích | `features/analytics/` | `AnalyticsPage.tsx`, `BranchAnalyticsPage.tsx`, `BranchReportsPage.tsx`, `analytics.ts`, `components/` |
+| Nhật ký hoạt động | `features/activity/` | `BranchActivityPage.tsx`, `activityService.ts`, `types.ts`, `components/` |
+
+Test (`admin-fe/tests/*.test.mjs`) nạp file nguồn theo đường dẫn; khi chuyển file, sửa đường dẫn trong test và trong `tests/srcFiles.mjs`.
+
+## 5. Việc còn lại
+
+1. **Trang Thanh toán sang TypeScript** (`features/payments/*.js`): việc của WF5, làm riêng.
+2. **`features/index.ts` cho từng tính năng** (xuất ra những gì tính năng khác được dùng) khi số import chéo tăng; hiện nhiều nhất là `branches/branch` (14 chỗ) và `restaurant/restaurant` (11 chỗ).
+3. **`shared/BranchDialog.tsx`** là khung dialog dùng chung cho mọi tính năng: có thể đổi tên thành `Dialog.tsx` trong một PR riêng.
+
+Khi thêm tính năng mới: tạo `features/<tên>/`, khai báo route trong `app/App.tsx`, mục menu trong `app/navigation.ts`, quyền trong `app/roleAccess.ts`.
 
 ## 6. Lịch sử
 
 | Ngày | Nội dung |
 |---|---|
-| 2026-12-10 | Bản đầu: quy ước, bản đồ admin-fe, lộ trình. Cùng PR: xoá 8 file sao chép `-DESKTOP-FKG2HN3`, đổi tên hai `TableQrDialog`, thêm alias `@/` cho admin-fe, viết lại `customer-fe/README.md` |
+| 2026-12-10 | Bản đầu: quy ước, bản đồ admin-fe. Cùng PR: xoá 8 file sao chép `-DESKTOP-FKG2HN3`, đổi tên hai `TableQrDialog`, thêm alias `@/` cho admin-fe, viết lại `customer-fe/README.md` |
+| 2026-12-10 | Chuyển admin-fe sang `app/`, `shared/`, `features/` (131 file, chỉ đổi chỗ và import, không đổi logic); cập nhật test và tài liệu |

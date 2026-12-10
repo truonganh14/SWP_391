@@ -55,7 +55,7 @@ VITE_API_BASE_URL=http://localhost:3800
 VITE_CUSTOMER_BASE_URL=http://localhost:5173
 ```
 
-Quy tắc kiểm tra tính hợp lệ (`customerQrBase` trong `admin-fe/src/tableQr.ts`):
+Quy tắc kiểm tra tính hợp lệ (`customerQrBase` trong `admin-fe/src/features/tables/qr/tableQr.ts`):
 
 - Không hardcode `localhost` trong bản build production (`import.meta.env.PROD === true`).
 - Bản production bắt buộc giao thức `https://`, từ chối địa chỉ loopback (`localhost`, `127.x.x.x`, `0.0.0.0`, `[::1]`), từ chối URL chứa thông tin đăng nhập (`user:pass@`), query/hash sẵn có hoặc trùng origin với Admin Frontend.
@@ -65,7 +65,7 @@ Quy tắc kiểm tra tính hợp lệ (`customerQrBase` trong `admin-fe/src/tabl
 
 ## 5. Single Table QR
 
-Component: `admin-fe/src/components/qr/SingleTableQrDialog.tsx`, mở qua `components/qr/TableQrDialog.tsx` (tích hợp tại `BranchRoomTablePage.tsx` và `TableStatusDiagramPage.tsx`).
+Component: `admin-fe/src/features/tables/qr/SingleTableQrDialog.tsx`, mở qua `components/qr/TableQrDialog.tsx` (tích hợp tại `BranchRoomTablePage.tsx` và `TableStatusDiagramPage.tsx`).
 
 - Tại mỗi **Table Card** có nút **"Xem QR"** và menu thao tác nhanh (**Sao chép link QR**, **Tải QR (PNG)**, **In QR bàn**).
 - Tiêu đề modal: **`QR – [Tên bàn]`**.
@@ -79,7 +79,7 @@ Component: `admin-fe/src/components/qr/SingleTableQrDialog.tsx`, mở qua `compo
 
 ## 6. Room QR Printing
 
-Component: `admin-fe/src/components/qr/RoomQrPrintDialog.tsx`.
+Component: `admin-fe/src/features/tables/qr/RoomQrPrintDialog.tsx`.
 
 - Tại mỗi **Room Card**, nút **"In QR khu vực"** mở hộp thoại xem trước và in cho khu vực đó.
 - Hiển thị thanh thông tin: Tên nhà hàng, Tên chi nhánh, Tên khu vực, Số bàn hợp lệ.
@@ -92,7 +92,7 @@ Component: `admin-fe/src/components/qr/RoomQrPrintDialog.tsx`.
 
 ## 7. Branch QR Printing
 
-Component: `admin-fe/src/components/qr/BranchQrPrintDialog.tsx`.
+Component: `admin-fe/src/features/tables/qr/BranchQrPrintDialog.tsx`.
 
 - Tại thanh công cụ trang Quản lý phòng/bàn, nút **"In toàn bộ QR chi nhánh"** mở hộp thoại xem trước toàn chi nhánh.
 - Bản in có **Branch Print Header**: Logo/nhãn DineAura, Tên nhà hàng, `CHI NHÁNH: [Tên chi nhánh]`, Ngày in, Tổng số khu vực và Tổng số bàn sẽ in.
@@ -104,7 +104,7 @@ Component: `admin-fe/src/components/qr/BranchQrPrintDialog.tsx`.
 
 ## 8. PNG Download
 
-Service: `admin-fe/src/services/tableQrService.ts` & `QRDownloadActions.tsx`.
+Service: `admin-fe/src/features/tables/qr/tableQrService.ts` & `QRDownloadActions.tsx`.
 
 - Xuất PNG vuông **768 × 768 px**, `margin: 4` (quiet zone 4 module), `errorCorrectionLevel: "M"`, màu đen `#000000` trên nền trắng `#FFFFFF`.
 - Xác minh ảnh giải mã thành công (`Image.decode()`) trước khi cho phép tải hoặc in.
@@ -129,7 +129,7 @@ Thư viện `qrcode@1.5.4` đã có sẵn trong `admin-fe/package.json` hỗ tr�
 
 ## 10. Print Preview
 
-Component: `admin-fe/src/components/qr/QRPrintPreview.tsx`.
+Component: `admin-fe/src/features/tables/qr/QRPrintPreview.tsx`.
 
 Hỗ trợ đầy đủ tùy chỉnh trước khi in hoặc lưu PDF qua Browser Print:
 
@@ -144,7 +144,7 @@ Hỗ trợ đầy đủ tùy chỉnh trước khi in hoặc lưu PDF qua Browser
 
 ## 11. Print Layout
 
-Stylesheet: `admin-fe/src/components/qr/qr-print.css` (được import từ `admin-fe/src/tableQr.css`).
+Stylesheet: `admin-fe/src/features/tables/qr/qr-print.css` (được import từ `admin-fe/src/features/tables/qr/tableQr.css`).
 
 - Sử dụng `createPortal(..., document.body)` kết hợp quy tắc `@media print`:
   - `body:has(> .table-qr-print) > :not(.table-qr-print) { display: none !important; }` ẩn hoàn toàn Sidebar, Header, Toolbar, Dashboard và Dialog controls.
