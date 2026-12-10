@@ -1,23 +1,14 @@
-import { RotateCcw, Shield } from "lucide-react";
+import { Shield, UserPlus, Users } from "lucide-react";
 import type { AdminProfile } from "../../auth";
 import {
   accountStatusLabel,
-  canToggleMemberStatus,
   memberInitials,
 } from "../../services/branchStaffService";
-import type {
-  BranchStaffMember,
-  StaffAccountStatusFilter,
-  StaffAssignmentFilter,
-} from "../../types/branchStaff";
-import BranchStaffSwitch from "./BranchStaffSwitch";
+import type { BranchStaffMember } from "../../types/branchStaff";
 import BranchStaffUserMenu from "./BranchStaffUserMenu";
 
 interface Props {
   managers: BranchStaffMember[];
-  removedManagers?: BranchStaffMember[];
-  statusFilter?: StaffAccountStatusFilter;
-  assignmentFilter?: StaffAssignmentFilter;
   isOwner: boolean;
   actorRole: AdminProfile["role"];
   currentUserId?: string;
@@ -30,7 +21,6 @@ interface Props {
   onRequestLock: (member: BranchStaffMember) => void;
   onRequestUnlock: (member: BranchStaffMember) => void;
   onRequestRemove: (member: BranchStaffMember) => void;
-  onRequestReassign?: (member: BranchStaffMember) => void;
 }
 
 function statusBadgeClass(status: BranchStaffMember["accountStatus"]) {
@@ -41,174 +31,142 @@ function statusBadgeClass(status: BranchStaffMember["accountStatus"]) {
 
 export default function BranchManagerCard({
   managers,
-  removedManagers = [],
-  statusFilter = "ALL",
-  assignmentFilter = "ACTIVE",
   isOwner,
   actorRole,
   currentUserId,
   busyUserId,
   onAssignManager,
+  onChangeManager,
   onCreateManager,
   onViewDetail,
   onEdit,
   onRequestLock,
   onRequestUnlock,
   onRequestRemove,
-  onRequestReassign,
 }: Props) {
-  const viewingRemoved = assignmentFilter === "REMOVED";
-  const displayedManagers = viewingRemoved
-    ? removedManagers
-    : statusFilter === "ACTIVE"
-      ? managers.filter((item) => item.accountStatus === "ACTIVE")
-      : statusFilter === "INACTIVE"
-        ? managers.filter((item) => item.accountStatus === "INACTIVE")
-        : managers;
   const hasManager = managers.length > 0;
 
   return (
-    <section className="bs-card bs-card-compact" aria-labelledby="bs-manager-heading">
-      <div className="bs-card-head bs-card-head-center">
-        <div className="bs-manager-head-left">
-          <span className="bs-manager-shield" aria-hidden="true">
-            <Shield size={18} />
+    <section className="surface bs-card" aria-labelledby="bs-manager-heading">
+      <div className="bs-card-head">
+        <div className="bs-card-title-wrap">
+          <span className="bs-stat-icon bs-tone-amber" aria-hidden="true">
+            <Shield size={20} />
           </span>
           <div>
             <h3 id="bs-manager-heading">Quản lý chi nhánh</h3>
             <p>
-              {viewingRemoved
-                ? displayedManagers.length > 0
-                  ? `Có ${displayedManagers.length} quản lý đã gỡ phân công khỏi chi nhánh này.`
-                  : "Không có quản lý nào đã gỡ phân công."
-                : statusFilter === "ACTIVE"
-                  ? displayedManagers.length > 0
-                    ? `Có ${displayedManagers.length} quản lý đang hoạt động tại chi nhánh này.`
-                    : "Không có quản lý nào đang hoạt động."
-                  : statusFilter === "INACTIVE"
-                    ? displayedManagers.length > 0
-                      ? `Có ${displayedManagers.length} quản lý đang tạm khóa tại chi nhánh này.`
-                      : "Không có quản lý nào đang tạm khóa."
-                    : hasManager
-                      ? managers.length === 1
-                        ? `Đang phụ trách: ${managers[0].fullName}`
-                        : `Hiện có ${managers.length} quản lý đang phụ trách chi nhánh này.`
-                      : "Chưa cấp tài khoản quản lý cho chi nhánh này."}
+              {hasManager
+                ? managers.length === 1
+                  ? `Đang phụ trách: ${managers[0].fullName}`
+                  : `Hiện có ${managers.length} quản lý đang phụ trách chi nhánh này.`
+                : "Chưa cấp tài khoản quản lý cho chi nhánh này."}
             </p>
           </div>
         </div>
 
         {isOwner && (
           <div className="bs-card-actions">
-            <button
-              type="button"
-              className="button bs-btn-soft"
-              onClick={onAssignManager}
-            >
-              Gán manager có sẵn
-            </button>
-            <button
-              type="button"
-              className="button primary"
-              onClick={onCreateManager}
-            >
-              Tạo tài khoản manager
-            </button>
+            {hasManager ? (
+              <>
+                <button
+                  type="button"
+                  className="button"
+                  onClick={() => onChangeManager(managers[0])}
+                >
+                  <Users size={16} aria-hidden="true" /> Đổi quản lý
+                </button>
+                <button
+                  type="button"
+                  className="button"
+                  onClick={onCreateManager}
+                >
+                  <UserPlus size={16} aria-hidden="true" /> Tạo tài khoản quản lý
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="button"
+                  onClick={onAssignManager}
+                >
+                  <Users size={16} aria-hidden="true" /> Gán quản lý có sẵn
+                </button>
+                <button
+                  type="button"
+                  className="button primary"
+                  onClick={onCreateManager}
+                >
+                  <UserPlus size={16} aria-hidden="true" /> Tạo tài khoản quản lý
+                </button>
+              </>
+            )}
           </div>
         )}
       </div>
 
-      {displayedManagers.length > 0 && (
+      {hasManager && (
         <ul className="bs-manager-list">
-          {displayedManagers.map((manager) => {
-            const allowToggle = canToggleMemberStatus(actorRole, currentUserId, manager);
-            const isBusy = busyUserId === manager.userId;
-            return (
-              <li className="bs-manager-item" key={manager.userId}>
-                <div className="bs-manager-main">
-                  <span className="bs-avatar bs-tone-amber">
-                    {memberInitials(manager.fullName)}
-                    {manager.avatar && (
-                      <img
-                        src={manager.avatar}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        onError={(event) => { event.currentTarget.hidden = true; }}
-                      />
-                    )}
-                  </span>
-                  <div className="bs-manager-text">
-                    <div className="bs-manager-name-row">
-                      <button
-                        type="button"
-                        className="bs-manager-name-btn"
-                        onClick={() => onViewDetail(manager)}
-                      >
-                        {manager.fullName}
-                      </button>
-                      <span className={statusBadgeClass(manager.accountStatus)}>
-                        {accountStatusLabel(manager.accountStatus)}
-                      </span>
-                      {manager.assignmentStatus === "REMOVED" && (
-                        <span className="bs-badge bs-badge-removed">Đã gỡ</span>
-                      )}
-                    </div>
-                    <div className="bs-manager-meta">
-                      <span>{manager.email}</span>
-                      {manager.phone && <span>{manager.phone}</span>}
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bs-manager-item-actions">
-                  {isOwner && manager.assignmentStatus === "ACTIVE" && (
-                    <BranchStaffSwitch
-                      checked={manager.accountStatus === "ACTIVE"}
-                      accountStatus={manager.accountStatus}
-                      busy={isBusy}
-                      disabled={!allowToggle || Boolean(busyUserId && !isBusy)}
-                      label={`Trạng thái ${manager.fullName}`}
-                      onToggle={() => {
-                        if (manager.accountStatus === "ACTIVE") onRequestLock(manager);
-                        else onRequestUnlock(manager);
-                      }}
+          {managers.map((manager) => (
+            <li className="bs-manager-item" key={manager.userId}>
+              <div className="bs-manager-main">
+                <span className="bs-avatar bs-tone-amber">
+                  {memberInitials(manager.fullName)}
+                  {manager.avatar && (
+                    <img
+                      src={manager.avatar}
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      onError={(event) => { event.currentTarget.hidden = true; }}
                     />
                   )}
-                  {isOwner && manager.assignmentStatus === "REMOVED" && manager.accountStatus === "ACTIVE" && onRequestReassign && (
+                </span>
+                <div className="bs-manager-text">
+                  <div className="bs-manager-name-row">
                     <button
                       type="button"
-                      className="button button-small bs-btn-assign-pos"
-                      disabled={Boolean(busyUserId)}
-                      onClick={() => onRequestReassign(manager)}
+                      className="bs-manager-name-btn"
+                      onClick={() => onViewDetail(manager)}
                     >
-                      <RotateCcw size={13} aria-hidden="true" /> Gán lại
+                      {manager.fullName}
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    className="button button-small"
-                    onClick={() => onViewDetail(manager)}
-                  >
-                    Chi tiết
-                  </button>
-                  {isOwner && (
-                    <BranchStaffUserMenu
-                      member={manager}
-                      actorRole={actorRole}
-                      currentUserId={currentUserId}
-                      busy={isBusy}
-                      onViewDetail={onViewDetail}
-                      onEdit={onEdit}
-                      onRequestLock={onRequestLock}
-                      onRequestUnlock={onRequestUnlock}
-                      onRequestRemove={onRequestRemove}
-                      onRequestReassign={onRequestReassign}
-                    />
-                  )}
+                    <span className={statusBadgeClass(manager.accountStatus)}>
+                      {accountStatusLabel(manager.accountStatus)}
+                    </span>
+                  </div>
+                  <div className="bs-manager-meta">
+                    <span>{manager.email}</span>
+                    {manager.phone && <span>{manager.phone}</span>}
+                    <span className="bs-mono">ID: {manager.userId}</span>
+                  </div>
                 </div>
-              </li>
-            );
-          })}
+              </div>
+
+              <div className="bs-manager-item-actions">
+                <button
+                  type="button"
+                  className="button button-small"
+                  onClick={() => onViewDetail(manager)}
+                >
+                  Chi tiết
+                </button>
+                {isOwner && (
+                  <BranchStaffUserMenu
+                    member={manager}
+                    actorRole={actorRole}
+                    currentUserId={currentUserId}
+                    busy={busyUserId === manager.userId}
+                    onViewDetail={onViewDetail}
+                    onEdit={onEdit}
+                    onRequestLock={onRequestLock}
+                    onRequestUnlock={onRequestUnlock}
+                    onRequestRemove={onRequestRemove}
+                  />
+                )}
+              </div>
+            </li>
+          ))}
         </ul>
       )}
     </section>
