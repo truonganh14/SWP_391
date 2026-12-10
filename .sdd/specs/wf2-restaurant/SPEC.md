@@ -1,0 +1,81 @@
+# SPEC WF2: Nhà hàng, chi nhánh, nhân sự, bàn
+
+| Mục | Nội dung |
+|---|---|
+| Phiên bản | **1.1.0** |
+| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf2-restaurant/v1.1.0` |
+| Phụ trách | Đức |
+| Căn cứ | Code `main` commit `282d662` (sau PR #13) |
+| Phần chung | [`system-arch.md`](../../global/system-arch.md): vai trò, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, mã lỗi. [`constitution.md`](../../global/constitution.md): luật bất biến |
+
+> Spec đã APPROVED thì **không sửa trong sprint**. Phát sinh thì ghi `SPEC_addendum.md` trong thư mục này, gộp vào bản sau. Đổi hợp đồng theo [system-arch mục 15](../../global/system-arch.md).
+
+Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, M, S, K, A, G): xem đầu [`system-arch.md`](../../global/system-arch.md).
+
+## 1. Yêu cầu
+
+| Method | Đường dẫn | Quyền | Chức năng |
+|---|---|---|---|
+| POST / GET / PUT | `/api/restaurants/`, `/owned` | O | Tạo / xem / sửa nhà hàng của mình |
+| GET / PUT | `/api/restaurants/bank-account` | O | Tài khoản ngân hàng mặc định (dùng cho WF5) |
+| GET | `/api/branches/` | O, M | Danh sách chi nhánh (Manager: chi nhánh được gán) |
+| POST | `/api/branches/` | O | Tạo chi nhánh (trong giới hạn gói) |
+| GET / PUT | `/api/branches/{id}` | O, M | Xem / sửa chi nhánh (chỉ O sửa ngân hàng) |
+| DELETE | `/api/branches/{id}` | O | Xoá mềm |
+| PUT | `/api/branches/{id}/status` | O | Bật / tắt chi nhánh |
+| GET / PUT / DELETE | `/api/branches/{branchId}/bank-account` | O (GET: O, M) | Ngân hàng riêng của chi nhánh |
+| POST | `/api/branches/managers` | O | Thêm Manager |
+| GET/POST/PUT/PATCH/DELETE | `/api/branches/{branchId}/staff/**` | O, M | Nhân sự chi nhánh (Staff, KDS), gán / gỡ, khoá |
+| PUT | `/api/branches/{branchId}/manager` | O | Đổi Manager của chi nhánh |
+| GET / POST / PUT | `/api/rooms/**` | O, M (GET: + S) | Phòng: tạo, đổi tên, bật/tắt |
+| GET / PUT | `/api/tables/**` (xem, giữ/nhả, bật/tắt một bàn, ưu tiên) | O, M, S | Vận hành bàn |
+| POST / PUT | `/api/tables/` (tạo), `/{id}` (sửa), `/change-room`, `/bulk-deactive` | O, M | Quản lý bàn |
+| GET | `/api/branches/{branchId}/table-status`, `/{tableId}` | O, M, S, K | Ảnh chụp trạng thái bàn |
+
+- **BR2-1 [U]:** THE hệ thống SHALL cho mỗi OWNER đúng **một** nhà hàng.
+- **BR2-2 [X]:** IF tạo chi nhánh vượt số chi nhánh của gói, hoặc gói đã hết hạn, THEN THE hệ thống SHALL từ chối. Chi nhánh đang tắt hay đã xoá mềm **vẫn tính** vào hạn mức.
+- **BR2-3 [X]:** IF tên chi nhánh trùng một chi nhánh khác của cùng nhà hàng (kể cả đã xoá mềm), THEN THE hệ thống SHALL từ chối.
+- **BR2-4 [U]:** THE hệ thống SHALL cho một Manager quản lý nhiều chi nhánh; Staff và KDS gán vào chi nhánh cụ thể.
+- **BR2-5 [X]:** IF Manager cố tạo Manager khác, nâng quyền một tài khoản, hoặc tự khoá chính mình, THEN THE hệ thống SHALL từ chối.
+- **BR2-6 [X]:** IF chuyển bàn sang phòng khác chi nhánh hoặc phòng đang tắt, THEN THE hệ thống SHALL từ chối toàn bộ yêu cầu và không đổi bàn nào.
+- **BR2-7 [X]:** IF nhả bàn khi bàn còn món chưa xong, THEN THE hệ thống SHALL từ chối.
+- **BR2-8 [U]:** THE QR bàn SHALL chứa link `VITE_CUSTOMER_BASE_URL/?restaurantId=…&branchId=…&roomId=…&tableId=…`.
+- **BR2-9 [E]:** WHEN trạng thái bàn đổi, THE hệ thống SHALL phát sự kiện STOMP kèm `version` ([system-arch mục 9.2](../../global/system-arch.md)), chỉ sau khi đã ghi DB thành công.
+- **BR2-10 [X]:** IF hai khách quét QR cùng một bàn trống cùng lúc, THEN THE hệ thống SHALL chỉ mở **một** phiên bàn và phát **một** sự kiện `TABLE_OCCUPIED` (INV-1).
+
+## 2. Tiêu chí nghiệm thu (Given–When–Then)
+
+Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (mục 3).
+
+- **AC2-1** (BR2-2): **Given** gói cho 2 chi nhánh và đã có 2 (1 đang tắt), **When** tạo chi nhánh thứ 3, **Then** bị từ chối.
+- **AC2-2** (BR2-7): **Given** bàn có món `cooking`, **When** nhân viên nhả bàn, **Then** bị từ chối và bàn vẫn `OCCUPIED`.
+- **AC2-3** (BR2-10): **Given** bàn trống, **When** hai khách quét QR cùng lúc, **Then** chỉ có một phiên bàn và một sự kiện `TABLE_OCCUPIED`.
+- **AC2-4** (BR0-6): **Given** OWNER A và chi nhánh của OWNER B, **When** A gọi API xem chi nhánh của B, **Then** nhận 404.
+
+## 3. Truy vết (yêu cầu → test)
+
+Đường dẫn test tính từ `src/test/java/com/dineaura/`. **CHƯA CÓ TEST** là khoảng trống: việc bổ sung nằm trong [`TASKS.md`](TASKS.md).
+
+| Yêu cầu | Test tự động |
+|---|---|
+| BR2-1 | `restaurant/RestaurantIntegrationTest#duplicateSlugAndConcurrentOnboardingKeepOneRestaurantPerOwner` |
+| BR2-2 | `branch/BranchIntegrationTest#ownerCreatesInVerifiedTenantAndQuotaUsesRealCount`, `#rejectsMissingExpiredAndUnentitledSubscriptionsAndLockedRestaurants`, `#simultaneousCreatesAcrossInstancesCannotOverrunPlan` |
+| BR2-3 | `branch/BranchIntegrationTest#softDeletedBranchStillReservesItsNameForCreateAndRename`, `branch/BranchServiceTest` |
+| BR2-4 | `branch/BranchIntegrationTest#assignmentIsAtomicAndOneManagerCanBeAssignedToMultipleBranches` |
+| BR2-5 | `branch/BranchStaffServiceTest#managerCannotCreateManagerAndInvalidRolesAreRejected`, `#updateBlocksPrivilegeEscalationAndAllowsStaffToKdsChange`, `#updateStatusBlocksSelfLockAdminBannedAndConflictingPayload` |
+| BR2-6 | `table/RoomTableIntegrationTest#movesBulkWithinOneBranchAndLeavesDataIntactAfterInvalidRequests` |
+| BR2-7 | `table/RoomTableIntegrationTest#handlesAvailabilitySessionsAndProtectsTablesWithActiveOrderItems`, `table/TableStatusServiceTest#blocksPaymentReleaseWhenActiveOrderItemsRemainWithoutEmittingEvent` |
+| BR2-8 | **CHƯA CÓ TEST** ✋ |
+| BR2-9 | `table/TableStatusServiceTest#opensGuestSessionSynchronizesTableAndPublishesOccupiedEventAfterCommit`, `#doesNotEmitEventWhenDatabaseUpdateFails` |
+| BR2-10 | `table/TableStatusRealtimeIntegrationTest#concurrentQrScansCreateOnlyOneOpenGuestSessionAndEmitOneOccupiedEvent` |
+
+## 4. Lịch sử
+
+Xem [`CHANGELOG.md`](CHANGELOG.md).
+
+## 5. Xác nhận
+
+| Vai trò | Người | Đồng ý (ký / ngày) |
+|---|---|---|
+| Phụ trách WF2 | Đức | |
+| Trưởng nhóm | Trường Anh | |
