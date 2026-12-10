@@ -55,11 +55,11 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
     return () => controller.abort();
   }, [loadData]);
 
-  // Realtime KDS / Branch sold-out synchronization
+  // Realtime KDS / Branch sold-out synchronization (khop SocketEvents.MENU_ITEM_SOLD_OUT)
   useEffect(() => {
     if (!token || !branchId) return;
     const socket = io(menuSocketUrl, { auth: { token } });
-    socket.on("menu:item:sold-out", (payload?: { branchId?: string }) => {
+    socket.on("menuItem:soldOut", (payload?: { branchId?: string }) => {
       if (!payload?.branchId || payload.branchId === branchId) {
         void loadData();
       }

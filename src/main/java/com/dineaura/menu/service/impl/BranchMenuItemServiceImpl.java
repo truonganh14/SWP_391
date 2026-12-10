@@ -19,6 +19,7 @@ import com.dineaura.menu.service.MenuAvailabilityService;
 import com.dineaura.realtime.RealtimeNotifier;
 import com.dineaura.realtime.SocketEvents;
 import com.dineaura.realtime.SocketRooms;
+import com.dineaura.security.CurrentUser;
 import com.dineaura.user.Role;
 import lombok.RequiredArgsConstructor;
 import org.bson.types.ObjectId;
@@ -48,7 +49,7 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
 
     @Override
     public List<MenuItemView> listBranchMenu(String branchId, MenuFilter filter) {
-        Branch branch = tenantService.requireBranch(Ids.require(branchId, "branchId"));
+        Branch branch = requireBranchWithKitchen(branchId);
         return menuAvailabilityService.branchMenu(
                 branch.getRestaurantId(), branch.getId(), false, filter == null ? MenuFilter.NONE : filter);
     }
@@ -78,7 +79,7 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
 
     @Override
     public BranchMenuItem updateHidden(String branchId, String defaultMenuItemId, boolean hidden) {
-        Branch branch = tenantService.requireBranch(Ids.require(branchId, "branchId"));
+        Branch branch = requireBranchWithKitchen(branchId);
         DefaultMenuItem defaultItem = requireOwnedItem(defaultMenuItemId, branch.getRestaurantId());
 
         BranchMenuItem branchItem = getOrCreateBranchItem(branch, defaultItem);
@@ -91,27 +92,35 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
 
     @Override
     public BranchMenuItemSoldOut updateSoldOut(String branchId, String defaultMenuItemId, boolean isSoldOut) {
-        Branch branch = tenantService.requireBranch(Ids.require(branchId, "branchId"));
+        Branch branch = requireBranchWithKitchen(branchId);
         DefaultMenuItem defaultItem = requireOwnedItem(defaultMenuItemId, branch.getRestaurantId());
 
         LocalDate today = LocalDate.now(MenuAvailabilityServiceImpl.BUSINESS_ZONE);
         Instant startOfDay = today.atStartOfDay(MenuAvailabilityServiceImpl.BUSINESS_ZONE).toInstant();
         Instant endOfDay = today.plusDays(1).atStartOfDay(MenuAvailabilityServiceImpl.BUSINESS_ZONE).toInstant();
 
-        BranchMenuItemSoldOut record = soldOutRepository
-                .findForDay(new ObjectId(branch.getId()), new ObjectId(defaultItem.getId()), startOfDay, endOfDay)
-                .orElseGet(() -> {
-                    BranchMenuItemSoldOut created = new BranchMenuItemSoldOut();
-                    created.setBranchId(branch.getId());
-                    created.setDefaultMenuItemId(defaultItem.getId());
-                    created.setBusinessDay(startOfDay);
-                    return created;
-                });
-        record.setIsSoldOut(isSoldOut);
-        record = soldOutRepository.save(record);
+        List<BranchMenuItemSoldOut> existing = soldOutRepository.findAllForDay(
+                new ObjectId(branch.getId()), new ObjectId(defaultItem.getId()), startOfDay, endOfDay);
+        BranchMenuItemSoldOut record;
+        if (existing.isEmpty()) {
+            BranchMenuItemSoldOut created = new BranchMenuItemSoldOut();
+            created.setBranchId(branch.getId());
+            created.setDefaultMenuItemId(defaultItem.getId());
+            created.setBusinessDay(startOfDay);
+            created.setIsSoldOut(isSoldOut);
+            record = soldOutRepository.save(created);
+        } else {
+            existing.forEach(item -> item.setIsSoldOut(isSoldOut));
+            record = soldOutRepository.saveAll(existing).get(0);
+        }
 
         emitMenuStatus(branch.getRestaurantId(), branch.getId(), defaultItem, isSoldOut, null);
         return record;
+    }
+
+    /** Cho phep ca OWNER/MANAGER/STAFF va KDS (Scope.KITCHEN) cua dung chi nhanh thao tac menu/sold-out. */
+    private Branch requireBranchWithKitchen(String branchId) {
+        return tenantService.requireBranchForUser(CurrentUser.require(), Ids.require(branchId, "branchId"));
     }
 
     private BranchMenuItem getOrCreateBranchItem(Branch branch, DefaultMenuItem defaultItem) {

@@ -285,7 +285,7 @@ export const menuService = {
   async updateDefaultMenuItem(
     token: string,
     id: string,
-    payload: Partial<DefaultMenuPayload>,
+    payload: Partial<DefaultMenuPayload> & { clearCustomTaxRate?: boolean },
   ): Promise<DefaultMenuItem> {
     const res = await requestJson<DefaultMenuItem>(`/api/default-menu-items/${encodeURIComponent(id)}`, token, {
       method: "PUT",

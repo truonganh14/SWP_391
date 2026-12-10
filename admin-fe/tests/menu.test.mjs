@@ -139,4 +139,16 @@ test("menuService branch menu price, reset, hidden and query helpers work cleanl
   assert.equal(calls[2].method, "DELETE");
   assert.equal(calls[3].url, "http://test.example/api/branches/b1/menu/m1/hidden");
   assert.deepEqual(calls[3].body, { hidden: true });
+
+  await menuService.updateDefaultMenuItem("tok", "m1", {
+    name: "Phở bò",
+    customTaxRate: null,
+    clearCustomTaxRate: true,
+  });
+  assert.equal(calls[4].url, "http://test.example/api/default-menu-items/m1");
+  assert.equal(calls[4].method, "PUT");
+  assert.equal(calls[4].body.clearCustomTaxRate, true);
+
+  const hookSource = await readFile(new URL("../src/hooks/useBranchMenu.ts", import.meta.url), "utf8");
+  assert.match(hookSource, /socket\.on\("menuItem:soldOut"/);
 });

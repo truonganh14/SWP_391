@@ -114,7 +114,10 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
 
   const updateMenuItem = (id: string, payload: DefaultMenuPayload) =>
     runAction(async () => {
-      await menuService.updateDefaultMenuItem(token, id, payload);
+      await menuService.updateDefaultMenuItem(token, id, {
+        ...payload,
+        clearCustomTaxRate: payload.customTaxRate === null,
+      });
     }, "Đã cập nhật thông tin món ăn.");
 
   const toggleMenuItemActive = (item: DefaultMenuItem) =>

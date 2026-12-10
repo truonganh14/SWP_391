@@ -8,13 +8,18 @@ import com.dineaura.menu.service.MenuAvailabilityService;
 import com.dineaura.menu.service.impl.BranchMenuItemServiceImpl;
 import com.dineaura.realtime.RealtimeNotifier;
 import com.dineaura.realtime.SocketEvents;
+import com.dineaura.security.AuthUser;
+import com.dineaura.user.Role;
 import org.bson.types.ObjectId;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.util.Collection;
 import java.util.List;
@@ -42,8 +47,17 @@ class BranchMenuItemServiceTest {
     private static final String BRANCH_ID = "65f000000000000000000002";
     private static final String ITEM_ID = "65f000000000000000000020";
 
+    @AfterEach
+    void clearSecurity() {
+        SecurityContextHolder.clearContext();
+    }
+
     @Test
-    void soldOutEmitsRealtimeToKdsStaffManagerOwnerAndOpenSessions_KDS03() {
+    void soldOutAllowsKdsUserAndEmitsRealtimeToKdsStaffManagerOwnerAndOpenSessions_KDS03() {
+        AuthUser kdsUser = new AuthUser("65f000000000000000000077", "kds@test.com", "Kitchen", Role.KDS, REST_ID, BRANCH_ID);
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(kdsUser, null, List.of()));
+
         Branch branch = new Branch();
         branch.setId(BRANCH_ID);
         branch.setRestaurantId(REST_ID);
@@ -57,11 +71,11 @@ class BranchMenuItemServiceTest {
         session.setId("65f000000000000000000099");
         session.setBranchId(BRANCH_ID);
 
-        when(tenantService.requireBranch(BRANCH_ID)).thenReturn(branch);
+        when(tenantService.requireBranchForUser(kdsUser, BRANCH_ID)).thenReturn(branch);
         when(defaultMenuItemRepository.findByIdAndRestaurantIdAndIsDeletedNot(ITEM_ID, REST_ID, true))
                 .thenReturn(Optional.of(item));
-        when(soldOutRepository.findForDay(any(ObjectId.class), any(ObjectId.class), any(), any()))
-                .thenReturn(Optional.empty());
+        when(soldOutRepository.findAllForDay(any(ObjectId.class), any(ObjectId.class), any(), any()))
+                .thenReturn(List.of());
         when(soldOutRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
         when(guestSessionRepository.findByBranchIdAndEndedAtIsNull(BRANCH_ID)).thenReturn(List.of(session));
 
