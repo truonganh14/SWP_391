@@ -108,7 +108,6 @@ export const ORDER_EVENTS = [
   "order:confirm",      // nhan vien duyet don
   "order:cancel",       // huy mon
   "order:status",       // bep doi trang thai mon
-  "order-item:deleted", // khach xoa mon
   "order:paid",         // da thanh toan
 ];
 

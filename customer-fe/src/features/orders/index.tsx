@@ -100,9 +100,9 @@ export default function OrdersPage() {
       () => updateCustomerOrder(orderId, payload), "orders.updateSuccess", "orders.updateError")
   );
 
-  const handleDeleteOrderItem = (orderItemId: string) => (
+  const handleDeleteOrderItem = (orderId: string, orderItemId: string, updatedBy: string) => (
     deletingOrderItemId ? Promise.resolve(false) : runOrderEdit(setDeletingOrderItemId, orderItemId,
-      () => deleteCustomerOrderItem(orderItemId), "orders.deleteItemSuccess", "orders.deleteItemError")
+      () => deleteCustomerOrderItem(orderId, orderItemId, updatedBy), "orders.deleteItemSuccess", "orders.deleteItemError")
   );
 
   // ---- Thanh toan (WF5) ----

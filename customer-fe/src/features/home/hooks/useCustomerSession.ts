@@ -9,7 +9,7 @@ import {
   DEFAULT_TABLE_ID,
 } from "../constants/menu.constants";
 import type { CustomerSession } from "../context/home-feature.context";
-import { findCustomerTable, getCustomerTables } from "../services/table.service";
+import { getCustomerTable } from "../services/table.service";
 
 const createFallbackTable = (roomId: string, tableId: string): Table => ({
   roomId,
@@ -27,7 +27,7 @@ export const useCustomerSession = (): CustomerSession => {
   const branchId = params.branchId || searchParams.get("branchId") || DEFAULT_BRANCH_ID;
   const roomId = searchParams.get("roomId") || searchParams.get("room") || DEFAULT_ROOM_ID;
   const tableId = searchParams.get("tableId") || searchParams.get("table") || DEFAULT_TABLE_ID;
-  const requestKey = `${branchId}:${roomId}:${tableId}`;
+  const requestKey = `${restaurantId}:${branchId}:${roomId}:${tableId}`;
   const [tableState, setTableState] = useState<{
     requestKey: string;
     table: Table;
@@ -43,10 +43,9 @@ export const useCustomerSession = (): CustomerSession => {
   useEffect(() => {
     let mounted = true;
 
-    getCustomerTables(branchId)
-      .then((rooms) => {
+    getCustomerTable(restaurantId, branchId, tableId)
+      .then((matchedTable) => {
         if (!mounted) return;
-        const matchedTable = findCustomerTable(rooms, roomId, tableId);
 
         setTableState({
           requestKey,
@@ -74,7 +73,7 @@ export const useCustomerSession = (): CustomerSession => {
     return () => {
       mounted = false;
     };
-  }, [branchId, requestKey, roomId, tableId]);
+  }, [restaurantId, branchId, requestKey, roomId, tableId]);
 
   return useMemo(() => ({
     restaurantId,

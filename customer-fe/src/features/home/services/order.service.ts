@@ -72,7 +72,7 @@ export const updateCustomerOrder = async (orderId: string, payload: UpdateOrderP
   await apiClient.put("/customer/orders/" + orderId, payload);
 };
 
-/** DELETE /customer/orders/orderItem/{orderItemId} - xoa mon chua nau. */
-export const deleteCustomerOrderItem = async (orderItemId: string) => {
-  await apiClient.delete("/customer/orders/orderItem/" + orderItemId);
+/** Huy mon chua nau: PUT /customer/orders/{orderId} voi so luong 0 (backend xoa mem, mon thanh "cancelled"). */
+export const deleteCustomerOrderItem = async (orderId: string, orderItemId: string, updatedBy: string) => {
+  await updateCustomerOrder(orderId, { orderItems: [{ orderItemId, quantity: 0, updatedBy }] });
 };

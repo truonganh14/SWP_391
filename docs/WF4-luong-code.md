@@ -62,7 +62,7 @@ Khách đặt         Nhân viên duyệt     Bếp bấm            Bếp bấm
 | **Place Order** (giỏ hàng) | `customer-fe/src/features/cart/index.tsx` → `features/home/hooks/usePlaceOrder.ts` → `features/home/services/order.service.ts` | `POST /api/customer/orders/{restaurantId}/{branchId}` | `CustomerController` → `CustomerOrderService.create` → socket `order:create` |
 | **Theo dõi trạng thái món** (tab Orders) | `customer-fe/src/features/orders/index.tsx` → `features/home/components/OrdersView/index.tsx` | `GET /api/customer/orders/{tableId}` | `CustomerOrderService.ordersOfTable` |
 | **Sửa đơn** → nút **−** / ghi chú → **Lưu** | `OrdersView/EditOrderDialog.tsx` | `PUT /api/customer/orders/{orderId}` (chỉ gửi món có thay đổi, chỉ được giảm số lượng) | `CustomerOrderService.updateItems` → socket `order:update` |
-| **Sửa đơn** → nút thùng rác | `OrdersView/EditOrderDialog.tsx` | `DELETE /api/customer/orders/orderItem/{id}` | `CustomerOrderService.deleteItem` → socket `order-item:deleted` |
+| **Sửa đơn** → nút thùng rác | `OrdersView/EditOrderDialog.tsx` | `PUT /api/customer/orders/{orderId}` (số lượng 0) | `CustomerOrderService.updateItems` → món `cancelled` (xoá mềm) → socket `order:update` |
 | **Thanh toán** (phần WF5) | `OrdersView/CheckoutDialog.tsx` | xem WF5 | |
 | Tự cập nhật không cần F5 | `features/home/hooks/useCustomerOrders.ts` nghe danh sách `ORDER_CHANGED_EVENTS` (`customer-socket.service.ts`) | Socket.IO | `OrderEvents.send` gửi vào phòng của phiên khách |
 

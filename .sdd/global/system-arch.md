@@ -304,7 +304,6 @@ Kết nối gửi token trong `auth: { token }`: access token với nhân viên,
 | `cart:updated` | Giỏ chung thay đổi | `session` | Giỏ mới |
 | `order:create` | Khách đặt đơn | Staff, KDS, Manager của chi nhánh + Owner + `session` | `tableId`, `orderId` |
 | `order:update` | Sửa món (khách hoặc nhân viên) | Như trên | `tableId`, `orderId`, `orderItemId` |
-| `order-item:deleted` | Khách xoá món | Như trên | `tableId`, `orderId`, `orderItemId` |
 | `order:confirm` | Nhân viên duyệt đơn | Như trên | `tableId`, `orderId` |
 | `order:cancel` | Nhân viên huỷ món | Như trên | `tableId`, `orderId`, `orderItemId`, `status` |
 | `order:status` | Bếp đổi trạng thái / mang ra | Như trên | `tableId`, `orderId`, `orderItemId`, `status` |

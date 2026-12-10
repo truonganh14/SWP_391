@@ -16,7 +16,7 @@ interface EditOrderDialogProps {
   updatedBy: string;
   onClose: () => void;
   onSave: (payload: UpdateOrderPayload) => Promise<void>;
-  onDeleteItem: (orderItemId: string) => Promise<boolean>;
+  onDeleteItem: (orderId: string, orderItemId: string, updatedBy: string) => Promise<boolean>;
 }
 
 export default function EditOrderDialog({
@@ -39,7 +39,7 @@ export default function EditOrderDialog({
   };
 
   const deleteItem = async (id: string) => {
-    if (!(await onDeleteItem(id))) return;
+    if (!(await onDeleteItem(order.id, id, updatedBy))) return;
     if (items.length <= 1) onClose();
     else setItems((current) => current.filter((item) => item.id !== id));
   };
@@ -96,7 +96,7 @@ export default function EditOrderDialog({
                     <span className={"rounded-full px-2 py-1 text-[10px] font-extrabold uppercase ring-1 " + getStatusClasses(item.status)}>
                       {getOrderStatusLabel(t, item.status)}
                     </span>
-                    {/* Nut xoa mon -> DELETE /customer/orders/orderItem/{id} */}
+                    {/* Nut xoa mon -> PUT /customer/orders/{orderId} so luong 0 (huy mem) */}
                     <button
                       type="button"
                       onClick={() => deleteItem(item.id)}

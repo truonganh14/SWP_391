@@ -27,7 +27,7 @@ interface OrdersViewProps {
   deletingOrderItemId: string | null;
   updatedBy: string;
   onUpdateOrder: (orderId: string, payload: UpdateOrderPayload) => Promise<boolean>;
-  onDeleteOrderItem: (orderItemId: string) => Promise<boolean>;
+  onDeleteOrderItem: (orderId: string, orderItemId: string, updatedBy: string) => Promise<boolean>;
   // Thanh toan (WF5)
   checkoutQr: VietQrPaymentQr | null;
   paymentPaidMessage: string;

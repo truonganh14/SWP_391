@@ -2,8 +2,8 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.1.0** |
-| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf4-ordering/v1.1.0` |
+| Phiên bản | **1.2.0** |
+| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf4-ordering/v1.2.0` |
 | Phụ trách | Trường Anh |
 | Căn cứ | Code `main` commit `282d662` (sau PR #13) |
 | Phần chung | [`system-arch.md`](../../global/system-arch.md): vai trò, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, mã lỗi. [`constitution.md`](../../global/constitution.md): luật bất biến |
@@ -19,16 +19,14 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 | Method | Đường dẫn | Chức năng |
 |---|---|---|
 | POST | `/api/customer/auth/{restaurantId}/{branchId}/{tableId}` | Khách nhập tên (`{ "name" }`, tối đa 50 ký tự), nhận `guestToken`; mở phiên nếu bàn chưa có |
-| GET | `/api/customer/restaurants/{restaurantId}/{branchId}` | Thông tin nhà hàng, chi nhánh |
-| GET | `/api/customer/tables/{branchId}` | Danh sách bàn theo phòng |
+| GET | `/api/customer/restaurants/{restaurantId}/{branchId}?tableId=` | Thông tin nhà hàng, chi nhánh; có `tableId` thì kèm `table` (tên bàn, tên phòng của khách) |
 | GET | `/api/customer/menu/{restaurantId}/{branchId}` | Menu cho khách (BR3-1, BR3-2) |
 | GET / DELETE | `/api/customer/cart` | Xem / xoá giỏ chung |
 | POST | `/api/customer/cart/items` | Thêm món vào giỏ chung |
 | PUT | `/api/customer/cart/items/{menuItemId}` | Đặt số lượng (0 = bỏ) |
 | POST | `/api/customer/orders/{restaurantId}/{branchId}` | Đặt đơn: `{ tableId, note, orderItems: [{ menuItemId, quantity≥1, note, createdBy }] }` |
 | GET | `/api/customer/orders/{tableId}` | Các đơn của phiên hiện tại |
-| PUT | `/api/customer/orders/{orderId}` | Sửa món chưa nấu: `{ orderItems: [{ orderItemId, quantity≥0, note, updatedBy }] }` |
-| DELETE | `/api/customer/orders/orderItem/{orderItemId}` | Xoá món chưa nấu |
+| PUT | `/api/customer/orders/{orderId}` | Sửa món chưa nấu: `{ orderItems: [{ orderItemId, quantity≥0, note, updatedBy }] }`; `quantity = 0` là huỷ món (BR4-18) |
 | POST | `/api/customer/call-staff` | Gọi nhân viên: `{ requestType, note }` |
 
 **Phía nhân viên (`/api/branches/{branchId}`):**
@@ -54,6 +52,8 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 - **BR4-9 [X]:** IF sửa hoặc huỷ món đã `cooking`, `ready` hoặc `served`, THEN THE hệ thống SHALL trả `NOT_ALLOW_UPDATE`.
 - **BR4-10 [U]:** THE món `cancelled` SHALL vẫn nằm trong đơn để tra cứu nhưng không tính tiền (INV-4).
 - **BR4-11 [X]:** IF phiên bàn đã thanh toán, THEN THE hệ thống SHALL từ chối mọi thao tác thêm, sửa, xoá món với `NOT_ALLOW_UPDATE` hoặc `ORDER_PAID`.
+- **BR4-18 [E]:** WHEN khách đặt số lượng một món chưa nấu về 0, THE hệ thống SHALL chuyển món sang `cancelled` (xoá mềm, giữ số lượng gốc), tính lại tổng đơn và phát `order:update`; không xoá món hay đơn khỏi cơ sở dữ liệu.
+- **BR4-19 [U]:** THE API cho khách SHALL chỉ trả bàn của chính khách (qua `?tableId=`), không trả danh sách mọi bàn của chi nhánh.
 - **BR4-12 [E]:** WHEN nhân viên duyệt đơn, THE hệ thống SHALL chuyển mọi món `pending` của đơn sang `confirmed` và phát `order:confirm`.
 - **BR4-13 [U]:** THE hàng đợi bếp SHALL gồm món `confirmed`, `cooking`, `ready` của chi nhánh, món đặt trước đứng trước.
 - **BR4-14 [U]:** THE hệ thống SHALL phát mọi sự kiện đơn hàng qua **một chỗ duy nhất** là `OrderEvents.send` ([system-arch mục 9.1](../../global/system-arch.md)).
@@ -82,6 +82,8 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR4-3, BR4-4, BR4-5 | **CHƯA CÓ TEST** (giỏ chung) |
 | BR4-6, BR4-7 | `order/OrderRulesTest#itemMovesForwardOneStepAtATime`, `#itemCannotSkipStepsOrGoBack` |
 | BR4-8, BR4-9 | `order/OrderRulesTest#onlyItemsNotYetCookingCanBeEdited` |
+| BR4-18 | `customer/CustomerOrderCancelTest#quantityZeroCancelsTheItemInsteadOfDeletingIt` |
+| BR4-19 | **CHƯA CÓ TEST** ✋ (mở trang khách, xem tên bàn) |
 | BR4-10 | `order/OrderRulesTest#orderTotalSkipsCancelledItemsAndAddsTax` |
 | BR4-11 | **CHƯA CÓ TEST** |
 | BR4-12, BR4-13, BR4-14 | **CHƯA CÓ TEST** (`OrderService`) |
