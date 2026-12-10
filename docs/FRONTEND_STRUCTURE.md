@@ -13,7 +13,7 @@
 
 ## 2. Quy tắc
 
-1. **Tính năng là đơn vị.** Mỗi màn / nghiệp vụ một thư mục `src/features/<tên>/`, tên theo nghiệp vụ và khớp WF trong `doc/SPEC.md` (ví dụ `orders`, `payments`, `branch-staff`).
+1. **Tính năng là đơn vị.** Mỗi màn / nghiệp vụ một thư mục `src/features/<tên>/`, tên theo nghiệp vụ và khớp WF trong `.sdd/specs/` (ví dụ `orders`, `payments`, `branch-staff`).
 2. **Bên trong tính năng** dùng các thư mục con khi cần: `components/`, `hooks/`, `services/` (gọi API), `types/`, `utils/`, `constants/`. Tính năng nhỏ có thể để phẳng vài file.
 3. **Dùng chung:** chỉ đưa ra ngoài `features/` khi **hai tính năng trở lên** cùng dùng.
 4. **Hạn chế import ruột tính năng khác.** Được import file API / logic của tính năng khác (ví dụ `@/features/branches/branch`, `@/features/restaurant/restaurant`); không import component con của tính năng khác. Thứ gì nhiều tính năng cùng cần thì chuyển ra `shared/`.

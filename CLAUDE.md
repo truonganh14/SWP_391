@@ -1,12 +1,12 @@
 # CLAUDE.md: bối cảnh dự án DineAura cho AI agent
 
-> Đọc file này đầu mỗi phiên. Hợp đồng chi tiết nằm ở [`doc/SPEC.md`](SPEC.md), luật bất biến ở [`doc/CONSTITUTION.md`](CONSTITUTION.md). Ba file mâu thuẫn nhau thì CONSTITUTION thắng, rồi tới SPEC.
+> Đọc file này đầu mỗi phiên, sau [`AGENTS.md`](AGENTS.md). Tài liệu SDD nằm trong [`.sdd/`](.sdd/README.md): phần chung ở [`.sdd/global/system-arch.md`](.sdd/global/system-arch.md), spec từng WF ở `.sdd/specs/<wf>/SPEC.md`, luật bất biến ở [`.sdd/global/constitution.md`](.sdd/global/constitution.md). Mâu thuẫn nhau thì constitution thắng, rồi tới spec.
 
 ## Tóm tắt
 
 - DineAura (đồ án SWP391): quản lý nhà hàng nhiều chi nhánh, khách gọi món bằng QR tại bàn, bếp và thu ngân nhận realtime.
 - 3 phần: backend `src/` (Spring Boot 3.3, Java 17, MongoDB, cổng 3800), `admin-fe/` (React 19 + Vite, cổng 3001, cho ADMIN/OWNER/MANAGER/STAFF/KDS), `customer-fe/` (React + Vite, cổng 5173, cho khách).
-- 5 workflow: WF1 tài khoản, WF2 nhà hàng/chi nhánh/bàn, WF3 thực đơn, WF4 gọi món và bếp, WF5 thanh toán. Mỗi WF một người phụ trách (SPEC mục 2.1).
+- 5 workflow: WF1 tài khoản, WF2 nhà hàng/chi nhánh/bàn, WF3 thực đơn, WF4 gọi món và bếp, WF5 thanh toán. Mỗi WF một người phụ trách (`system-arch.md` mục 2.1).
 
 ## Lệnh hay dùng
 
@@ -26,23 +26,23 @@
 - Realtime: Socket.IO cho đơn hàng (chỉ phát qua `order/OrderEvents.send`), STOMP `/ws/table-status` cho trạng thái bàn.
 - Trạng thái món: `order/OrderItemStatus.canMove` và `OrderItem.requireEditable()`. Đừng viết lại luật này chỗ khác.
 - Thanh toán: chỉ đi qua `payment/PaymentLifecycleService`; có khoá theo phiên và index duy nhất chống trả tiền hai lần.
-- admin-fe: quyền trang ở `admin-fe/src/roleAccess.ts`, gọi API qua `authenticatedRequest` trong `admin-fe/src/auth.ts`.
+- admin-fe: quyền trang ở `admin-fe/src/app/roleAccess.ts`, gọi API qua `authenticatedRequest` trong `admin-fe/src/shared/auth.ts`; code chia theo `app/`, `shared/`, `features/<tính năng>/` (xem `docs/FRONTEND_STRUCTURE.md`).
 - customer-fe: gọi API qua `customer-fe/src/services/api.ts`; dev server proxy `/api` và `/socket.io` về backend.
 - Tiền VND số nguyên; thời gian UTC; xoá mềm, không xoá cứng.
 
 ## Cách làm việc
 
-1. Task chạm vào API, sự kiện, trạng thái hay phân quyền: đọc mục liên quan trong `doc/SPEC.md` trước. Đổi hợp đồng thì sửa SPEC trong cùng PR.
+1. Task chạm vào API, sự kiện, trạng thái hay phân quyền: đọc `.sdd/specs/<wf>/SPEC.md` và phần liên quan của `system-arch.md` trước. Đổi hợp đồng thì sửa spec trong cùng PR.
 2. Nêu kế hoạch ngắn (file sẽ sửa, test sẽ chạy) trước khi sửa nhiều file; chờ người dùng đồng ý nếu thay đổi lớn.
-3. Thêm luật nghiệp vụ thì thêm test và cập nhật ma trận truy vết SPEC mục 14.
-4. "Xong" = Definition of Done ở SPEC mục 15. Báo số test qua/rớt thật.
+3. Thêm luật nghiệp vụ thì thêm test và cập nhật mục Truy vết trong spec của WF.
+4. "Xong" = Definition of Done ở `system-arch.md` mục 14. Báo số test qua/rớt thật.
 5. Làm trên nhánh riêng (`feature/…`, `fix/…`, `docs/…`). Không push, không mở PR, không merge khi người dùng chưa đồng ý.
 
 ## Cấm
 
 - Ghi secret vào file, commit, log hay chat (mật khẩu, `MONGODB_URI` có mật khẩu, `MAIL_PASSWORD`, `JWT_SECRET`, khoá Casso). `.env*` không commit.
 - Ghi hoặc xoá dữ liệu trên MongoDB Atlas dùng chung khi chưa hỏi; không đụng nhà hàng của thành viên khác.
-- Tự thêm dependency, đổi tên trường/collection/API/sự kiện, làm tính năng ở SPEC mục 2.2.
+- Tự thêm dependency, đổi tên trường/collection/API/sự kiện, làm tính năng ở `system-arch.md` mục 2.2.
 - Tắt tiến trình mà agent không tự bật (backend, Vite, tunnel của người dùng).
 
 ## Bài học đã gặp

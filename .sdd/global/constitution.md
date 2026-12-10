@@ -32,7 +32,7 @@ Constitution là luật **đứng trên** mọi spec tính năng. Spec, kế ho�
 | ARCH-03 | Sự kiện đơn hàng chỉ phát qua `OrderEvents.send`; trạng thái bàn chỉ phát sau khi ghi DB thành công |
 | ARCH-04 | Luật trạng thái món nằm ở `OrderItemStatus.canMove` và `OrderItem.requireEditable()`; không viết lại ở chỗ khác |
 | ARCH-05 | Module của WF này không sửa collection thuộc WF khác trừ qua service công khai của WF đó |
-| ARCH-06 | Frontend gọi API qua lớp service có sẵn (`admin-fe/src/auth.ts` `authenticatedRequest`, `customer-fe/src/services/api.ts`); không `fetch` rải rác trong component |
+| ARCH-06 | Frontend gọi API qua lớp service có sẵn (`admin-fe/src/shared/auth.ts` `authenticatedRequest`, `customer-fe/src/services/api.ts`); không `fetch` rải rác trong component |
 | ARCH-07 | Không thêm thư viện mới vào `pom.xml` / `package.json` khi chưa ghi lý do trong PR và được trưởng nhóm đồng ý |
 
 ## 3. Lớp 3: Tiêu chuẩn kỹ thuật (bỏ qua được nếu ghi lý do trong PR)
