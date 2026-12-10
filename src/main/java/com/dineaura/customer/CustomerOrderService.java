@@ -73,9 +73,8 @@ public class CustomerOrderService {
         }
         Table table = customerService.activeTableOf(branchId, tableId);
 
-        // Gia theo menu chi nhanh (ke ca mon an tren menu khach, nhu backend cu dung quyen MANAGER).
         Map<String, MenuItemView> menu = menuService
-                .branchMenu(restaurantId, branchId, false, CustomerMenuService.Filter.NONE).stream()
+                .branchMenu(restaurantId, branchId, true, CustomerMenuService.Filter.NONE).stream()
                 .collect(Collectors.toMap(MenuItemView::id, Function.identity()));
         Set<String> soldOut = menuService.soldOutToday(branchId);
         Set<String> checkedNames = new HashSet<>();

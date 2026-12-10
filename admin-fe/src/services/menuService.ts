@@ -19,6 +19,7 @@ export interface DefaultMenuItem {
   name: string;
   description?: string | null;
   images?: string[];
+  tags?: string[];
   basePrice: number;
   isActive: boolean;
   isVegetarian: boolean;
@@ -33,12 +34,14 @@ export interface BranchMenuItemView {
   name: string;
   description?: string | null;
   images?: string[];
+  tags?: string[];
   isVegetarian: boolean;
   basePrice: number;
   price: number;
   taxRate: number;
   category?: { _id: string; name: string } | null;
   branchMenuItemId?: string | null;
+  hasCustomPrice: boolean;
   hidden: boolean;
   isSoldOut: boolean;
   createdAt?: string;
@@ -325,6 +328,21 @@ export const menuService = {
       { signal },
     );
     return res.data ?? [];
+  },
+
+  async listUnassignedBranchItems(token: string, branchId: string, signal: AbortSignal): Promise<DefaultMenuItem[]> {
+    const res = await requestJson<DefaultMenuItem[]>(
+      `/api/branches/${encodeURIComponent(branchId)}/menu/unassigned`, token, { signal },
+    );
+    return res.data ?? [];
+  },
+
+  async assignBranchItem(token: string, branchId: string, menuItemId: string, customPrice: number): Promise<void> {
+    await requestJson<unknown>(
+      `/api/branches/${encodeURIComponent(branchId)}/menu/${encodeURIComponent(menuItemId)}`,
+      token,
+      { method: "POST", body: { customPrice } },
+    );
   },
 
   async updateBranchPrice(token: string, branchId: string, menuItemId: string, customPrice: number): Promise<void> {

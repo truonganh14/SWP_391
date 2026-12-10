@@ -141,12 +141,41 @@ class Wf3MenuApiIntegrationTest {
                         ITEM_ID, "r1", "Phở bò", null, List.of(), null, null,
                         false, 55000d, 60000d, 10d,
                         new MenuItemView.CategoryRef(CAT_ID, "Món nước"),
-                        "bm1", false, true, Instant.now(), Instant.now())));
+                        "bm1", true, false, true, Instant.now(), Instant.now())));
 
         mockMvc.perform(get("/api/branches/{branchId}/menu", BRANCH_ID))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data[0].isSoldOut").value(true))
                 .andExpect(jsonPath("$.data[0].price").value(60000d));
+    }
+
+    @Test
+    void branchMenuListsUnassignedItemsAndAssignsWithAValidPrice() throws Exception {
+        var original = new DefaultMenuItem();
+        original.setId(ITEM_ID);
+        original.setName("Phở bò");
+        original.setBasePrice(55000d);
+        when(branchMenuItemService.listUnassigned(BRANCH_ID))
+                .thenReturn(List.of(DefaultMenuItemResponse.from(original, null)));
+
+        mockMvc.perform(get("/api/branches/{branchId}/menu/unassigned", BRANCH_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[0]._id").value(ITEM_ID));
+
+        var assigned = new BranchMenuItem();
+        assigned.setDefaultMenuItemId(ITEM_ID);
+        assigned.setCustomPrice(60000d);
+        when(branchMenuItemService.assignItem(BRANCH_ID, ITEM_ID, 60000d)).thenReturn(assigned);
+
+        mockMvc.perform(post("/api/branches/{branchId}/menu/{itemId}", BRANCH_ID, ITEM_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"customPrice\":60000}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.customPrice").value(60000));
+        mockMvc.perform(post("/api/branches/{branchId}/menu/{itemId}", BRANCH_ID, ITEM_ID)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"customPrice\":0}"))
+                .andExpect(status().isBadRequest());
     }
 
     @Test

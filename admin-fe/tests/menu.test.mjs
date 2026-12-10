@@ -149,6 +149,11 @@ test("menuService branch menu price, reset, hidden and query helpers work cleanl
   assert.equal(calls[4].method, "PUT");
   assert.equal(calls[4].body.clearCustomTaxRate, true);
 
+  await menuService.listUnassignedBranchItems("tok", "b1", AbortSignal.timeout(1000));
+  await menuService.assignBranchItem("tok", "b1", "m1", 60000);
+  assert.deepEqual(calls[5], { url: "http://test.example/api/branches/b1/menu/unassigned", method: "GET", body: undefined });
+  assert.deepEqual(calls[6], { url: "http://test.example/api/branches/b1/menu/m1", method: "POST", body: { customPrice: 60000 } });
+
   const hookSource = await readFile(new URL("../src/hooks/useBranchMenu.ts", import.meta.url), "utf8");
   assert.match(hookSource, /socket\.on\("menuItem:soldOut"/);
 });

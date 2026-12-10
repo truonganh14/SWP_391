@@ -69,6 +69,13 @@ class MenuAvailabilityServiceTest {
         hiddenItem.setName("Bún đậu");
         hiddenItem.setBasePrice(45000d);
 
+        DefaultMenuItem unassignedItem = new DefaultMenuItem();
+        unassignedItem.setId("65f000000000000000000022");
+        unassignedItem.setRestaurantId(REST_ID);
+        unassignedItem.setCategoryId(CAT_ID);
+        unassignedItem.setName("Pho");
+        unassignedItem.setBasePrice(55000d);
+
         BranchMenuItem customVisible = new BranchMenuItem();
         customVisible.setDefaultMenuItemId(ITEM_VISIBLE);
         customVisible.setCustomPrice(60000d);
@@ -85,7 +92,7 @@ class MenuAvailabilityServiceTest {
 
         when(restaurantRepository.findById(REST_ID)).thenReturn(Optional.of(r));
         when(defaultMenuItemRepository.findByRestaurantIdAndIsActiveTrueAndIsDeletedNot(REST_ID, true))
-                .thenReturn(List.of(visibleItem, hiddenItem));
+                .thenReturn(List.of(visibleItem, hiddenItem, unassignedItem));
         when(branchMenuItemRepository.findByBranchId(BRANCH_ID)).thenReturn(List.of(customVisible, customHidden));
         when(soldOutRepository.findSoldOutBetween(any(ObjectId.class), any(), any())).thenReturn(List.of(sold));
         when(categoryRepository.findAllById(any())).thenReturn(List.of(activeCat));
