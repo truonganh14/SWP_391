@@ -10,17 +10,16 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.HexFormat;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.Mockito.*;
 
 class CassoWebhookTest {
     private final ObjectMapper json = new ObjectMapper();
-    private final PaymentRepository payments = mock(PaymentRepository.class);
+    private final PaymentQueryService queries = mock(PaymentQueryService.class);
     private final PaymentLifecycleService lifecycle = mock(PaymentLifecycleService.class);
     private final PaymentBankService banks = mock(PaymentBankService.class);
-    private final CassoWebhook webhook = new CassoWebhook(json, payments, lifecycle, banks);
+    private final CassoWebhook webhook = new CassoWebhook(json, queries, lifecycle, banks);
     private final String secret = "test-key";
 
     @Test
@@ -35,7 +34,7 @@ class CassoWebhookTest {
         Payment payment = new Payment();
         BankAccount bank = new BankAccount();
         bank.setAccountNumber("123456");
-        when(payments.findFirstByOnlineBankingDescription("DAABCDEF1234")).thenReturn(Optional.of(payment));
+        when(queries.findTransferByCode("DAABCDEF1234")).thenReturn(payment);
         when(lifecycle.account(payment)).thenReturn(bank);
         when(banks.secret(bank)).thenReturn(secret);
 

@@ -35,7 +35,8 @@ function productRow(product, index) {
 }
 
 function ReportTable({ title, columns, rows }) {
-  return h("div", null, h("h3", null, title), h(DataTable, { columns, rows }));
+  const table = h(DataTable, { columns, rows });
+  return h("section", { className: "wf5-card" }, h("h3", null, title), table);
 }
 
 function ReportResults({ data }) {

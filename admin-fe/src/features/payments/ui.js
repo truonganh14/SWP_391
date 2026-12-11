@@ -6,13 +6,21 @@ export const money = new Intl.NumberFormat("vi-VN", {
   style: "currency", currency: "VND",
 }).format;
 
+async function responseBody(response) {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
 export async function api(path, token, method = "GET", body) {
   const response = await authenticatedRequest(path, token, {
     method,
     body: body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(15_000),
   });
-  const payload = await response.json().catch(() => null);
+  const payload = await responseBody(response);
   if (!response.ok) throw new Error(payload?.message || "Không thể xử lý yêu cầu thanh toán.");
   return payload?.data;
 }

@@ -44,9 +44,11 @@ export function DefaultBankSettings({ token }) {
   useEffect(startLoading.bind(null, run, token, setAccount), [token]);
 
   const account = data?.account;
-  const summary = account ? account.bankName + " · " + account.maskedAccountNumber : "Chưa có tài khoản mặc định.";
+  const summary = account
+    ? [account.bankName, account.maskedAccountNumber].filter(Boolean).join(" · ")
+    : "Chưa có tài khoản mặc định.";
   const form = data && h(BankForm, { account, busy, onSave: submitAccount.bind(null, run, token, setAccount) });
-  return h("section", null, h("h2", null, "Tài khoản mặc định"), h("p", null, summary),
+  return h("section", { className: "wf5-card" }, h("h2", null, "Tài khoản mặc định"), h("p", null, summary),
     h("p", null, "Tài khoản riêng được quản lý trong cài đặt từng chi nhánh."),
     data?.saved && h("p", { role: "status" }, "Đã lưu tài khoản."),
     h(ErrorMessage, { message: error }), form);

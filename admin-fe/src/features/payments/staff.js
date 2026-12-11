@@ -44,7 +44,8 @@ export function StaffCheckout({ token, branch }) {
   const sessionSelect = table && h(Select, { label: "Phiên", value: session, onChange: setSession,
     empty: "Chọn phiên", options: sessions.map(sessionOption) });
   const checkout = session && h(Checkout, { key: session, token, session });
-  return h("section", null, h("h2", null, "Hóa đơn bàn"), tableSelect, sessionSelect,
+  const filters = h("div", { className: "wf5-filters" }, tableSelect, sessionSelect);
+  return h("section", null, h("h2", null, "Hóa đơn bàn"), filters,
     h(ErrorMessage, { message: error }), checkout);
 }
 
@@ -134,8 +135,9 @@ function PaymentMethods({ busy, invoice, qr, transfers, transfer, setTransfer, o
   const instruction = h("p", null, "Sau khi khách chuyển khoản, kiểm tra sao kê rồi xác nhận giao dịch tại đây.");
   const generate = h(Button, { disabled: busy, onClick: onQr }, "Tạo VietQR");
   const transferForm = transfers.length > 0 && h(TransferForm, { busy, transfers, transfer, setTransfer, onTransfer });
-  return h("div", null, title, instruction, generate, qr && h(QrCode, { qr }),
-    transferForm, h(CashForm, { busy, total: invoice.total, onCash }));
+  const transferPanel = h("section", { className: "wf5-card" }, title, instruction, generate,
+    qr && h(QrCode, { qr }), transferForm);
+  return h("div", { className: "wf5-methods" }, transferPanel, h(CashForm, { busy, total: invoice.total, onCash }));
 }
 
 function QrCode({ qr }) {
@@ -165,7 +167,7 @@ function CashForm({ busy, total, onCash }) {
     min: total, step: 1, required: true });
   const submit = h(Button, { type: "submit", disabled: busy }, "Xác nhận tiền mặt");
   const form = h("form", { onSubmit: onCash }, amount, submit);
-  return h("section", null, h("h3", null, "Tiền mặt"), form);
+  return h("section", { className: "wf5-card" }, h("h3", null, "Tiền mặt"), form);
 }
 
 function invoiceRow(line) {
