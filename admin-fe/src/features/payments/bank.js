@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api, Button, ErrorMessage, Field, formValues, h, useAction } from "./ui.js";
+import { api, Button, ErrorMessage, Field, formValues, h, useAction } from "./ui";
 
 const bankPath = "/api/restaurants/bank-account";
 

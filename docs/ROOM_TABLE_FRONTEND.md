@@ -20,6 +20,8 @@ Các endpoint dùng JWT và envelope `{code, success, message, data}`. Owner c�
 
 API đầy đủ và quy tắc dữ liệu nằm trong [ROOM_TABLE_API.md](ROOM_TABLE_API.md). Hai endpoint bulk deactivate, danh sách phẳng theo phòng và cập nhật priority vẫn có thể được các luồng khác sử dụng.
 
+`roomTable.ts` và adapter Snapshot trong `tableStatus.ts` dùng `requestEnvelope` từ `auth.ts` cho Fetch, Bearer header, timeout, cancellation, envelope parsing và lớp lỗi feature. Method, URL và contract của từng endpoint vẫn nằm tại adapter; không hợp nhất các endpoint CRUD khác nhau.
+
 ## Điều hướng và xác thực
 
 Từ **Chi Nhánh**, chọn **Quản lý** ở một chi nhánh rồi mở **Quản lý phòng/bàn**. Owner dùng `/{slug}/dashboard/branches/{branchId}/rooms-tables`. Manager dùng `/branches/{branchId}/rooms-tables` vì hồ sơ hiện tại chưa cung cấp slug nhà hàng. Mục **Bàn & Đơn Hàng** trong Sidebar dẫn về danh sách để chọn chi nhánh.

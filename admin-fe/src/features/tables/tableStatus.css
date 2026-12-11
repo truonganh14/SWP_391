@@ -273,8 +273,6 @@
 
 .ts-stat-occupied strong { color: #a82420; }
 .ts-stat-available strong { color: #1e6b42; }
-.ts-stat-unavailable strong { color: #8a5615; }
-.ts-stat-disabled strong { color: #5c524b; }
 
 .ts-stat-card:hover {
   border-color: #d9b6a2;

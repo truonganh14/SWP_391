@@ -60,26 +60,27 @@ class TableStatusServiceTest {
         Table inactive = table(false, true, null);
         Table deleted = table(true, true, true);
 
-        // Active + no open session + isAvailable=true => AVAILABLE
-        assertThat(TableStatus.resolve(true, true, activeAvailable, false)).isEqualTo(TableStatus.AVAILABLE);
-        // Active + no open session + isAvailable=false => UNAVAILABLE (NOT OCCUPIED!)
-        assertThat(TableStatus.resolve(true, true, activeUnavailable, false)).isEqualTo(TableStatus.UNAVAILABLE);
-        // Active + open session => OCCUPIED
-        assertThat(TableStatus.resolve(true, true, activeUnavailable, true)).isEqualTo(TableStatus.OCCUPIED);
-        assertThat(TableStatus.resolve(true, true, activeAvailable, true)).isEqualTo(TableStatus.OCCUPIED);
+        assertThat(TableStatus.resolve(true, true, activeAvailable, false, null)).isEqualTo(TableStatus.AVAILABLE);
+        assertThat(TableStatus.resolve(true, true, activeUnavailable, false, null)).isEqualTo(TableStatus.UNAVAILABLE);
+        // Scanning QR opens a session but does not occupy the table until an order is placed.
+        assertThat(TableStatus.resolve(true, true, activeAvailable, true, false)).isEqualTo(TableStatus.AVAILABLE);
+        assertThat(TableStatus.resolve(true, true, activeUnavailable, true, false)).isEqualTo(TableStatus.UNAVAILABLE);
+        assertThat(TableStatus.resolve(true, true, activeUnavailable, true, true)).isEqualTo(TableStatus.OCCUPIED);
+        // Legacy open sessions with unavailable tables remain occupied until closed.
+        assertThat(TableStatus.resolve(true, true, activeUnavailable, true, null)).isEqualTo(TableStatus.OCCUPIED);
         // Inactive table/room/branch or soft-deleted => DISABLED (never AVAILABLE or OCCUPIED)
-        assertThat(TableStatus.resolve(true, true, inactive, false)).isEqualTo(TableStatus.DISABLED);
-        assertThat(TableStatus.resolve(true, true, inactive, true)).isEqualTo(TableStatus.DISABLED);
-        assertThat(TableStatus.resolve(true, false, activeAvailable, false)).isEqualTo(TableStatus.DISABLED);
-        assertThat(TableStatus.resolve(false, true, activeAvailable, false)).isEqualTo(TableStatus.DISABLED);
-        assertThat(TableStatus.resolve(true, true, deleted, false)).isEqualTo(TableStatus.DISABLED);
+        assertThat(TableStatus.resolve(true, true, inactive, false, null)).isEqualTo(TableStatus.DISABLED);
+        assertThat(TableStatus.resolve(true, true, inactive, true, false)).isEqualTo(TableStatus.DISABLED);
+        assertThat(TableStatus.resolve(true, false, activeAvailable, false, null)).isEqualTo(TableStatus.DISABLED);
+        assertThat(TableStatus.resolve(false, true, activeAvailable, false, null)).isEqualTo(TableStatus.DISABLED);
+        assertThat(TableStatus.resolve(true, true, deleted, false, null)).isEqualTo(TableStatus.DISABLED);
     }
 
     @Test
     void mapsEventTypesAccuratelyAndNeverEmitsTableAvailableForDisabledTable() {
         assertThat(TableStatusEventType.resolve(null, TableStatus.AVAILABLE, TableStatusTrigger.TABLE_CREATED))
                 .isEqualTo(TableStatusEventType.TABLE_CREATED);
-        assertThat(TableStatusEventType.resolve(TableStatus.AVAILABLE, TableStatus.OCCUPIED, TableStatusTrigger.GUEST_SESSION_OPENED))
+        assertThat(TableStatusEventType.resolve(TableStatus.AVAILABLE, TableStatus.OCCUPIED, TableStatusTrigger.ORDER_CREATED))
                 .isEqualTo(TableStatusEventType.TABLE_OCCUPIED);
         assertThat(TableStatusEventType.resolve(TableStatus.OCCUPIED, TableStatus.AVAILABLE, TableStatusTrigger.GUEST_SESSION_CLOSED))
                 .isEqualTo(TableStatusEventType.TABLE_AVAILABLE);
@@ -99,7 +100,7 @@ class TableStatusServiceTest {
         Room room = room(true);
         Table current = table(true, true, null);
         Table updated = table(true, false, null);
-        var openSession = new TableSessions.OpenSession(SESSION_ID, TABLE_ID, BRANCH_ID, 0.0, Instant.now());
+        var openSession = new TableSessions.OpenSession(SESSION_ID, TABLE_ID, BRANCH_ID, 0.0, Instant.now(), false);
 
         when(mongo.findOne(any(Query.class), eq(Branch.class))).thenReturn(branch);
         when(mongo.findOne(any(Query.class), eq(Table.class))).thenReturn(current);
@@ -111,7 +112,7 @@ class TableStatusServiceTest {
         var result = service.openGuestSessionForTable(RESTAURANT_ID, BRANCH_ID, TABLE_ID);
 
         assertThat(result.statusChanged()).isTrue();
-        assertThat(result.tableStatus().tableStatus()).isEqualTo(TableStatus.OCCUPIED);
+        assertThat(result.tableStatus().tableStatus()).isEqualTo(TableStatus.UNAVAILABLE);
         assertThat(result.tableStatus().guestSessionId()).isEqualTo(SESSION_ID);
         assertThat(result.tableStatus().isAvailable()).isFalse();
 
@@ -119,8 +120,8 @@ class TableStatusServiceTest {
         verify(publisher).publish(captor.capture());
         TableStatusEvent event = captor.getValue();
         assertThat(event.eventId()).isNotBlank();
-        assertThat(event.eventType()).isEqualTo(TableStatusEventType.TABLE_OCCUPIED);
-        assertThat(event.tableStatus()).isEqualTo(TableStatus.OCCUPIED);
+        assertThat(event.eventType()).isEqualTo(TableStatusEventType.TABLE_STATUS_CHANGED);
+        assertThat(event.tableStatus()).isEqualTo(TableStatus.UNAVAILABLE);
         assertThat(event.previousStatus()).isEqualTo(TableStatus.AVAILABLE);
         assertThat(event.guestSessionId()).isEqualTo(SESSION_ID);
         assertThat(event.version()).isEqualTo(1L);

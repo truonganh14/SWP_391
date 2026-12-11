@@ -31,7 +31,11 @@ class TableSessions {
     private static final String SESSIONS = "guestsessions";
     private final MongoTemplate mongo;
 
-    record OpenSession(String id, String tableId, String branchId, double priority, Instant createdAt) {}
+    record OpenSession(String id, String tableId, String branchId, double priority, Instant createdAt, Boolean hasOrder) {
+        OpenSession(String id, String tableId, String branchId, double priority, Instant createdAt) {
+            this(id, tableId, branchId, priority, createdAt, null);
+        }
+    }
 
     record OpenResult(OpenSession session, boolean created) {}
 
@@ -44,7 +48,7 @@ class TableSessions {
                 .and("tableId").in(tableIds.stream().map(ObjectId::new).toList())
                 .and("endedAt").isNull();
         var lookup = oldest(filter);
-        lookup.fields().include("_id", "tableId", "branchId", "priority", "createdAt");
+        lookup.fields().include("_id", "tableId", "branchId", "priority", "createdAt", "hasOrder");
         Map<String, OpenSession> result = new HashMap<>();
         for (Document session : mongo.find(lookup, Document.class, SESSIONS)) {
             String tableId = id(session, "tableId");
@@ -57,7 +61,7 @@ class TableSessions {
 
     Optional<OpenSession> openSession(Table table) {
         var lookup = oldest(openScope(table));
-        lookup.fields().include("_id", "tableId", "branchId", "priority", "createdAt");
+        lookup.fields().include("_id", "tableId", "branchId", "priority", "createdAt", "hasOrder");
         Document session = mongo.findOne(lookup, Document.class, SESSIONS);
         return session == null ? Optional.empty() : Optional.of(toOpenSession(session));
     }
@@ -101,7 +105,8 @@ class TableSessions {
                 id(session, "tableId"),
                 id(session, "branchId"),
                 priority(session),
-                date(session, "createdAt")
+                date(session, "createdAt"),
+                session.getBoolean("hasOrder")
         );
     }
 
@@ -127,6 +132,14 @@ class TableSessions {
     }
 
     void reserve(Table table) {
+        Document session = mongo.findOne(oldest(openScope(table)), Document.class, SESSIONS);
+        if (session != null) {
+            if (session.get("hasOrder") == null) {
+                mongo.updateFirst(query(openScope(table).and("_id").is(session.getObjectId("_id")).and("hasOrder").is(null)),
+                        Update.update("hasOrder", false).currentDate("updatedAt"), SESSIONS);
+            }
+            return;
+        }
         mongo.findAndModify(oldest(openScope(table)),
                 newSession().setOnInsert("updatedAt", new Date()),
                 FindAndModifyOptions.options().upsert(true), Document.class, SESSIONS);
@@ -159,7 +172,7 @@ class TableSessions {
     }
 
     private static Update newSession() {
-        return new Update().setOnInsert("createdAt", new Date());
+        return new Update().setOnInsert("createdAt", new Date()).setOnInsert("hasOrder", false);
     }
 
     private static Criteria openScope(Table table) {

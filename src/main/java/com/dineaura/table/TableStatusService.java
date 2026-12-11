@@ -60,7 +60,11 @@ public class TableStatusService {
     ) {}
 
     public TableStatusSnapshotResponse snapshot(String branchId) {
-        Branch branch = access.requireAccessibleBranch(branchId);
+        return snapshot(access.requireAccessibleBranch(branchId));
+    }
+
+    /** Builds a snapshot for a branch whose access was verified by the calling feature. */
+    public TableStatusSnapshotResponse snapshot(Branch branch) {
         List<Room> branchRooms = findBranchRooms(branch.getRestaurantId(), branch.getId());
         Map<String, Room> roomById = branchRooms.stream()
                 .collect(Collectors.toMap(Room::getId, Function.identity()));
@@ -121,8 +125,7 @@ public class TableStatusService {
     }
 
     /**
-     * WF2-16 / WF2-17 integration entry point: opens (or reuses) the single active GuestSession for a table,
-     * marks Table.isAvailable=false, commits under BranchMutationLock, and emits TABLE_OCCUPIED only if state changed.
+     * Opens (or reuses) a guest session and holds the table; the table becomes OCCUPIED only after an order is placed.
      */
     public GuestSessionTransitionResult openGuestSessionForTable(String restaurantId, String branchId, String tableId) {
         String canonicalRestaurant = new ObjectId(Ids.require(restaurantId, "restaurantId")).toHexString();
@@ -143,7 +146,8 @@ public class TableStatusService {
             }
 
             Optional<TableSessions.OpenSession> existingBefore = sessions.openSession(table);
-            TableStatus previousStatus = TableStatus.resolve(true, true, table, existingBefore.isPresent());
+            TableStatus previousStatus = TableStatus.resolve(true, true, table, existingBefore.isPresent(),
+                    existingBefore.map(TableSessions.OpenSession::hasOrder).orElse(null));
 
             lease.checkpoint();
             TableSessions.OpenResult opened = sessions.openIfAbsent(table);
@@ -154,7 +158,7 @@ public class TableStatusService {
                 persisted = tables.update(table, Update.update("isAvailable", false));
             }
 
-            TableStatus currentStatus = TableStatus.resolve(true, true, persisted, true);
+            TableStatus currentStatus = TableStatus.resolve(true, true, persisted, true, opened.session().hasOrder());
             boolean changed = opened.created() || availabilityUpdated || previousStatus != currentStatus;
             long version;
             if (changed) {
@@ -193,7 +197,8 @@ public class TableStatusService {
             boolean roomActive = Boolean.TRUE.equals(room.getIsActive());
 
             Optional<TableSessions.OpenSession> existingBefore = sessions.openSession(table);
-            TableStatus previousStatus = TableStatus.resolve(branchActive, roomActive, table, existingBefore.isPresent());
+            TableStatus previousStatus = TableStatus.resolve(branchActive, roomActive, table, existingBefore.isPresent(),
+                    existingBefore.map(TableSessions.OpenSession::hasOrder).orElse(null));
 
             lease.checkpoint();
             boolean closed = sessions.closeOpenSession(table, canonicalSession, lease);
@@ -257,7 +262,9 @@ public class TableStatusService {
         for (Table table : targets) {
             Room room = roomsById.get(table.getRoomId());
             boolean roomActive = room != null && Boolean.TRUE.equals(room.getIsActive());
-            result.put(table.getId(), TableStatus.resolve(branchActive, roomActive, table, openByTable.containsKey(table.getId())));
+            TableSessions.OpenSession open = openByTable.get(table.getId());
+            result.put(table.getId(), TableStatus.resolve(branchActive, roomActive, table, open != null,
+                    open == null ? null : open.hasOrder()));
         }
         return result;
     }
@@ -329,7 +336,8 @@ public class TableStatusService {
             }
             TableSessions.OpenSession open = openByTable.get(table.getId());
             TableStatus previous = previousByTableId.get(table.getId());
-            TableStatus current = TableStatus.resolve(branchActive, Boolean.TRUE.equals(room.getIsActive()), table, open != null);
+            TableStatus current = TableStatus.resolve(branchActive, Boolean.TRUE.equals(room.getIsActive()), table,
+                    open != null, open == null ? null : open.hasOrder());
             if (onlyIfStatusChanged && previous == current) {
                 continue;
             }
@@ -361,7 +369,8 @@ public class TableStatusService {
         boolean branchActive = Boolean.TRUE.equals(branch.getIsActive());
         boolean roomActive = Boolean.TRUE.equals(room.getIsActive());
         boolean open = openSession != null;
-        TableStatus currentStatus = TableStatus.resolve(branchActive, roomActive, table, open);
+        TableStatus currentStatus = TableStatus.resolve(branchActive, roomActive, table, open,
+                openSession == null ? null : openSession.hasOrder());
         TableStatusEventType eventType = TableStatusEventType.resolve(previousStatus, currentStatus, trigger);
         TableStatusRevisionRepository.AllocatedRevisions allocated =
                 revisions.next(branch.getRestaurantId(), branch.getId(), table.getId());
@@ -398,7 +407,8 @@ public class TableStatusService {
             boolean branchActive, Room room, Table table, TableSessions.OpenSession openSession, long version) {
         boolean roomActive = room != null && Boolean.TRUE.equals(room.getIsActive());
         boolean open = openSession != null;
-        TableStatus status = TableStatus.resolve(branchActive, roomActive, table, open);
+        TableStatus status = TableStatus.resolve(branchActive, roomActive, table, open,
+                openSession == null ? null : openSession.hasOrder());
         return new TableStatusSnapshotResponse.TableStatusItem(
                 table.getRestaurantId(),
                 table.getBranchId(),

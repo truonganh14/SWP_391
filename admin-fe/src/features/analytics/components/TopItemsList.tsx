@@ -9,18 +9,19 @@ interface Props {
   items?: readonly TopSellingItem[];
   errorMessage?: string;
   onRetry?: () => void;
+  branchView?: boolean;
 }
 
-export default function TopItemsList({ currency, status, items = [], errorMessage, onRetry }: Props) {
+export default function TopItemsList({ currency, status, items = [], errorMessage, onRetry, branchView = false }: Props) {
   const topItems = items.slice(0, 10);
   const maxQuantity = Math.max(1, ...topItems.map((item) => item.quantity));
 
   return (
     <AnalyticsSectionShell
       title="Top món bán chạy"
-      subtitle="Tối đa 10 món có sản lượng cao nhất trong kỳ"
-      icon={<Award size={17} aria-hidden="true" />}
-      badge={
+      subtitle={branchView ? undefined : "Tối đa 10 món có sản lượng cao nhất trong kỳ"}
+      icon={branchView ? undefined : <Award size={17} aria-hidden="true" />}
+      badge={branchView ? undefined :
         status === "pending_backend"
           ? <span className="an-badge an-badge-pending">Chờ API WF4</span>
           : <span className="an-badge">Top 10</span>
@@ -31,11 +32,12 @@ export default function TopItemsList({ currency, status, items = [], errorMessag
       pendingMessage="Backend chưa có endpoint tổng hợp món bán chạy từ đơn hàng đã thanh toán. Không hiển thị danh sách món mẫu."
       onRetry={onRetry}
     >
+      {topItems.length === 0 ? <p className="an-top-empty">Chưa có dữ liệu món bán chạy trong kỳ này.</p> :
       <ol className="an-top-list">
         {topItems.map((item, index) => {
           const percent = Math.round((item.quantity / maxQuantity) * 100);
           return (
-            <li key={item.itemId} className="an-top-item">
+            <li key={item.itemId ?? item.name} className="an-top-item">
               <div className="an-top-row">
                 <span className="an-top-name">
                   <span className="an-rank">#{index + 1}</span>
@@ -52,7 +54,7 @@ export default function TopItemsList({ currency, status, items = [], errorMessag
             </li>
           );
         })}
-      </ol>
+      </ol>}
     </AnalyticsSectionShell>
   );
 }

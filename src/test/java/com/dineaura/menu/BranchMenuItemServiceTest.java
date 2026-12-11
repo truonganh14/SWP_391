@@ -1,6 +1,7 @@
 package com.dineaura.menu;
 
 import com.dineaura.branch.Branch;
+import com.dineaura.branch.BranchMutationLock;
 import com.dineaura.common.tenant.TenantService;
 import com.dineaura.customer.GuestSession;
 import com.dineaura.customer.GuestSessionRepository;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -40,6 +42,8 @@ class BranchMenuItemServiceTest {
     @Mock GuestSessionRepository guestSessionRepository;
     @Mock TenantService tenantService;
     @Mock RealtimeNotifier notifier;
+    @Mock BranchMutationLock mutations;
+    @Mock BranchMutationLock.Lease lease;
 
     @InjectMocks BranchMenuItemServiceImpl service;
 
@@ -72,8 +76,11 @@ class BranchMenuItemServiceTest {
         session.setBranchId(BRANCH_ID);
 
         when(tenantService.requireBranchForUser(kdsUser, BRANCH_ID)).thenReturn(branch);
+        when(mutations.acquire(REST_ID)).thenReturn(lease);
         when(defaultMenuItemRepository.findByIdAndRestaurantIdAndIsDeletedNot(ITEM_ID, REST_ID, true))
                 .thenReturn(Optional.of(item));
+        when(branchMenuItemRepository.findByRestaurantIdAndBranchIdAndDefaultMenuItemId(REST_ID, BRANCH_ID, ITEM_ID))
+                .thenReturn(Optional.of(new BranchMenuItem()));
         when(soldOutRepository.findAllForDay(any(ObjectId.class), any(ObjectId.class), any(), any()))
                 .thenReturn(List.of());
         when(soldOutRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
@@ -112,6 +119,7 @@ class BranchMenuItemServiceTest {
         existing.setDefaultMenuItemId(ITEM_ID);
 
         when(tenantService.requireBranch(BRANCH_ID)).thenReturn(branch);
+        when(mutations.acquire(REST_ID)).thenReturn(lease);
         when(defaultMenuItemRepository.findByIdAndRestaurantIdAndIsDeletedNot(ITEM_ID, REST_ID, true))
                 .thenReturn(Optional.of(item));
         when(branchMenuItemRepository.findByRestaurantIdAndBranchIdAndDefaultMenuItemId(REST_ID, BRANCH_ID, ITEM_ID))
@@ -123,5 +131,34 @@ class BranchMenuItemServiceTest {
 
         BranchMenuItem reset = service.resetCustomPrice(BRANCH_ID, ITEM_ID);
         assertThat(reset.getCustomPrice()).isNull();
+    }
+
+    @Test
+    void assignsAnActiveItemWithTheSelectedPriceAndRejectsARepeat() {
+        var branch = new Branch();
+        branch.setId(BRANCH_ID);
+        branch.setRestaurantId(REST_ID);
+        var item = new DefaultMenuItem();
+        item.setId(ITEM_ID);
+        item.setRestaurantId(REST_ID);
+        item.setName("Pho");
+        item.setBasePrice(55000d);
+
+        when(tenantService.requireBranch(BRANCH_ID)).thenReturn(branch);
+        when(mutations.acquire(REST_ID)).thenReturn(lease);
+        when(defaultMenuItemRepository.findByIdAndRestaurantIdAndIsDeletedNot(ITEM_ID, REST_ID, true))
+                .thenReturn(Optional.of(item));
+        when(branchMenuItemRepository.insert(any(BranchMenuItem.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        BranchMenuItem assigned = service.assignItem(BRANCH_ID, ITEM_ID, 60000d);
+        assertThat(assigned.getDefaultMenuItemId()).isEqualTo(ITEM_ID);
+        assertThat(assigned.getCustomPrice()).isEqualTo(60000d);
+        assertThat(assigned.getHidden()).isFalse();
+
+        when(branchMenuItemRepository.findByRestaurantIdAndBranchIdAndDefaultMenuItemId(REST_ID, BRANCH_ID, ITEM_ID))
+                .thenReturn(Optional.of(assigned));
+        assertThatThrownBy(() -> service.assignItem(BRANCH_ID, ITEM_ID, 65000d))
+                .isInstanceOf(com.dineaura.common.ApiException.class)
+                .hasMessageContaining("đã được gán");
     }
 }

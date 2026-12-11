@@ -304,7 +304,7 @@ Kiểm tra thiết kế cho 5 kích thước:
 ```powershell
 .\mvnw.cmd spring-boot:run
 ```
-Swagger UI: `http://localhost:3800/swagger-ui/index.html`  
+Swagger UI: `http://localhost:3800/swagger-ui/index.html`
 OpenAPI JSON: `http://localhost:3800/api-docs`
 
 ### 2. Chạy Admin Frontend (Vite — cổng `3001`)

@@ -20,6 +20,7 @@ public record MenuItemView(
         double taxRate,
         CategoryRef category,
         String branchMenuItemId,
+        boolean hasCustomPrice,
         boolean hidden,
         boolean isSoldOut,
         Instant createdAt,

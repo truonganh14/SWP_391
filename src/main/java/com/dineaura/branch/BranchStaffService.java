@@ -648,15 +648,7 @@ public class BranchStaffService {
     }
 
     private BranchStaffResponse attachManagerToBranch(TenantContext tenant, Branch branch, User manager) {
-        var result = mongo.updateFirst(
-                query(where("id").is(branch.getId())
-                        .and("restaurantId").is(tenant.restaurantId())
-                        .and("isDeleted").ne(true)
-                        .and("managerIds").ne(manager.getId())),
-                new Update().addToSet("managerIds", manager.getId()).currentDate("updatedAt"),
-                Branch.class
-        );
-        if (result.getMatchedCount() == 0) {
+        if (!BranchService.addManagerIfAbsent(mongo, tenant, branch.getId(), manager.getId())) {
             requireBranch(branch.getId());
             throw ApiException.conflict("USER_ALREADY_ASSIGNED", "The manager is already assigned to this branch.");
         }

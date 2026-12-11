@@ -4,6 +4,7 @@ import com.dineaura.customer.dto.MenuItemView;
 import com.dineaura.menu.BranchMenuItem;
 import com.dineaura.menu.BranchMenuItemSoldOut;
 import com.dineaura.menu.dto.MenuFilter;
+import com.dineaura.menu.dto.DefaultMenuItemResponse;
 
 import java.util.List;
 
@@ -12,6 +13,10 @@ import java.util.List;
  */
 public interface BranchMenuItemService {
     List<MenuItemView> listBranchMenu(String branchId, MenuFilter filter);
+
+    List<DefaultMenuItemResponse> listUnassigned(String branchId);
+
+    BranchMenuItem assignItem(String branchId, String defaultMenuItemId, Double customPrice);
 
     BranchMenuItem updateCustomPrice(String branchId, String defaultMenuItemId, Double customPrice);
 

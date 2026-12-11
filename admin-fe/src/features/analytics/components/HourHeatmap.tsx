@@ -42,8 +42,8 @@ export default function HourHeatmap({
 
   return (
     <AnalyticsSectionShell
-      title="Bản đồ nhiệt doanh thu"
-      subtitle="Phân bố doanh thu theo 7 ngày trong tuần × khung giờ hoạt động"
+      title="Doanh thu theo khung giờ"
+      subtitle="Theo thứ trong tuần và giờ thanh toán"
       icon={<Flame size={17} aria-hidden="true" />}
       badge={
         <span className="an-badge">
@@ -76,7 +76,8 @@ export default function HourHeatmap({
                       orders: 0,
                     };
                     const colors = colorForRevenue(cell.revenue, data.maxRevenue);
-                    const clickable = cell.revenue > 0 && Boolean(onSelectCell);
+                    const clickable = cell.orders > 0 && Boolean(onSelectCell);
+                    const label = `${dayLabel} ${String(hour).padStart(2, "0")}:00 · ${formatCurrency(cell.revenue, currency)} (${cell.orders} hóa đơn)`;
                     return (
                       <button
                         key={`${dayIndex}-${hour}`}
@@ -84,7 +85,8 @@ export default function HourHeatmap({
                         disabled={!clickable}
                         className={`an-hm-cell${clickable ? " clickable" : ""}`}
                         style={{ backgroundColor: colors.bg, color: colors.text }}
-                        title={`${dayLabel} ${String(hour).padStart(2, "0")}:00 — ${formatCurrency(cell.revenue, currency)} (${cell.orders} đơn)`}
+                        title={label}
+                        aria-label={label}
                         onClick={() => clickable && onSelectCell?.(cell)}
                       >
                         {cell.orders > 0 ? cell.orders : ""}

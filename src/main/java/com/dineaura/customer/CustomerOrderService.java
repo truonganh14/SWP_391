@@ -14,6 +14,8 @@ import com.dineaura.order.OrderEvents;
 import com.dineaura.payment.PaymentRepository;
 import com.dineaura.table.Table;
 import com.dineaura.table.TableRepository;
+import com.dineaura.table.TableStatusService;
+import com.dineaura.table.TableStatusTrigger;
 import com.dineaura.realtime.SocketEvents;
 import com.dineaura.tasknotif.TaskNotifService;
 import com.fasterxml.jackson.core.type.TypeReference;
@@ -51,6 +53,7 @@ public class CustomerOrderService {
     private final ObjectMapper objectMapper;
     private final SessionCartService cartService;
     private final PaymentRepository payments;
+    private final TableStatusService tableStatus;
 
     public Order create(GuestPrincipal guest, String restaurantId, String branchId, CreateOrderRequest req) {
         return SessionMutationLock.within(guest.sessionId(), () -> {
@@ -73,10 +76,10 @@ public class CustomerOrderService {
                     "You can only order for the table of your session");
         }
         Table table = customerService.activeTableOf(branchId, tableId);
+        var previousTableStatus = tableStatus.captureSingleTableStatus(table);
 
-        // Gia theo menu chi nhanh (ke ca mon an tren menu khach, nhu backend cu dung quyen MANAGER).
         Map<String, MenuItemView> menu = menuService
-                .branchMenu(restaurantId, branchId, false, CustomerMenuService.Filter.NONE).stream()
+                .branchMenu(restaurantId, branchId, true, CustomerMenuService.Filter.NONE).stream()
                 .collect(Collectors.toMap(MenuItemView::id, Function.identity()));
         Set<String> soldOut = menuService.soldOutToday(branchId);
         Set<String> checkedNames = new HashSet<>();
@@ -103,9 +106,6 @@ public class CustomerOrderService {
             items.add(oi);
         }
 
-        table.setIsAvailable(false);
-        tableRepository.save(table);
-
         Order order = new Order();
         order.setRestaurantId(restaurantId);
         order.setBranchId(branchId);
@@ -119,6 +119,12 @@ public class CustomerOrderService {
         String orderId = order.getId();
         items.forEach(i -> i.setOrderId(orderId));
         orderItemRepository.saveAll(items);
+
+        table.setIsAvailable(false);
+        Table updatedTable = tableRepository.save(table);
+        session.setHasOrder(true);
+        sessionRepository.save(session);
+        tableStatus.publishTableChanged(updatedTable, previousTableStatus, TableStatusTrigger.ORDER_CREATED);
 
         events.send(SocketEvents.ORDER_CREATE, order);
         // Tru cac mon vua dat khoi gio chung cua ban (cac may khac nhan cart:updated).

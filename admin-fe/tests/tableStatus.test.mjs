@@ -78,7 +78,7 @@ function sampleSnapshot() {
 
 test("applies realtime events with deduplication, version ordering, cross-branch guard, and gap detection", async () => {
   const { reconcileSnapshot, applyTableStatusEvent } = await load();
-  const base = reconcileSnapshot(undefined, sampleSnapshot());
+  const { state: base } = reconcileSnapshot(undefined, sampleSnapshot());
   assert.deepEqual(plain(base.summary), { totalTables: 2, available: 1, occupied: 0, unavailable: 0, disabled: 1 });
 
   const unchangedRefBefore = base.tables[1];
@@ -135,13 +135,15 @@ test("reconciles snapshot with buffered realtime events and computes rooms, sear
     isActive: true, isAvailable: false, guestSessionId: SESSION_1, guestSessionOpen: true,
     priority: 0, version: 4, branchRevision: 7, trigger: "GUEST_SESSION_OPENED", occurredAt: "2026-12-08T01:10:00Z",
   };
-  const state = reconcileSnapshot(undefined, sampleSnapshot(), [newerEvent]);
+  const { state, needsReconciliation } = reconcileSnapshot(undefined, sampleSnapshot(), [newerEvent]);
+  assert.equal(needsReconciliation, true);
   assert.equal(state.tables[0].tableStatus, "OCCUPIED");
   assert.equal(state.tables[0].version, 4);
 
   const emptyRoomId = "6748762d9758a962e4dfbd88";
   const rooms = buildRoomTabs(state.tables, [
     { id: emptyRoomId, _id: emptyRoomId, restaurantId: TENANT, branchId: BRANCH_1, name: "VIP Room", numberOfTable: 0, isActive: true, isSeed: false, createdAt: null, updatedAt: null },
+    { id: ROOM_1, _id: ROOM_1, restaurantId: TENANT, branchId: BRANCH_1, name: "Stale room name", numberOfTable: 1, isActive: false, isSeed: false, createdAt: null, updatedAt: null },
   ], BRANCH_1);
   assert.deepEqual(plain(rooms.map((r) => [r.name, r.occupiedTables, r.totalTables])), [
     ["Daisy Room", 1, 1],
@@ -162,6 +164,29 @@ test("reconciles snapshot with buffered realtime events and computes rooms, sear
   assert.equal(qr.length, 1);
   assert.equal(qr[0].url, `http://localhost:5173/?restaurantId=${TENANT}&branchId=${BRANCH_1}&roomId=${ROOM_1}&tableId=${TABLE_1}`);
   assert.equal(qr[0].url.includes("guestToken"), false);
+});
+
+test("replays buffered revisions in order and replays a gap event over an older snapshot", async () => {
+  const { applyTableStatusEvent, reconcileSnapshot } = await load();
+  const snapshot = sampleSnapshot();
+  const { state } = reconcileSnapshot(undefined, snapshot);
+  const event = (table, revision) => ({
+    ...table, eventId: `evt-${revision}`, branchRevision: revision, branchActive: true,
+    version: table.version + 1, tableName: `Updated ${revision}`,
+  });
+  const first = event(snapshot.tables[0], 6);
+  const second = event(snapshot.tables[1], 7);
+  const afterGap = applyTableStatusEvent(state, second);
+  assert.equal(afterGap.needsReconciliation, true);
+  const pending = reconcileSnapshot(afterGap.state, snapshot, [second]);
+  assert.equal(pending.needsReconciliation, true);
+  assert.equal(pending.state.tables.find((table) => table.tableId === TABLE_2).tableName, "Updated 7");
+
+  const complete = reconcileSnapshot(afterGap.state, snapshot, [second, first]);
+  assert.equal(complete.needsReconciliation, false);
+  assert.equal(complete.state.branchRevision, 7);
+  assert.equal(complete.state.tables.find((table) => table.tableId === TABLE_1).tableName, "Updated 6");
+  assert.equal(applyTableStatusEvent({ ...state, branchRevision: 0 }, first).needsReconciliation, true);
 });
 
 test("calls WF2-10 snapshot and single-table REST endpoints with Bearer token", async () => {

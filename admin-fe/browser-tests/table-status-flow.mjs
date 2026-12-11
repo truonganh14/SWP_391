@@ -41,7 +41,7 @@ const { data: branch2 } = await api("POST", "/api/branches/", {
 const { data: daisyRoom } = await api("POST", "/api/rooms/", { branchId: branch1.id, name: "Daisy Room" }, 200, accessToken);
 const { data: lilyRoom } = await api("POST", "/api/rooms/", { branchId: branch1.id, name: "Lily Room" }, 200, accessToken);
 const { data: table1 } = await api("POST", "/api/tables/", { branchId: branch1.id, roomId: daisyRoom.id, name: "Bàn 01", capacity: 4 }, 201, accessToken);
-await api("POST", "/api/tables/", { branchId: branch1.id, roomId: lilyRoom.id, name: "Bàn 02", capacity: 6 }, 201, accessToken);
+const { data: table2 } = await api("POST", "/api/tables/", { branchId: branch1.id, roomId: lilyRoom.id, name: "Bàn 02", capacity: 6 }, 201, accessToken);
 
 const browser = await chromium.launch({ executablePath: process.env.DINEAURA_CHROMIUM });
 const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
@@ -49,6 +49,25 @@ try {
   page.setDefaultTimeout(12_000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
+  const snapshotPath = `/api/branches/${branch1.id}/table-status`;
+  const roomsPath = `/api/rooms/${branch1.id}`;
+  const requests = [];
+  page.on("request", (request) => requests.push(new URL(request.url()).pathname));
+  const count = (path) => requests.filter((request) => request === path).length;
+  const roomTab = (target, name) => target.getByRole("navigation", { name: "Lọc theo phòng" }).getByRole("button", { name });
+  let socket;
+  let dropEventFor;
+  await page.routeWebSocket("**/ws/table-status", (route) => {
+    socket = route;
+    const server = route.connectToServer();
+    server.onMessage((message) => {
+      if (dropEventFor && typeof message === "string" && message.startsWith("MESSAGE") && message.includes(dropEventFor)) {
+        dropEventFor = undefined;
+      } else {
+        route.send(message);
+      }
+    });
+  });
 
   await page.goto(`${frontend}/login`);
   await page.getByLabel("Email").fill(email);
@@ -56,16 +75,15 @@ try {
   await page.getByRole("button", { name: "Đăng nhập", exact: true }).click();
   await page.waitForURL(/\/dashboard$/);
 
-  // Navigate to Bàn & Đơn Hàng -> Table Status Diagram
-  await page.getByRole("link", { name: "Bàn & Đơn Hàng", exact: true }).click();
+  await page.goto(`${frontend}/${restaurant.slug}/dashboard/tables`);
   await page.waitForURL(new RegExp(`/${restaurant.slug}/dashboard/tables$`));
   await page.getByRole("heading", { name: "Sơ Đồ Trạng Thái Bàn", exact: true }).waitFor();
-  await page.getByText("Đang hoạt động", { exact: true }).waitFor();
+  await page.getByRole("status").getByText("Đang hoạt động", { exact: true }).waitFor();
 
   // TEST 01-04: Initial snapshot, rooms, and empty detail panel
   await page.getByText("Chọn bàn để xem thông tin", { exact: true }).waitFor();
-  await page.getByRole("button", { name: /Daisy Room/ }).waitFor();
-  await page.getByRole("button", { name: /Lily Room/ }).waitFor();
+  await roomTab(page, /Daisy Room/).waitFor();
+  await roomTab(page, /Lily Room/).waitFor();
   await page.getByRole("article", { name: "Bàn 01, Trống" }).waitFor();
   await page.getByRole("article", { name: "Bàn 02, Trống" }).waitFor();
 
@@ -79,7 +97,7 @@ try {
   await page.getByRole("complementary", { name: "Chi tiết Bàn 01" }).getByText("Đang mở", { exact: true }).waitFor();
 
   // TEST 06-11: Filter by status, room, and search
-  await page.getByRole("button", { name: /Có khách/ }).click();
+  await page.getByRole("group", { name: "Thống kê trạng thái bàn toàn chi nhánh" }).getByRole("button", { name: /Có khách/ }).click();
   await page.getByRole("article", { name: "Bàn 01, Có khách" }).waitFor();
   assert.equal(await page.getByRole("article", { name: "Bàn 02, Trống" }).count(), 0);
   await page.getByRole("button", { name: "Xóa bộ lọc", exact: true }).click();
@@ -87,10 +105,50 @@ try {
   await page.getByRole("article", { name: "Bàn 02, Trống" }).waitFor();
   await page.getByRole("button", { name: "Xóa tìm kiếm", exact: true }).click();
 
-  // TEST 16 & 25: Switch branch clears selection and switches subscription
-  await page.getByLabel("Chọn chi nhánh").selectOption(branch2.id);
-  await page.getByText("Chưa có phòng hoặc bàn.", { exact: true }).waitFor();
-  await page.getByText("Chọn bàn để xem thông tin", { exact: true }).waitFor();
+  const snapshotsBeforeGap = count(snapshotPath);
+  const roomsBeforeGap = count(roomsPath);
+  dropEventFor = table2.id;
+  await api("PUT", `/api/tables/${table2.id}`, { name: "Bàn 02 cập nhật qua snapshot" }, 200, accessToken);
+  await api("PUT", `/api/tables/${table1.id}`, { capacity: 5 }, 200, accessToken);
+  await page.getByRole("article", { name: "Bàn 02 cập nhật qua snapshot, Trống" }).waitFor();
+  assert.equal(dropEventFor, undefined);
+  assert.equal(count(snapshotPath) - snapshotsBeforeGap, 1);
+  assert.equal(count(roomsPath) - roomsBeforeGap, 0);
+
+  // A reconnect revalidates rooms too, since creating an empty room does not publish a table event.
+  const snapshotsBeforeReconnect = count(snapshotPath);
+  const roomsBeforeReconnect = count(roomsPath);
+  await api("POST", "/api/rooms/", { branchId: branch1.id, name: "Empty room after reconnect" }, 200, accessToken);
+  await socket.close({ code: 1012, reason: "Test reconnect" });
+  await roomTab(page, /Empty room after reconnect/).waitFor();
+  await page.getByRole("status").getByText("Đang hoạt động", { exact: true }).waitFor();
+  assert.equal(count(snapshotPath) - snapshotsBeforeReconnect, 1);
+  assert.equal(count(roomsPath) - roomsBeforeReconnect, 1);
+
+  // Switch branch while both REST requests for the previous branch are outstanding.
+  let releaseResponses;
+  const heldResponses = new Promise((resolve) => { releaseResponses = resolve; });
+  const heldPaths = (url) => url.pathname === snapshotPath || url.pathname === roomsPath;
+  const holdResponse = async (route) => {
+    await heldResponses;
+    await route.continue().catch(() => {});
+  };
+  await page.route(heldPaths, holdResponse);
+  try {
+    await Promise.all([
+      page.waitForRequest((request) => new URL(request.url()).pathname === snapshotPath),
+      page.waitForRequest((request) => new URL(request.url()).pathname === roomsPath),
+      page.getByRole("button", { name: "Làm mới", exact: true }).click(),
+    ]);
+    await page.getByLabel("Chọn chi nhánh").selectOption(branch2.id);
+    await page.getByText("Chưa có phòng hoặc bàn.", { exact: true }).waitFor();
+    await page.getByText("Chọn bàn để xem thông tin", { exact: true }).waitFor();
+  } finally {
+    releaseResponses();
+    await page.unrouteAll({ behavior: "wait" });
+  }
+  assert.equal(await roomTab(page, /Daisy Room/).count(), 0);
+  console.log("Revision gap: 1 snapshot / 0 rooms. Reconnect: 1 snapshot / 1 rooms. Branch-switch requests stayed scoped.");
 
   // Switch back to branch1 and verify responsive layouts at 5 breakpoints
   await page.getByLabel("Chọn chi nhánh").selectOption(branch1.id);
@@ -107,6 +165,28 @@ try {
   // TEST 32: Cross-tenant slug returns 404
   await page.goto(`${frontend}/foreign-tenant/dashboard/tables`);
   await page.getByRole("heading", { name: "Không tìm thấy trang" }).waitFor();
+
+  const manager = { email: `diagram-manager-${run}@example.test`, password: `Test-${randomUUID()}-1` };
+  await api("POST", `/api/branches/${branch1.id}/staff`, {
+    ...manager, fullName: "Diagram Manager", role: "MANAGER",
+  }, 201, accessToken);
+  const managerLogin = await api("POST", "/auth/login", manager, 200);
+  const newPassword = `Updated-${randomUUID()}-1`;
+  await api("PUT", "/api/users/me/password", { currentPassword: manager.password, newPassword }, 200, managerLogin.accessToken);
+  const managerPage = await browser.newPage();
+  try {
+    await managerPage.goto(`${frontend}/login`);
+    await managerPage.getByLabel("Email").fill(manager.email);
+    await managerPage.getByLabel("Mật khẩu").fill(newPassword);
+    await managerPage.getByRole("button", { name: "Đăng nhập", exact: true }).click();
+    await managerPage.waitForURL((url) => url.pathname !== "/login");
+    await managerPage.goto(`${frontend}/dashboard/tables`);
+    await roomTab(managerPage, /Daisy Room/).waitFor();
+    await managerPage.getByRole("button", { name: "Xem QR Bàn 01" }).waitFor();
+    assert.equal(await managerPage.getByRole("option", { name: "Chi nhánh 2" }).count(), 0);
+  } finally {
+    await managerPage.close();
+  }
 
   assert.deepEqual(errors, []);
   console.log("Table Status Diagram flow passed against live WF2-10 STOMP + Snapshot API across 5 viewports.");

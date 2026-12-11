@@ -237,6 +237,44 @@ class RoomTableIntegrationTest {
     }
 
     @Test
+    void customerRoomLookupSupportsLegacyReferencesAndScopesRoomNames() throws Exception {
+        var legacyId = new ObjectId();
+        mongo.getCollection("rooms").insertOne(new Document("_id", legacyId)
+                .append("restaurantId", a.id()).append("branchId", a.branch().getId())
+                .append("name", "Legacy room").append("isActive", false)
+                .append("_class", "com.dineaura.table.Room"));
+        var foreignTenantRoom = new ObjectId();
+        mongo.getCollection("rooms").insertOne(new Document("_id", foreignTenantRoom)
+                .append("restaurantId", new ObjectId(b.id())).append("branchId", new ObjectId(a.branch().getId()))
+                .append("name", "Foreign tenant room"));
+
+        var tableIds = new ArrayList<String>();
+        for (String roomId : List.of(legacyId.toHexString(), anotherBranch.getId(),
+                foreignTenantRoom.toHexString(), new ObjectId().toHexString())) {
+            var table = new Table();
+            table.setRestaurantId(a.id());
+            table.setBranchId(a.branch().getId());
+            table.setRoomId(roomId);
+            table.setName("Customer table " + tableIds.size());
+            table.setCapacity(4);
+            tableIds.add(mongo.insert(table).getId());
+        }
+
+        JsonNode rooms = data(send("GET", "/api/customer/tables/" + a.branch().getId(), null, null), 200).path("rooms");
+        assertThat(rooms).hasSize(3);
+        assertThat(rooms.get(0).path("roomId").isNull()).isTrue();
+        assertThat(rooms.get(0).path("roomName").isNull()).isTrue();
+        assertThat(rooms.get(0).path("tables")).extracting(row -> row.path("tableId").asText())
+                .containsExactlyElementsOf(tableIds.subList(1, 4));
+        assertThat(rooms.get(1)).isEqualTo(JSON.readTree("""
+                {"roomId":"%s","roomName":"Legacy room","tables":[
+                  {"tableId":"%s","tableName":"Customer table 0","capacity":4,"isAvailable":true}]}
+                """.formatted(legacyId.toHexString(), tableIds.get(0))));
+        assertThat(rooms.get(2).path("roomId").asText()).isEqualTo(a.room().getId());
+        assertThat(rooms.get(2).path("roomName").asText()).isEqualTo(a.room().getName());
+    }
+
+    @Test
     void listsOnlyTablesWithValidRoomAndBranchLinks() throws Exception {
         var second = table(anotherBranch);
         Table bad = table(a.room());
@@ -299,6 +337,10 @@ class RoomTableIntegrationTest {
         String route = TABLES + "change-availability";
         Map<String, ?> unavailable = Map.of("tableId", a.table().getId(), "isAvailable", false);
         Map<String, ?> available = Map.of("tableId", a.table().getId(), "isAvailable", true);
+        mongo.insert(new Document("_id", new ObjectId()).append("restaurantId", new ObjectId(a.id()))
+                .append("branchId", new ObjectId(a.branch().getId()))
+                .append("tableId", new ObjectId(a.table().getId())).append("createdAt", new java.util.Date())
+                .append("endedAt", null), "guestsessions");
         error(send("PUT", route, a.owner(), Map.of("tableId", a.table().getId(), "isAvailable", "false")), 400);
         error(send("PUT", route, staff, Map.of("tableId", b.table().getId(), "isAvailable", true)), 404);
         assertThat(data(send("PUT", route, staff, unavailable), 200).path("isActive").asBoolean()).isTrue();
@@ -307,6 +349,9 @@ class RoomTableIntegrationTest {
         assertThat(mongo.count(scope, "guestsessions")).isEqualTo(1);
         Document session = mongo.findOne(scope, Document.class, "guestsessions");
         assertThat(session.getObjectId("restaurantId")).isEqualTo(new ObjectId(a.id()));
+        assertThat(session.getBoolean("hasOrder")).isFalse();
+        assertThat(app.getBean(TableStatusService.class).tableStatus(a.branch().getId(), a.table().getId()).tableStatus())
+                .isEqualTo(TableStatus.UNAVAILABLE);
         ObjectId order = new ObjectId();
         mongo.insert(new Document("_id", order).append("restaurantId", new ObjectId(a.id()))
                 .append("branchId", new ObjectId(a.branch().getId())).append("guestSessionId", session.getObjectId("_id")),

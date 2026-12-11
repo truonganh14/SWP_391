@@ -13,6 +13,7 @@ import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -34,6 +35,23 @@ public class RoomRepository {
 
     public List<Room> list(TenantContext tenant, Collection<String> branchIds) {
         return mongo.find(query(scope(tenant.restaurantId(), branchIds)), Room.class);
+    }
+
+    public List<Room> findByIdsInBranch(String restaurantId, String branchId, Collection<String> roomIds) {
+        if (roomIds.isEmpty()) {
+            return List.of();
+        }
+        var converter = mongo.getConverter();
+        var ids = roomIds.stream().map(id -> converter.convertId(id, ObjectId.class)).toList();
+        // Read both BSON types for legacy references without rewriting the rooms.
+        var filter = and(in("restaurantId", referenceValues(restaurantId)),
+                in("branchId", referenceValues(branchId)), in("_id", ids));
+        return mongo.getCollection(mongo.getCollectionName(Room.class)).find(filter)
+                .map(document -> converter.read(Room.class, document)).into(new ArrayList<>());
+    }
+
+    private static List<Object> referenceValues(String id) {
+        return ObjectId.isValid(id) ? List.of(new ObjectId(id), id) : List.of(id);
     }
 
     Room insert(Room room) {

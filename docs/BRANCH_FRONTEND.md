@@ -4,7 +4,7 @@ Owner quản lý chi nhánh tại `/{slug}/dashboard/branches`. Sidebar dùng sl
 
 ## Kiến trúc và API
 
-`BranchManagementPage.tsx` quản lý danh sách, bộ lọc, quota và trạng thái hộp thoại. `BranchDialog.tsx` dùng dialog native để giữ focus khi mở. `BranchForm.tsx` dùng chung cho tạo và sửa, với kiểm tra và dựng payload trong `branchForm.ts`. `branch.ts` khai báo DTO và tái sử dụng `authenticatedRequest` để gửi JWT.
+`BranchManagementPage.tsx` quản lý danh sách, bộ lọc, quota và trạng thái hộp thoại. `BranchDialog.tsx` dùng dialog native để giữ focus khi mở. `BranchForm.tsx` dùng chung cho tạo và sửa, với kiểm tra và dựng payload trong `branchForm.ts`. `branch.ts` khai báo DTO, giữ URL/method của Branch API và dùng `requestEnvelope` chung để gửi JWT, hủy request, áp timeout và đọc response envelope.
 
 | Thao tác | Request | Kết quả |
 | --- | --- | --- |

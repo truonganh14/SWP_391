@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, Button, DataTable, ErrorMessage, Field, formValues, h, money, useAction } from "./ui.js";
+import { api, Button, DataTable, ErrorMessage, Field, formValues, h, money, useAction } from "./ui";
 
 const date = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" });
 const amountHeaders = ["Giao dịch", "Doanh thu", "Tiền mặt", "Chuyển khoản"];

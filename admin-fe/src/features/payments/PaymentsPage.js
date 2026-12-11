@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { api, Button, ErrorMessage, h, Select, useAction } from "./ui.js";
-import { StaffCheckout } from "./staff.js";
-import { Revenue } from "./revenue.js";
-import { DefaultBankSettings } from "./bank.js";
+import { api, Button, ErrorMessage, h, Select, useAction } from "./ui";
+import { StaffCheckout } from "./staff";
+import { Revenue } from "./revenue";
+import { DefaultBankSettings } from "./bank";
 import "./payment.css";
 
 const branchLabels = { checkout: "Chọn chi nhánh", revenue: "Toàn chuỗi" };
