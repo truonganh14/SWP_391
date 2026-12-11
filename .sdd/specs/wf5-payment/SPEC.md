@@ -68,9 +68,9 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR5-2, BR5-4 | `payment/PaymentLifecycleServiceTest#rejectsInsufficientCashAndStaleTotals` |
 | BR5-3, BR5-12 | `payment/PaymentLifecycleServiceTest#calculatesChangeAndPublishesThePaidOrderHandoff`, `table/TableStatusServiceTest#releasesTableAndPublishesAvailableEventOnValidPaymentSucceededContract` |
 | BR5-5 | `payment/PaymentLifecycleServiceTest#keepsAnExistingSettlementOnRetry` |
-| BR5-6 | `payment/PaymentBankServiceTest#prefersBranchBankAndBuildsVietQrWithTheInvoiceAmount`, `branch/BranchBankAccountServiceTest#resolvesCustomInheritedAndNoneWithoutDecryptingCassoToken` |
-| BR5-7 | `branch/BranchBankAccountIntegrationTest#returnsNoneWhenNeitherBranchNorRestaurantHasBankAccount` (tầng tra cứu ngân hàng) |
-| BR5-8 | **CHƯA CÓ TEST** |
+| BR5-6 | `payment/PaymentBankServiceTest#usesEffectiveAccountAndBuildsVietQrWithTheInvoiceAmount`, `branch/BranchBankAccountServiceTest#resolvesCustomInheritedAndNoneWithoutDecryptingCassoToken` |
+| BR5-7 | `payment/PaymentBankServiceTest#failsWhenBranchHasNoReceivingAccount`, `branch/BranchBankAccountIntegrationTest#returnsNoneWhenNeitherBranchNorRestaurantHasBankAccount` |
+| BR5-8 | `payment/PaymentLifecycleServiceTest#generatesTransferCodeWithTheExpectedFormat` |
 | BR5-9 | `payment/PaymentLifecycleServiceTest#rejectsDifferentTransferAmountAndStoresFailure`, `#staffConfirmsTransferWithoutCassoAndStoresTheBankReference` |
 | BR5-10, BR5-11 | `payment/CassoWebhookTest` (2 test) |
 | BR5-13 | `payment/GuestPaymentStatusTest#guestSeesSettledStatusAndCannotReadAnotherSessionsPayment` |

@@ -7,6 +7,7 @@ import com.dineaura.customer.GuestSession;
 import com.dineaura.customer.GuestSessionRepository;
 import com.dineaura.customer.PublicBankAccount;
 import com.dineaura.customer.SessionMutationLock;
+import com.dineaura.order.OrderItemStatus;
 import com.dineaura.realtime.RealtimeNotifier;
 import com.dineaura.realtime.SocketEvents;
 import com.dineaura.realtime.SocketRooms;
@@ -41,7 +42,7 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 @RequiredArgsConstructor
 public class PaymentLifecycleService {
     private static final SecureRandom RANDOM = new SecureRandom();
-    private static final Set<String> READY = Set.of("ready", "served", "completed", "delivered");
+    private static final Set<String> READY = Set.of(OrderItemStatus.READY, OrderItemStatus.SERVED);
     private final PaymentRepository payments;
     private final GuestSessionRepository sessions;
     private final CustomerBillService bills;
@@ -74,8 +75,7 @@ public class PaymentLifecycleService {
     }
 
     private Checkout createOrderCheckout(GuestSession session) {
-        Payment existing = paidForSession(session.getId());
-        if (existing != null) return new Checkout(existing, null, null);
+        if (paidForSession(session.getId()) != null) throw sessionAlreadyPaid();
         Invoice invoice = invoice(session);
         requirePayable(invoice);
 
@@ -104,7 +104,7 @@ public class PaymentLifecycleService {
 
     private Payment settleCash(GuestSession session, String staffId, long received, long expectedTotal) {
         Payment existing = paidForSession(session.getId());
-        if (existing != null) return retryHandoff(existing);
+        if (existing != null) return validateCashRetry(existing, staffId, received, expectedTotal);
         Invoice invoice = invoice(session);
         requirePayable(invoice);
         if (expectedTotal != invoice.total()) throw changed();
@@ -125,9 +125,18 @@ public class PaymentLifecycleService {
             return retryHandoff(payments.insert(payment));
         } catch (DuplicateKeyException e) {
             Payment winner = paidForSession(session.getId());
-            if (winner != null) return retryHandoff(winner);
+            if (winner != null) return validateCashRetry(winner, staffId, received, expectedTotal);
             throw e;
         }
+    }
+
+    private Payment validateCashRetry(Payment paid, String staffId, long received, long expectedTotal) {
+        if (!Payment.METHOD_CASH.equals(paid.getMethod()) || !Objects.equals(paid.getStaffId(), staffId)
+                || !Objects.equals(paid.getCashReceived(), received)
+                || paid.getAmount() == null || paid.getAmount() != expectedTotal) {
+            throw sessionAlreadyPaid();
+        }
+        return retryHandoff(paid);
     }
 
     Payment confirm(Payment payment, long amount, String staffId, String bankReference, String gatewayId) {
@@ -161,13 +170,14 @@ public class PaymentLifecycleService {
             return retryHandoff(payment);
         }
         if (paidForSession(payment.getSessionId()) != null) {
-            throw ApiException.conflict("SESSION_ALREADY_PAID", "Phiên đã có giao dịch thành công.");
+            throw sessionAlreadyPaid();
         }
 
         GuestSession session = sessions.findById(payment.getSessionId()).filter(GuestSession::open)
                 .orElseThrow(PaymentLifecycleService::changed);
         Invoice invoice = invoice(session);
-        if (!invoice.payable() || invoice.total() != amount
+        requirePayable(invoice);
+        if (invoice.total() != amount
                 || (payment.getInvoice() != null && !payment.getInvoice().equals(invoice))) {
             failed(payment, "BILL_CHANGED");
             throw changed();
@@ -257,7 +267,7 @@ public class PaymentLifecycleService {
         return payment;
     }
 
-    private static String transferCode() {
+    static String transferCode() {
         byte[] bytes = new byte[5];
         RANDOM.nextBytes(bytes);
         return "DA" + HexFormat.of().withUpperCase().formatHex(bytes);
@@ -282,5 +292,9 @@ public class PaymentLifecycleService {
 
     private static ApiException changed() {
         return ApiException.conflict("BILL_CHANGED", "Hóa đơn đã thay đổi. Hãy tải lại và đối soát với nhân viên.");
+    }
+
+    private static ApiException sessionAlreadyPaid() {
+        return ApiException.conflict("SESSION_ALREADY_PAID", "Phiên đã có giao dịch thành công.");
     }
 }

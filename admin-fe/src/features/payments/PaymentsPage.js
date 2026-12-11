@@ -17,11 +17,11 @@ function startLoading(run, token, owner, setBranches, setBranch) {
   void run(loadBranches, token, owner, setBranches, setBranch);
 }
 
-function Navigation({ view, setView, owner, canReport }) {
+function PaymentNavigation({ view, setView, owner, canReport }) {
   const checkout = h(Button, { onClick: setView.bind(null, "checkout"), disabled: view === "checkout" }, "Thu tiền");
   const report = h(Button, { onClick: setView.bind(null, "revenue"), disabled: view === "revenue" }, "Doanh thu");
   const bank = h(Button, { onClick: setView.bind(null, "bank"), disabled: view === "bank" }, "Ngân hàng mặc định");
-  return h("nav", { "aria-label": "Nghiệp vụ thanh toán" }, checkout, canReport && report, owner && bank);
+  return h("nav", { className: "wf5-tabs", "aria-label": "Nghiệp vụ thanh toán" }, checkout, canReport && report, owner && bank);
 }
 
 function PaymentScreen({ view, token, branch, owner }) {
@@ -41,13 +41,15 @@ export default function PaymentsPage({ session }) {
 
   useEffect(startLoading.bind(null, run, token, owner, setBranches, setBranch), [token, owner]);
 
-  const navigation = h(Navigation, { view, setView, owner, canReport: owner || session.profile.role === "MANAGER" });
+  const navigation = h(PaymentNavigation, { view, setView, owner, canReport: owner || session.profile.role === "MANAGER" });
   const branchSelect = view !== "bank" && h(Select, {
     label: "Chi nhánh", value: branch, onChange: setBranch, options: branches,
     empty: owner ? branchLabels[view] : undefined, disabled: busy,
   });
   const feedback = h(ErrorMessage, { message: error });
   const screen = !busy && !error && h(PaymentScreen, { view, token, branch, owner });
+  const heading = h("header", { className: "wf5-header" }, h("h1", null, "Thanh toán"), branchSelect);
+  const loading = busy && h("p", { role: "status" }, "Đang tải chi nhánh…");
   return h("section", { className: "surface wf5-payments" },
-    h("h1", null, "Thanh toán"), navigation, branchSelect, feedback, screen);
+    heading, navigation, loading, feedback, screen);
 }

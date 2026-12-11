@@ -4,6 +4,6 @@ Việc còn lại của spec này. Mỗi task: làm một PR, xong thì đổi t
 
 | ID | Việc | Yêu cầu | Ưu tiên | Trạng thái | Xong khi |
 |---|---|---|---|---|---|
-| T501 | Viết test cho BR5-8 | BR5-8 | Thấp | Chưa làm | Test chạy trong `./mvnw test`, dòng truy vết ở SPEC mục 3 trỏ tới test |
+| T501 | Viết test cho BR5-8 | BR5-8 | Thấp | Đã làm | `PaymentLifecycleServiceTest#generatesTransferCodeWithTheExpectedFormat`, truy vết tại SPEC mục 3 |
 
 Ưu tiên lấy từ bảng khoảng trống chung ở [system-arch mục 13.1](../../global/system-arch.md).
