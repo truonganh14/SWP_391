@@ -4,7 +4,7 @@ import {
   formatIpAddress,
   getCategoryMeta,
   getRoleMeta,
-} from "../api/activityService";
+} from "../activityService";
 import type { AuditLogItem } from "../types";
 
 interface Props {
@@ -67,7 +67,7 @@ export default function AuditTrailTable({
         </h3>
         <p>
           {isFilterEmpty
-            ? "Thử thay đổi từ khóa tìm kiếm, danh mục hoặc vai trò."
+            ? "Thử thay đổi từ khóa tìm kiếm, danh mục, vai trò hoặc khoảng thời gian."
             : "Dữ liệu Audit Trail chỉ hiển thị bản ghi thật do máy chủ ghi nhận (chế độ chỉ đọc)."}
         </p>
       </div>

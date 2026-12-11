@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { MenuApiError, menuService } from "../api/menuService";
+import { useCallback, useEffect, useState } from "react";
+import { MenuApiError, menuService } from "../menuService";
 import type {
   DefaultMenuFilter,
   DefaultMenuItem,
   DefaultMenuPayload,
   MenuCategory,
   MenuPagination,
-} from "../api/menuService";
+} from "../menuService";
 
 interface UseMenuManagementParams {
   token: string;
@@ -26,12 +26,6 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
     page: 1,
     limit: 20,
   });
-  const filterRef = useRef(filter);
-  const observedFilter = useRef(filter);
-  const skipFilterReload = useRef(false);
-  useLayoutEffect(() => {
-    filterRef.current = filter;
-  }, [filter]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -60,29 +54,13 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
     setLoading(true);
     setError("");
     try {
-      await Promise.all([loadCategories(signal), loadItems(filterRef.current, signal)]);
+      await Promise.all([loadCategories(signal), loadItems(filter, signal)]);
     } catch (err) {
       handleError(err);
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }, [handleError, loadCategories, loadItems]);
-
-  useEffect(() => {
-    if (observedFilter.current === filter) return;
-    observedFilter.current = filter;
-    if (skipFilterReload.current) {
-      skipFilterReload.current = false;
-      return;
-    }
-    const controller = new AbortController();
-    setLoading(true);
-    setError("");
-    void loadItems(filter, controller.signal).catch(handleError).finally(() => {
-      if (!controller.signal.aborted) setLoading(false);
-    });
-    return () => controller.abort();
-  }, [filter, handleError, loadItems]);
+  }, [filter, handleError, loadCategories, loadItems]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -90,22 +68,12 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
     return () => controller.abort();
   }, [refreshAll]);
 
-  const runAction = async (
-    action: () => Promise<void>,
-    successMessage: string,
-    filterAfterSuccess?: (current: DefaultMenuFilter) => DefaultMenuFilter,
-  ) => {
+  const runAction = async (action: () => Promise<void>, successMessage: string) => {
     setBusy(true);
     setError("");
     try {
       await action();
-      const refreshFilter = filterAfterSuccess?.(filterRef.current);
-      if (refreshFilter) {
-        filterRef.current = refreshFilter;
-        skipFilterReload.current = true;
-        setFilter(refreshFilter);
-      }
-      await Promise.all([loadCategories(), loadItems(refreshFilter ?? filterRef.current)]);
+      await Promise.all([loadCategories(), loadItems(filter)]);
       onNotice(successMessage);
       return true;
     } catch (err) {
@@ -134,9 +102,10 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
   const deleteCategory = (id: string) =>
     runAction(async () => {
       await menuService.deleteCategory(token, id);
-    }, "Đã xóa danh mục.", (current) => current.categoryId === id
-      ? { ...current, categoryId: "", page: 1 }
-      : { ...current });
+      if (filter.categoryId === id) {
+        setFilter((prev) => ({ ...prev, categoryId: "", page: 1 }));
+      }
+    }, "Đã xóa danh mục.");
 
   const createMenuItem = (payload: DefaultMenuPayload) =>
     runAction(async () => {

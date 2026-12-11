@@ -29,8 +29,8 @@ async function load(fetchImpl = globalThis.fetch, env = {}) {
   });
 
   const files = [
-    { key: "../auth", path: "../src/auth.ts" },
-    { key: "./activityService", path: "../src/services/activityService.ts" },
+    { key: "@/shared/auth", path: "../src/shared/auth.ts" },
+    { key: "./activityService", path: "../src/features/activity/activityService.ts" },
   ];
   const modules = new Map();
 

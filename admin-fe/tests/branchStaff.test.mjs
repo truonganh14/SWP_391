@@ -24,13 +24,13 @@ async function load(fetch = globalThis.fetch) {
     );
   }
 
-  await compile("auth", "../src/auth.ts");
-  await compile("restaurant", "../src/restaurant.ts");
-  await compile("branchStaffService", "../src/services/branchStaffService.ts");
+  await compile("auth", "../src/shared/auth.ts");
+  await compile("restaurant", "../src/features/restaurant/restaurant.ts");
+  await compile("branchStaffService", "../src/features/branch-staff/branchStaffService.ts");
 
   const resolver = (specifier) => {
-    if (specifier === "../auth" || specifier === "./auth") return modules.get("auth");
-    if (specifier === "../restaurant" || specifier === "./restaurant") return modules.get("restaurant");
+    if (specifier === "@/shared/auth") return modules.get("auth");
+    if (specifier === "@/features/restaurant/restaurant") return modules.get("restaurant");
     throw new Error(`Unexpected specifier: ${specifier}`);
   };
 

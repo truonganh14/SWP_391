@@ -1,7 +1,7 @@
 import { Eye, EyeOff, ImageOff, Pencil, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { formatVnd } from "../api/menuService";
-import type { DefaultMenuFilter, DefaultMenuItem, MenuPagination } from "../api/menuService";
+import { formatVnd } from "../menuService";
+import type { DefaultMenuFilter, DefaultMenuItem, MenuPagination } from "../menuService";
 
 interface MenuItemTableProps {
   items: DefaultMenuItem[];

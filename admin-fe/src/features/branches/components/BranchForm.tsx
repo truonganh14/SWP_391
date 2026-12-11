@@ -5,7 +5,7 @@ import { days } from "../api/branch";
 import type { Branch, BranchChanges } from "../api/branch";
 import { branchDraft, prepareBranch } from "../branchForm";
 import type { BranchDraft } from "../branchForm";
-import { BusyLabel } from "./BranchDialog";
+import { BusyLabel } from "@/shared/BranchDialog";
 
 export interface BranchRecovery {
   id?: string;

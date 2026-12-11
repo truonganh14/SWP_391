@@ -3,12 +3,13 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createContext, SourceTextModule } from "node:vm";
 import ts from "typescript";
+import { byFileName, srcUrl } from "./srcFiles.mjs";
 
 async function load(fetch = globalThis.fetch) {
-  const context = createContext({ AbortSignal, fetch, Intl, Date, Number, Math, Map, Set, Promise, Array, Object, String, Boolean, Error, URL, URLSearchParams, encodeURIComponent, decodeURIComponent });
+  const context = createContext({ AbortSignal, fetch, Intl, Date, Number, Math, Map, Set, Promise, Array, Object, String, Boolean, Error, URL, encodeURIComponent, decodeURIComponent });
   const modules = new Map();
-  for (const name of ["analytics", "branchAnalytics", "branchDetail", "tableStatus", "tableQr", "roomTable", "branch", "auth", "restaurant"]) {
-    const source = await readFile(new URL(`../src/${name}.ts`, import.meta.url), "utf8");
+  for (const name of ["analytics", "branchDetail", "tableStatus", "tableQr", "roomTable", "branch", "auth", "restaurant"]) {
+    const source = await readFile(srcUrl(name), "utf8");
     const { outputText } = ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
     });
@@ -18,52 +19,15 @@ async function load(fetch = globalThis.fetch) {
     }));
   }
   const module = modules.get("./analytics");
-  await module.link((specifier) => modules.get(specifier));
+  await module.link(byFileName(modules));
   await module.evaluate();
   const branchDetail = modules.get("./branchDetail");
-  await branchDetail.link((specifier) => modules.get(specifier));
+  await branchDetail.link(byFileName(modules));
   await branchDetail.evaluate();
-  const branchAnalytics = modules.get("./branchAnalytics");
-  await branchAnalytics.link((specifier) => modules.get(specifier));
-  await branchAnalytics.evaluate();
-  return { ...module.namespace, ...branchDetail.namespace, ...branchAnalytics.namespace };
+  return { ...module.namespace, ...branchDetail.namespace };
 }
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
-
-test("groups branch revenue across week and month boundaries and fills missing days", async () => {
-  const { groupBranchRevenue } = await load();
-  const report = {
-    from: "2026-11-29",
-    to: "2026-12-02",
-    daily: {
-      "2026-11-28": { revenue: 999, payments: 1 },
-      "2026-11-29": { revenue: 80, payments: 1 },
-      "2026-11-30": { revenue: 120, payments: 2 },
-      "2026-12-02": { revenue: 60, payments: 1 },
-    },
-  };
-  assert.deepEqual(Array.from(groupBranchRevenue(report, "day"), (point) => point.revenue), [80, 120, 0, 60]);
-  assert.deepEqual(Array.from(groupBranchRevenue(report, "week"), ({ key, revenue, orders }) => [key, revenue, orders]),
-    [["2026-11-23", 80, 1], ["2026-11-30", 180, 3]]);
-  assert.deepEqual(Array.from(groupBranchRevenue(report, "month"), (point) => point.revenue), [200, 60]);
-});
-
-test("requests branch reports and exact heatmap dates with authentication", async () => {
-  const requests = [];
-  const { branchAnalyticsService } = await load(async (url, options) => {
-    requests.push([new URL(url), options.headers.Authorization]);
-    return { ok: true, json: async () => ({ success: true, data: [] }) };
-  });
-  const { signal } = new AbortController();
-  await branchAnalyticsService.report("test-token", signal, "branch-1", "30d");
-  await branchAnalyticsService.cellPayments("test-token", signal, "branch-1",
-    { from: "2026-11-11", to: "2026-12-10" }, { dayIndex: 3, hour: 0 });
-  assert.deepEqual(requests.map(([url, token]) => [url.pathname, url.search, token]), [
-    ["/api/payments/branches/branch-1/analytics", "?period=30d", "Bearer test-token"],
-    ["/api/payments/branches/branch-1/analytics/cell-payments", "?from=2026-11-11&to=2026-12-10&dayIndex=3&hour=0", "Bearer test-token"],
-  ]);
-});
 
 test("builds chain and branch analytics routes and matches branch analytics paths", async () => {
   const { chainAnalyticsPath, branchAnalyticsPath, matchBranchDetailPath, branchModuleLabel } = await load();

@@ -7,7 +7,7 @@ import { PNG } from "pngjs";
 import { toBuffer, toString as toQrString } from "qrcode";
 import ts from "typescript";
 
-const source = readFileSync(new URL("../src/tableQr.ts", import.meta.url), "utf8");
+const source = readFileSync(new URL("../src/features/tables/qr/tableQr.ts", import.meta.url), "utf8");
 const { outputText } = ts.transpileModule(source, {
   compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
 });

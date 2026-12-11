@@ -76,11 +76,26 @@ class PaymentLifecycleServiceTest {
     void keepsAnExistingSettlementOnRetry() {
         Payment previous = new Payment();
         previous.setPaymentSuccess(true);
+        previous.setMethod(Payment.METHOD_CASH);
+        previous.setStaffId("staff");
+        previous.setAmount(99_000d);
+        previous.setCashReceived(120_000L);
         when(payments.findFirstBySessionIdAndPaymentSuccessTrueOrderByPaidAtDesc("session"))
                 .thenReturn(Optional.of(previous));
 
         assertThat(service.payCash(session, "staff", 120_000, 99_000)).isSameAs(previous);
+        assertThatExceptionOfType(ApiException.class)
+                .isThrownBy(() -> service.payCash(session, "staff", 130_000, 99_000))
+                .extracting(ApiException::getErrorCode).isEqualTo("SESSION_ALREADY_PAID");
+        assertThatExceptionOfType(ApiException.class)
+                .isThrownBy(() -> service.orderCheckout(session))
+                .extracting(ApiException::getErrorCode).isEqualTo("SESSION_ALREADY_PAID");
         verifyNoInteractions(bills, events);
+    }
+
+    @Test
+    void generatesTransferCodeWithTheExpectedFormat() {
+        assertThat(PaymentLifecycleService.transferCode()).matches("DA[0-9A-F]{10}");
     }
 
     @Test

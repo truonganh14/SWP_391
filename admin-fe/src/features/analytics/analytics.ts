@@ -1,9 +1,8 @@
-import type { AdminProfile } from "../../shared/api/auth";
-import { BranchApiError } from "../branches/api/branch";
-import type { Branch } from "../branches/api/branch";
-import { branchListPath } from "../room-tables/api/roomTable";
-import { tableStatusService } from "../table-status/api/tableStatus";
-import type { TableStatusSnapshot } from "../table-status/api/tableStatus";
+import type { AdminProfile } from "@/shared/auth";
+import { BranchApiError, branchListPath } from "@/features/branches/branch";
+import type { Branch } from "@/features/branches/branch";
+import { tableStatusService } from "@/features/tables/tableStatus";
+import type { TableStatusSnapshot } from "@/features/tables/tableStatus";
 
 export type AnalyticsScope = "chain" | "branch";
 export type AnalyticsPreset = "7d" | "30d" | "this_month" | "custom";
@@ -64,7 +63,7 @@ export interface RevenueTrendData {
 }
 
 export interface TopSellingItem {
-  itemId: string | null;
+  itemId: string;
   name: string;
   quantity: number;
   revenue: number;
@@ -145,7 +144,7 @@ export const ANALYTICS_GROUP_OPTIONS: readonly { key: AnalyticsGroupBy; label: s
 ] as const;
 
 export const HEATMAP_DAYS = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"] as const;
-export const HEATMAP_HOURS = Array.from({ length: 24 }, (_, hour) => hour);
+export const HEATMAP_HOURS = [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22] as const;
 
 export const BRANCH_CHART_COLORS = [
   "#C14618",
@@ -377,31 +376,28 @@ export async function fetchScopeTableSnapshots(
   if (branchIds.length === 0) {
     return { snapshots: [], failedBranchIds: [], unauthorized: false };
   }
+  const results = await Promise.allSettled(
+    branchIds.map(async (branchId) => ({
+      branchId,
+      snapshot: await tableStatusService.snapshot(token, signal, branchId),
+    })),
+  );
+
   const snapshots: TableStatusSnapshot[] = [];
   const failedBranchIds: string[] = [];
   let unauthorized = false;
 
-  for (let start = 0; start < branchIds.length; start += 6) {
-    const batch = branchIds.slice(start, start + 6);
-    const results = await Promise.allSettled(
-      batch.map(async (branchId) => ({
-        branchId,
-        snapshot: await tableStatusService.snapshot(token, signal, branchId),
-      })),
-    );
-
-    results.forEach((result, index) => {
-      if (result.status === "fulfilled") {
-        snapshots.push(result.value.snapshot);
-      } else {
-        const reason = result.reason;
-        if (reason instanceof BranchApiError && reason.status === 401) {
-          unauthorized = true;
-        }
-        failedBranchIds.push(batch[index]);
+  results.forEach((result, index) => {
+    if (result.status === "fulfilled") {
+      snapshots.push(result.value.snapshot);
+    } else {
+      const reason = result.reason;
+      if (reason instanceof BranchApiError && reason.status === 401) {
+        unauthorized = true;
       }
-    });
-  }
+      failedBranchIds.push(branchIds[index]);
+    }
+  });
 
   return { snapshots, failedBranchIds, unauthorized };
 }

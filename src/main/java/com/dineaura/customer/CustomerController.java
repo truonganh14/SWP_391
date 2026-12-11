@@ -32,7 +32,7 @@ import java.util.Map;
 
 /**
  * WF4 - API cho khach tai ban (quet QR, khong dang nhap).
- * Cong khai: auth, restaurants, tables, menu. Can token guest: cart, orders, call-staff, bill, payment.
+ * Cong khai: auth, restaurants (kem ban qua ?tableId=), menu. Can token guest: cart, orders, call-staff, bill, payment.
  */
 @Tag(name = "Customer")
 @RestController
@@ -58,19 +58,16 @@ public class CustomerController {
                         Ids.require(branchId, "branchId"), Ids.require(tableId, "tableId"), req.name()));
     }
 
-    @Operation(summary = "Get current restaurant and branch for customer")
+    @Operation(summary = "Get current restaurant and branch for customer; them ?tableId= de lay ten ban va phong cua khach")
     @GetMapping("/restaurants/{restaurantId}/{branchId}")
     public ResponseEntity<Map<String, Object>> restaurant(@PathVariable String restaurantId,
-                                                          @PathVariable String branchId) {
+                                                          @PathVariable String branchId,
+                                                          @RequestParam(required = false) String tableId) {
         return ApiResponse.ok(customerService.restaurantAndBranch(Ids.require(restaurantId, "restaurantId"),
-                Ids.require(branchId, "branchId")), "Restaurant fetched successfully");
+                Ids.require(branchId, "branchId"),
+                Ids.blank(tableId) ? null : Ids.require(tableId, "tableId")), "Restaurant fetched successfully");
     }
 
-    @Operation(summary = "Get tables for customer (nhom theo phong)")
-    @GetMapping("/tables/{branchId}")
-    public ResponseEntity<Map<String, Object>> tables(@PathVariable String branchId) {
-        return ApiResponse.ok(customerService.tablesByRoom(Ids.require(branchId, "branchId")));
-    }
 
     @Operation(summary = "Get menu for customer")
     @GetMapping("/menu/{restaurantId}/{branchId}")
@@ -149,7 +146,7 @@ public class CustomerController {
                 : ApiResponse.ok(data, "Order items fetched successfully");
     }
 
-    @Operation(summary = "Update order items (chi giam so luong / sua ghi chu mon chua nau)")
+    @Operation(summary = "Update order items: giam so luong / sua ghi chu mon chua nau; quantity = 0 la huy mon (xoa mem)")
     @SecurityRequirement(name = "bearerAuth")
     @PutMapping("/orders/{orderId}")
     public ResponseEntity<Map<String, Object>> updateOrder(@Parameter(hidden = true)
@@ -160,15 +157,6 @@ public class CustomerController {
                 "Order items updated successfully");
     }
 
-    @Operation(summary = "Delete order item")
-    @SecurityRequirement(name = "bearerAuth")
-    @DeleteMapping("/orders/orderItem/{orderItemId}")
-    public ResponseEntity<Map<String, Object>> deleteOrderItem(@Parameter(hidden = true)
-                                                               @RequestAttribute(GuestPrincipal.REQUEST_ATTR) GuestPrincipal guest,
-                                                               @PathVariable String orderItemId) {
-        orderService.deleteItem(guest, Ids.require(orderItemId, "orderItemId"));
-        return ApiResponse.message("Order item deleted successfully");
-    }
 
     @Operation(summary = "Call staff (requestType: WET_TISSUES | REFILL_WATER | GENERAL_ASSISTANCE | CASH_PAYMENT; 1 lan / 60s)")
     @SecurityRequirement(name = "bearerAuth")

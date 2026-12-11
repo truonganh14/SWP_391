@@ -6,7 +6,7 @@ import {
   formatIpAddress,
   getCategoryMeta,
   getRoleMeta,
-} from "../api/activityService";
+} from "../activityService";
 import type { AuditLogChange, AuditLogItem } from "../types";
 
 interface Props {

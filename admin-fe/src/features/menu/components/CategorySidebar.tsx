@@ -1,7 +1,7 @@
 import { Check, Eye, EyeOff, FolderPlus, Pencil, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
-import type { MenuCategory } from "../api/menuService";
+import type { MenuCategory } from "../menuService";
 
 interface CategorySidebarProps {
   categories: MenuCategory[];

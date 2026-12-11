@@ -24,8 +24,8 @@ Chỉ cần nắm 15 file này là giải thích được toàn bộ WF4. Các f
 10. `src/main/java/com/dineaura/order/OrderController.java`: toàn bộ API nhân viên (`/orders`) và bếp (`/kitchen`), phân quyền theo role.
 11. `src/main/java/com/dineaura/order/OrderService.java`: duyệt, sửa, hủy, lịch sử, hàng đợi bếp, đổi trạng thái.
 12. `src/main/java/com/dineaura/order/BranchAccess.java`: chỉ thao tác được chi nhánh của mình.
-13. `admin-fe/src/services/orderService.ts`: hàm gọi API + `useOrderEvents` (socket) + `playBell` (chuông).
-14. `admin-fe/src/pages/StaffOrdersPage.tsx`, `KitchenPage.tsx`, `OrderHistoryPage.tsx`: 3 màn hình.
+13. `admin-fe/src/features/orders/orderService.ts`: hàm gọi API + `useOrderEvents` (socket) + `playBell` (chuông).
+14. `admin-fe/src/features/orders/StaffOrdersPage.tsx`, `KitchenPage.tsx`, `OrderHistoryPage.tsx`: 3 màn hình.
 
 **D. Realtime**
 15. `src/main/java/com/dineaura/order/OrderEvents.java`: nơi duy nhất phát socket khi đơn đổi, gửi cho nhân viên, bếp, quản lý, chủ và khách cùng bàn.
@@ -62,7 +62,7 @@ Khách đặt         Nhân viên duyệt     Bếp bấm            Bếp bấm
 | **Place Order** (giỏ hàng) | `customer-fe/src/features/cart/index.tsx` → `features/home/hooks/usePlaceOrder.ts` → `features/home/services/order.service.ts` | `POST /api/customer/orders/{restaurantId}/{branchId}` | `CustomerController` → `CustomerOrderService.create` → socket `order:create` |
 | **Theo dõi trạng thái món** (tab Orders) | `customer-fe/src/features/orders/index.tsx` → `features/home/components/OrdersView/index.tsx` | `GET /api/customer/orders/{tableId}` | `CustomerOrderService.ordersOfTable` |
 | **Sửa đơn** → nút **−** / ghi chú → **Lưu** | `OrdersView/EditOrderDialog.tsx` | `PUT /api/customer/orders/{orderId}` (chỉ gửi món có thay đổi, chỉ được giảm số lượng) | `CustomerOrderService.updateItems` → socket `order:update` |
-| **Sửa đơn** → nút thùng rác | `OrdersView/EditOrderDialog.tsx` | `DELETE /api/customer/orders/orderItem/{id}` | `CustomerOrderService.deleteItem` → socket `order-item:deleted` |
+| **Sửa đơn** → nút thùng rác | `OrdersView/EditOrderDialog.tsx` | `PUT /api/customer/orders/{orderId}` (số lượng 0) | `CustomerOrderService.updateItems` → món `cancelled` (xoá mềm) → socket `order:update` |
 | **Thanh toán** (phần WF5) | `OrdersView/CheckoutDialog.tsx` | xem WF5 | |
 | Tự cập nhật không cần F5 | `features/home/hooks/useCustomerOrders.ts` nghe danh sách `ORDER_CHANGED_EVENTS` (`customer-socket.service.ts`) | Socket.IO | `OrderEvents.send` gửi vào phòng của phiên khách |
 
@@ -70,9 +70,9 @@ Kiểu dữ liệu đơn ở FE khớp đúng backend: `features/home/services/o
 
 ## 3. Phía nhân viên (admin-fe)
 
-Menu trái → **Đơn Theo Bàn** (`/orders`) – file `admin-fe/src/pages/StaffOrdersPage.tsx`
+Menu trái → **Đơn Theo Bàn** (`/orders`) – file `admin-fe/src/features/orders/StaffOrdersPage.tsx`
 
-| Nút | Hàm gọi (`admin-fe/src/services/orderService.ts`) | API | Backend |
+| Nút | Hàm gọi (`admin-fe/src/features/orders/orderService.ts`) | API | Backend |
 |---|---|---|---|
 | (mở trang) | `orderService.active` | `GET /api/branches/{branchId}/orders/active` | `OrderController.active` → `OrderService.activeOrders` |
 | **Duyệt đơn** | `orderService.confirm` | `PUT /api/branches/{branchId}/orders/{orderId}/confirm` | `OrderService.confirm` → socket `order:confirm` |
@@ -80,9 +80,9 @@ Menu trái → **Đơn Theo Bàn** (`/orders`) – file `admin-fe/src/pages/Staf
 | **Hủy món** | `orderService.cancelItem` | `PUT /api/branches/{branchId}/orders/items/{itemId}/cancel` | `OrderService.cancelItem` → socket `order:cancel` |
 | **Đã mang ra** | `orderService.moveStatus(..., "served")` | `PUT /api/branches/{branchId}/kitchen/items/{itemId}/status` | `OrderService.moveStatus` → socket `order:status` |
 
-Chọn chi nhánh (chủ nhà hàng) + `useWorkingBranch`: `admin-fe/src/components/orders/BranchPicker.tsx`.
+Chọn chi nhánh (chủ nhà hàng) + `useWorkingBranch`: `admin-fe/src/features/orders/components/BranchPicker.tsx`.
 
-Menu trái → **Lịch Sử Đơn** (`/order-history`) – file `admin-fe/src/pages/OrderHistoryPage.tsx`
+Menu trái → **Lịch Sử Đơn** (`/order-history`) – file `admin-fe/src/features/orders/OrderHistoryPage.tsx`
 
 | Thao tác | Hàm gọi | API | Backend |
 |---|---|---|---|
@@ -90,7 +90,7 @@ Menu trái → **Lịch Sử Đơn** (`/order-history`) – file `admin-fe/src/p
 
 ## 4. Màn hình bếp (admin-fe)
 
-Menu trái → **Màn Hình Bếp** (`/kds`) – file `admin-fe/src/pages/KitchenPage.tsx`. Ba cột: Món mới / Đang nấu / Chờ mang ra.
+Menu trái → **Màn Hình Bếp** (`/kds`) – file `admin-fe/src/features/orders/KitchenPage.tsx`. Ba cột: Món mới / Đang nấu / Chờ mang ra.
 
 | Nút | Hàm gọi | API | Backend |
 |---|---|---|---|
@@ -100,7 +100,7 @@ Menu trái → **Màn Hình Bếp** (`/kds`) – file `admin-fe/src/pages/Kitche
 
 ## 5. Realtime và chuông báo
 
-- Kết nối socket + chuông: cuối file `admin-fe/src/services/orderService.ts`
+- Kết nối socket + chuông: cuối file `admin-fe/src/features/orders/orderService.ts`
   - `useOrderEvents(token, onEvent)`: có sự kiện đơn hàng thì trang tải lại danh sách.
   - `playBell()`: chuông 2 tiếng bằng Web Audio. Màn nhân viên reo khi có đơn mới hoặc món xong. Màn bếp reo khi có đơn vừa được duyệt.
 - **Chỗ duy nhất phát sự kiện đơn hàng**: `src/main/java/com/dineaura/order/OrderEvents.java` → `send(event, order, ...)`. Gửi tới nhân viên, bếp, quản lý chi nhánh, chủ nhà hàng và khách cùng bàn. Payload luôn là `{ tableId, orderId, orderItemId?, status? }`.

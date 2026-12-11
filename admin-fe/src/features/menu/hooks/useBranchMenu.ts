@@ -1,27 +1,22 @@
-import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { io } from "socket.io-client";
-import { MenuApiError, menuService, menuSocketUrl } from "../api/menuService";
-import type { BranchMenuFilter, BranchMenuItemView, MenuCategory } from "../api/menuService";
+import { MenuApiError, menuService, menuSocketUrl } from "../menuService";
+import type { BranchMenuFilter, BranchMenuItemView, MenuCategory } from "../menuService";
 
 interface UseBranchMenuParams {
   token: string;
   branchId: string;
-  includeCategories?: boolean;
   onExpired?: () => void;
   onNotice?: (message: string) => void;
 }
 
-export function useBranchMenu({ token, branchId, includeCategories = true, onExpired, onNotice }: UseBranchMenuParams) {
+export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranchMenuParams) {
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [items, setItems] = useState<BranchMenuItemView[]>([]);
   const [filter, setFilter] = useState<BranchMenuFilter>({ search: "", categoryId: "", isVegetarian: "" });
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
-  const activeLoad = useRef<AbortController | null>(null);
-  const categoryScope = useRef<{ token: string; branchId: string } | null>(null);
-  const mutating = useRef(false);
-  const localMutationEvent = useRef<{ menuItemId: string; received: boolean } | null>(null);
 
   const handleError = useCallback((err: unknown) => {
     if (err instanceof DOMException && err.name === "AbortError") return;
@@ -32,71 +27,49 @@ export function useBranchMenu({ token, branchId, includeCategories = true, onExp
     setError(err instanceof Error ? err.message : "Không thể tải thực đơn chi nhánh.");
   }, [onExpired]);
 
-  const loadData = useCallback(async (refreshCategories = false) => {
-    activeLoad.current?.abort();
-    const needsCategories = categoryScope.current?.token !== token || categoryScope.current?.branchId !== branchId;
-    const reloadCategories = includeCategories && (needsCategories || refreshCategories);
-    if (reloadCategories) categoryScope.current = null;
-    if (needsCategories) setCategories([]);
+  const loadData = useCallback(async (signal?: AbortSignal) => {
     if (!branchId) {
       setItems([]);
       setLoading(false);
       return;
     }
-    const controller = new AbortController();
-    activeLoad.current = controller;
-    const { signal } = controller;
     setLoading(true);
+    setError("");
     try {
       const [cats, branchItems] = await Promise.all([
-        reloadCategories ? menuService.listCategories(token, signal) : undefined,
+        menuService.listCategories(token, signal),
         menuService.listBranchMenu(token, branchId, filter, signal),
       ]);
-      if (signal.aborted) return;
-      if (cats) {
-        setCategories(cats);
-        categoryScope.current = { token, branchId };
-      }
+      setCategories(cats);
       setItems(branchItems);
     } catch (err) {
-      if (!signal.aborted) handleError(err);
+      handleError(err);
     } finally {
-      if (!signal.aborted) setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
-  }, [branchId, filter, handleError, includeCategories, token]);
+  }, [branchId, filter, handleError, token]);
 
   useEffect(() => {
-    setItems([]);
-    void loadData();
-    return () => activeLoad.current?.abort();
+    const controller = new AbortController();
+    void loadData(controller.signal);
+    return () => controller.abort();
   }, [loadData]);
-
-  const onSoldOut = useEffectEvent((payload?: { branchId?: string; defaultMenuItemId?: string }) => {
-    if (!payload?.branchId || payload.branchId === branchId) {
-      const mutationEvent = localMutationEvent.current;
-      if (mutationEvent && payload?.defaultMenuItemId === mutationEvent.menuItemId) {
-        mutationEvent.received = true;
-        return;
-      }
-      void loadData();
-    }
-  });
 
   // Realtime KDS / Branch sold-out synchronization (khop SocketEvents.MENU_ITEM_SOLD_OUT)
   useEffect(() => {
     if (!token || !branchId) return;
     const socket = io(menuSocketUrl, { auth: { token } });
-    socket.on("menuItem:soldOut", onSoldOut);
+    socket.on("menuItem:soldOut", (payload?: { branchId?: string }) => {
+      if (!payload?.branchId || payload.branchId === branchId) {
+        void loadData();
+      }
+    });
     return () => {
       socket.disconnect();
     };
-  }, [branchId, token]);
+  }, [branchId, loadData, token]);
 
   const runMutation = async (menuItemId: string, action: () => Promise<void>, successMessage: string) => {
-    if (mutating.current) return false;
-    mutating.current = true;
-    const event = { menuItemId, received: false };
-    localMutationEvent.current = event;
     setBusyId(menuItemId);
     setError("");
     try {
@@ -105,12 +78,9 @@ export function useBranchMenu({ token, branchId, includeCategories = true, onExp
       onNotice?.(successMessage);
       return true;
     } catch (err) {
-      if (event.received) await loadData();
       handleError(err);
       return false;
     } finally {
-      if (localMutationEvent.current === event) localMutationEvent.current = null;
-      mutating.current = false;
       setBusyId(null);
     }
   };
@@ -152,12 +122,7 @@ export function useBranchMenu({ token, branchId, includeCategories = true, onExp
     busyId,
     error,
     clearError: () => setError(""),
-    refresh: () => void loadData(true),
-    assignItem: (menuItemId: string, price: number) => runMutation(
-      menuItemId,
-      () => menuService.assignBranchItem(token, branchId, menuItemId, price),
-      "Đã thêm món vào menu chi nhánh.",
-    ),
+    refresh: () => void loadData(),
     updatePrice,
     resetPrice,
     toggleHidden,

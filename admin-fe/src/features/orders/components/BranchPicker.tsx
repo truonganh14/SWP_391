@@ -1,8 +1,8 @@
 // WF4 - Chon chi nhanh dang lam viec cho cac man don hang / bep.
 // Nhan vien, bep, quan ly: dung chi nhanh duoc gan. Chu nha hang: chon trong danh sach chi nhanh.
 import { useEffect, useState } from "react";
-import type { AdminSession } from "../../../shared/api/auth";
-import { branchService } from "../../branches/api/branch";
+import type { AdminSession } from "@/shared/auth";
+import { branchService } from "@/features/branches/branch";
 
 export function useWorkingBranch(session: AdminSession) {
   const assigned = session.profile.branchId || "";

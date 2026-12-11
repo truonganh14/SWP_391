@@ -1,0 +1,9 @@
+# ADR và RFC
+
+| Mã | Tiêu đề | Trạng thái |
+|---|---|---|
+| [ADR-001](ADR-001-realtime-socketio-va-stomp.md) | Hai kênh realtime: Socket.IO cho đơn hàng, STOMP cho trạng thái bàn | Accepted |
+| [ADR-002](ADR-002-cach-ly-tenant.md) | Cách ly dữ liệu giữa các nhà hàng ở tầng service | Accepted |
+| [ADR-003](ADR-003-dev-qua-cloudflare-tunnel.md) | Quét QR bằng điện thoại khi dev qua một Cloudflare tunnel | Accepted |
+
+**ADR** ghi một quyết định kiến trúc: bối cảnh, phương án đã cân nhắc, quyết định, hệ quả. **RFC** xin ngoại lệ với `global/constitution.md`, cần trưởng nhóm duyệt trước khi làm. Đánh số tăng dần, không dùng lại số.

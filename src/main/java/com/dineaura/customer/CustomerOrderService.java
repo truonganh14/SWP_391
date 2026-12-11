@@ -7,6 +7,7 @@ import com.dineaura.customer.dto.MenuItemView;
 import com.dineaura.customer.dto.UpdateOrderItemsRequest;
 import com.dineaura.order.Order;
 import com.dineaura.order.OrderItem;
+import com.dineaura.order.OrderItemStatus;
 import com.dineaura.order.OrderItemRepository;
 import com.dineaura.order.OrderRepository;
 import com.dineaura.order.OrderEvents;
@@ -158,7 +159,7 @@ public class CustomerOrderService {
         return data;
     }
 
-    /** Khach chi duoc giam so luong / sua ghi chu cua mon chua nau. */
+    /** Khach chi duoc giam so luong / sua ghi chu cua mon chua nau; giam ve 0 la huy mon. */
     public Order updateItems(GuestPrincipal guest, String orderId, UpdateOrderItemsRequest req) {
         return SessionMutationLock.within(guest.sessionId(), () -> {
             requireUnpaidSession(guest);
@@ -187,7 +188,9 @@ public class CustomerOrderService {
                 throw ApiException.badRequest("INVALID_FIELDS", "Quantity for order item " + oi.getId()
                         + " can only be decreased (current: " + oi.getQuantity() + ", requested: " + it.quantity() + ")");
             }
-            if (it.quantity() != null) oi.setQuantity(it.quantity());
+            // So luong 0 = khach huy mon: xoa mem (giu mon voi trang thai cancelled, khong tinh tien), giong nhan vien huy.
+            if (it.quantity() != null && it.quantity() == 0) oi.setStatus(OrderItemStatus.CANCELLED);
+            else if (it.quantity() != null) oi.setQuantity(it.quantity());
             if (it.note() != null) oi.setNote(it.note());
             oi.setUpdatedBy(updatedBy);
             changed.add(oi);
@@ -200,34 +203,6 @@ public class CustomerOrderService {
         return saved;
     }
 
-    public void deleteItem(GuestPrincipal guest, String orderItemId) {
-        SessionMutationLock.within(guest.sessionId(), () -> {
-            requireUnpaidSession(guest);
-            deleteOrderItem(guest, orderItemId);
-            return null;
-        });
-    }
-
-    private void deleteOrderItem(GuestPrincipal guest, String orderItemId) {
-        OrderItem oi = orderItemRepository.findById(orderItemId)
-                .orElseThrow(() -> ApiException.notFound("ORDER_ITEM_NOT_FOUND", "Order item not found"));
-        Order order = orderRepository.findById(oi.getOrderId())
-                .orElseThrow(() -> ApiException.notFound("ORDER_ITEM_NOT_FOUND", "Order item not found"));
-        oi.requireEditable();
-        if (!guest.sessionId().equals(order.getGuestSessionId())) {
-            throw new ApiException(HttpStatus.FORBIDDEN, "NOT_ALLOW_UPDATE",
-                    "Order item cannot be deleted because it is not in your table");
-        }
-        orderItemRepository.delete(oi);
-        List<OrderItem> remain = orderItemRepository.findByOrderId(order.getId());
-        if (remain.isEmpty()) {
-            orderRepository.delete(order);
-        } else {
-            order.recalculate(remain);
-            orderRepository.save(order);
-        }
-        events.send(SocketEvents.ORDER_ITEM_DELETED, order, orderItemId, null);
-    }
 
     /** Ten nguoi dat/sua phai la khach dang ngoi trong phien; moi ten chi kiem tra 1 lan. */
     private String requireGuestName(String sessionId, String name, Set<String> checked) {

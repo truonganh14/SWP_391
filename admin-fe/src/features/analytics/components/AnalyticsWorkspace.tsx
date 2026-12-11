@@ -23,10 +23,10 @@ import type {
   LiveTableOperationsSummary,
   SectionStatus,
 } from "../analytics";
-import { BranchApiError, branchErrorMessage, branchService } from "../../branches/api/branch";
-import type { Branch } from "../../branches/api/branch";
-import type { RestaurantProfile } from "../../restaurant/api/restaurant";
-import type { TableStatusSnapshot } from "../../table-status/api/tableStatus";
+import { BranchApiError, branchErrorMessage, branchService } from "@/features/branches/branch";
+import type { Branch } from "@/features/branches/branch";
+import type { RestaurantProfile } from "@/features/restaurant/restaurant";
+import type { TableStatusSnapshot } from "@/features/tables/tableStatus";
 import BranchComparison from "./BranchComparison";
 import HourHeatmap from "./HourHeatmap";
 import PaymentMixCard from "./PaymentMixCard";

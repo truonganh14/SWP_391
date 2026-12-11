@@ -7,7 +7,6 @@ export const CUSTOMER_SOCKET_EVENTS = {
   orderConfirm: "order:confirm",
   orderCancel: "order:cancel",
   orderStatus: "order:status",
-  orderItemDeleted: "order-item:deleted",
   orderPaid: "order:paid",
 } as const;
 
@@ -18,7 +17,6 @@ export const ORDER_CHANGED_EVENTS = [
   CUSTOMER_SOCKET_EVENTS.orderConfirm,
   CUSTOMER_SOCKET_EVENTS.orderCancel,
   CUSTOMER_SOCKET_EVENTS.orderStatus,
-  CUSTOMER_SOCKET_EVENTS.orderItemDeleted,
 ] as const;
 
 /** Payload su kien thanh toan (WF5). */

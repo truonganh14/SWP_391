@@ -15,13 +15,13 @@ Tài liệu bàn giao cho tính năng **Báo cáo & Thống kê (Analytics & Rep
 
 ### Danh sách file mới & cập nhật (`admin-fe/`)
 
-- Domain & API aggregation: [analytics.ts](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/analytics.ts)
-- Styling (DineAura palette `#FAF7F2`, `#C14618`, `#1A1410`, responsive 1440/1280/1024/768/390px): [analytics.css](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/analytics.css)
+- Domain & API aggregation: [analytics.ts](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/analytics/analytics.ts)
+- Styling (DineAura palette `#FAF7F2`, `#C14618`, `#1A1410`, responsive 1440/1280/1024/768/390px): [analytics.css](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/analytics/analytics.css)
 - Pages:
-  - [AnalyticsPage.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/pages/AnalyticsPage.tsx)
-  - [BranchAnalyticsPage.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/pages/BranchAnalyticsPage.tsx)
-  - [BranchReportsPage.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/pages/BranchReportsPage.tsx) (tái sử dụng `BranchAnalyticsPage`, không trùng chức năng)
-- Components (`admin-fe/src/components/analytics/`):
+  - [AnalyticsPage.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/analytics/AnalyticsPage.tsx)
+  - [BranchAnalyticsPage.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/analytics/BranchAnalyticsPage.tsx)
+  - [BranchReportsPage.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/analytics/BranchReportsPage.tsx) (tái sử dụng `BranchAnalyticsPage`, không trùng chức năng)
+- Components (`admin-fe/src/features/analytics/components/`):
   - `AnalyticsWorkspace.tsx` (Khu vực A: Header & Bộ lọc + điều phối 7 khu vực)
   - `AnalyticsSectionShell.tsx` (Trạng thái Loading Skeleton, Empty, Pending Backend, Error & Retry độc lập cho từng khu vực)
   - `ReportSummaryCards.tsx` (Khu vực B: 4 thẻ tổng quan)
@@ -34,10 +34,10 @@ Tài liệu bàn giao cho tính năng **Báo cáo & Thống kê (Analytics & Rep
   - `BranchComparison.tsx` (Khu vực F: So sánh chi nhánh — chỉ hiển thị ở trang toàn chuỗi khi chọn Toàn chuỗi)
   - `ReportExportDialog.tsx` (Khu vực G: Dialog xuất CSV dữ liệu vận hành WF2 đã xác minh & trạng thái chờ PDF WF5)
 - Routing & Navigation cập nhật:
-  - [App.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/App.tsx)
-  - [branchDetail.ts](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/branchDetail.ts)
-  - [BranchDetailLayout.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/components/BranchDetailLayout.tsx)
-  - [Sidebar.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/components/Sidebar.tsx)
+  - [App.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/app/App.tsx)
+  - [branchDetail.ts](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/branches/branchDetail.ts)
+  - [BranchDetailLayout.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/branches/components/BranchDetailLayout.tsx)
+  - [Sidebar.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/app/Sidebar.tsx)
 
 ---
 

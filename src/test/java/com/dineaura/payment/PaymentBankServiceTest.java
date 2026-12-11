@@ -1,53 +1,51 @@
 package com.dineaura.payment;
 
-import com.dineaura.branch.Branch;
-import com.dineaura.branch.BranchRepository;
+import com.dineaura.branch.BankAccountSource;
+import com.dineaura.branch.BranchBankAccountService;
+import com.dineaura.common.ApiException;
 import com.dineaura.common.BankAccount;
-import com.dineaura.restaurant.DefaultBankAccount;
-import com.dineaura.restaurant.Restaurant;
-import com.dineaura.restaurant.RestaurantRepository;
 import com.dineaura.security.CassoTokenEncryptionService;
 import org.junit.jupiter.api.Test;
 
 import java.net.URI;
-import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import static org.mockito.Mockito.*;
 
 class PaymentBankServiceTest {
-    private final RestaurantRepository restaurants = mock(RestaurantRepository.class);
-    private final BranchRepository branches = mock(BranchRepository.class);
-    private final PaymentBankService service = new PaymentBankService(restaurants, branches,
-            mock(CassoTokenEncryptionService.class));
+    private final BranchBankAccountService banks = mock(BranchBankAccountService.class);
+    private final PaymentBankService service = new PaymentBankService(banks, mock(CassoTokenEncryptionService.class));
 
     @Test
-    void prefersBranchBankAndBuildsVietQrWithTheInvoiceAmount() {
+    void usesEffectiveAccountAndBuildsVietQrWithTheInvoiceAmount() {
         Payment payment = new Payment();
         payment.setRestaurantId("tenant");
         payment.setBranchId("branch");
         payment.setAmount(99_000d);
         payment.setOnlineBankingDescription("DAABCDEF1234");
 
-        Restaurant restaurant = new Restaurant();
-        restaurant.setDefaultBankAccount(account("111111"));
-        Branch branch = new Branch();
-        branch.setRestaurantId("tenant");
-        branch.setCustomBankAccount(account("222222"));
-        when(branches.findById("branch")).thenReturn(Optional.of(branch));
-        when(restaurants.findById("tenant")).thenReturn(Optional.of(restaurant));
+        var account = new BankAccount();
+        account.setBankPin("970436");
+        account.setAccountNumber("222222");
+        when(banks.resolveEffective("tenant", "branch")).thenReturn(
+                new BranchBankAccountService.EffectiveBankAccount("tenant", "branch", BankAccountSource.CUSTOM, account));
 
         URI qr = URI.create(service.qr(payment, service.receivingAccount(payment)));
         assertThat(qr.getPath()).isEqualTo("/image/970436-222222-compact2.svg");
         assertThat(qr.getQuery()).contains("amount=99000", "addInfo=DAABCDEF1234");
-        branch.setCustomBankAccount(null);
-        assertThat(service.receivingAccount(payment).getAccountNumber()).isEqualTo("111111");
     }
 
-    private static DefaultBankAccount account(String number) {
-        var account = new DefaultBankAccount();
-        account.setBankPin("970436");
-        account.setAccountNumber(number);
-        return account;
+    @Test
+    void failsWhenBranchHasNoReceivingAccount() {
+        Payment payment = new Payment();
+        payment.setRestaurantId("tenant");
+        payment.setBranchId("branch");
+        when(banks.resolveEffective("tenant", "branch")).thenReturn(
+                new BranchBankAccountService.EffectiveBankAccount("tenant", "branch", BankAccountSource.NONE, null));
+
+        assertThatExceptionOfType(ApiException.class)
+                .isThrownBy(() -> service.receivingAccount(payment))
+                .extracting(ApiException::getErrorCode).isEqualTo("BANK_NOT_CONFIGURED");
     }
 }

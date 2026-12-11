@@ -30,7 +30,7 @@ class CassoWebhook {
     private static final Pattern HEADER = Pattern.compile("t=([0-9]{13}),\\s*v1=([a-fA-F0-9]{128})");
     private static final Pattern CODE = Pattern.compile("(?<![A-Z0-9])DA[A-F0-9]{10}(?![A-Z0-9])");
     private final ObjectMapper json;
-    private final PaymentRepository payments;
+    private final PaymentQueryService queries;
     private final PaymentLifecycleService lifecycle;
     private final PaymentBankService banks;
 
@@ -53,8 +53,8 @@ class CassoWebhook {
 
         var code = CODE.matcher(data.path("description").asText().toUpperCase(Locale.ROOT));
         if (!code.find()) return ApiResponse.ok(Map.of("status", "ignored"));
-        Payment payment = payments.findFirstByOnlineBankingDescription(code.group()).orElse(null);
-        if (payment == null || !Payment.TYPE_ORDER.equals(payment.getPaymentType())) return ApiResponse.ok(Map.of("status", "ignored"));
+        Payment payment = queries.findTransferByCode(code.group());
+        if (payment == null) return ApiResponse.ok(Map.of("status", "ignored"));
 
         BankAccount account = lifecycle.account(payment);
         verify(signature, body, banks.secret(account));

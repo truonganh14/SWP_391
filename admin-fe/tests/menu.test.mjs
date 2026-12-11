@@ -9,8 +9,8 @@ async function loadMenuService(fetch = globalThis.fetch) {
   const modules = new Map();
 
   for (const [key, relPath] of [
-    ["../auth", "../src/auth.ts"],
-    ["./menuService", "../src/services/menuService.ts"],
+    ["@/shared/auth", "../src/shared/auth.ts"],
+    ["./menuService", "../src/features/menu/menuService.ts"],
   ]) {
     const source = await readFile(new URL(relPath, import.meta.url), "utf8");
     const { outputText } = ts.transpileModule(source, {
@@ -149,11 +149,6 @@ test("menuService branch menu price, reset, hidden and query helpers work cleanl
   assert.equal(calls[4].method, "PUT");
   assert.equal(calls[4].body.clearCustomTaxRate, true);
 
-  await menuService.listUnassignedBranchItems("tok", "b1", AbortSignal.timeout(1000));
-  await menuService.assignBranchItem("tok", "b1", "m1", 60000);
-  assert.deepEqual(calls[5], { url: "http://test.example/api/branches/b1/menu/unassigned", method: "GET", body: undefined });
-  assert.deepEqual(calls[6], { url: "http://test.example/api/branches/b1/menu/m1", method: "POST", body: { customPrice: 60000 } });
-
-  const hookSource = await readFile(new URL("../src/hooks/useBranchMenu.ts", import.meta.url), "utf8");
+  const hookSource = await readFile(new URL("../src/features/menu/hooks/useBranchMenu.ts", import.meta.url), "utf8");
   assert.match(hookSource, /socket\.on\("menuItem:soldOut"/);
 });

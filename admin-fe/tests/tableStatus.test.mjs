@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { createContext, SourceTextModule } from "node:vm";
 import ts from "typescript";
+import { byFileName, srcUrl } from "./srcFiles.mjs";
 
 const plain = (value) => JSON.parse(JSON.stringify(value));
 
@@ -19,7 +20,7 @@ async function load(fetch = globalThis.fetch) {
   });
   const modules = new Map();
   for (const name of ["tableStatusRealtime", "tableStatus", "tableQr", "roomTable", "branch", "auth", "restaurant"]) {
-    const source = await readFile(new URL(`../src/${name}.ts`, import.meta.url), "utf8");
+    const source = await readFile(srcUrl(name), "utf8");
     const { outputText } = ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
     });
@@ -30,9 +31,9 @@ async function load(fetch = globalThis.fetch) {
   }
   const rt = modules.get("./tableStatusRealtime");
   const statusMod = modules.get("./tableStatus");
-  await rt.link((specifier) => modules.get(specifier));
+  await rt.link(byFileName(modules));
   await rt.evaluate();
-  await statusMod.link((specifier) => modules.get(specifier));
+  await statusMod.link(byFileName(modules));
   await statusMod.evaluate();
   return {
     ...rt.namespace,

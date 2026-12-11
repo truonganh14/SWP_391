@@ -2,51 +2,53 @@ import { AlertTriangle, ArrowLeft, Check, Construction, LoaderCircle, X } from "
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, matchPath, Navigate, Route, Routes, useBlocker, useLocation, useNavigate } from "react-router-dom";
-import { InvalidAdminSessionError, readAccessToken, signOut, storeAccessToken, verifyAdminSession } from "../shared/api/auth";
-import type { AdminSession } from "../shared/api/auth";
-import AdminLayout from "../shared/components/AdminLayout";
-import BranchDetailLayout from "./layouts/BranchDetailLayout";
-import UnsavedSettingsDialog from "../shared/components/UnsavedSettingsDialog";
+import { InvalidAdminSessionError, readAccessToken, signOut, storeAccessToken, verifyAdminSession } from "@/shared/auth";
+import type { AdminSession } from "@/shared/auth";
+import AdminLayout from "./AdminLayout";
+import BranchDetailLayout from "@/features/branches/components/BranchDetailLayout";
+import UnsavedSettingsDialog from "@/features/restaurant/components/UnsavedSettingsDialog";
 import { pages } from "./navigation";
 import { canAccessPage, homePathFor } from "./roleAccess";
-import DashboardPage from "../features/dashboard/pages/DashboardPage";
-import LoginPage from "../features/auth/pages/LoginPage";
-import RegisterPage from "../features/auth/pages/RegisterPage";
-import VerifyEmailPage from "../features/auth/pages/VerifyEmailPage";
-import ForgotPasswordPage from "../features/auth/pages/ForgotPasswordPage";
-import ChangePasswordPage from "../features/auth/pages/ChangePasswordPage";
-import AdminDashboardPage from "../features/admin/pages/AdminDashboardPage";
-import AdminRestaurantsPage from "../features/admin/pages/AdminRestaurantsPage";
-import AdminUsersPage from "../features/admin/pages/AdminUsersPage";
-import AdminPlansPage from "../features/admin/pages/AdminPlansPage";
-import CreateRestaurantPage from "../features/restaurant/pages/CreateRestaurantPage";
-import BranchManagementPage from "../features/branches/pages/BranchManagementPage";
-import BranchMenuPage from "../features/menu/pages/BranchMenuPage";
-import MenuManagementPage from "../features/menu/pages/MenuManagementPage";
-import BranchRoomTablePage from "../features/room-tables/pages/BranchRoomTablePage";
-import BranchStaffPage from "../features/staff/pages/BranchStaffPage";
-import AnalyticsPage from "../features/analytics/pages/AnalyticsPage";
-import BranchAnalyticsPage from "../features/analytics/pages/BranchAnalyticsPage";
-import { chainAnalyticsPath } from "../features/analytics/analytics";
-import BranchActivityPage from "../features/activity/pages/BranchActivityPage";
-import BranchSettingsPage from "../features/branch-settings/pages/BranchSettingsPage";
-import TableStatusDiagramPage from "../features/table-status/pages/TableStatusDiagramPage";
-import StaffOrdersPage from "../features/orders/pages/StaffOrdersPage";
-import KitchenPage from "../features/orders/pages/KitchenPage";
-import OrderHistoryPage from "../features/orders/pages/OrderHistoryPage";
-import PaymentsPage from "../features/payments/pages/PaymentsPage";
-import { tablesDiagramPath } from "../features/table-status/api/tableStatus";
+import DashboardPage from "@/features/dashboard/DashboardPage";
+import LoginPage from "@/features/auth/LoginPage";
+import RegisterPage from "@/features/auth/RegisterPage";
+import VerifyEmailPage from "@/features/auth/VerifyEmailPage";
+import ForgotPasswordPage from "@/features/auth/ForgotPasswordPage";
+import ChangePasswordPage from "@/features/auth/ChangePasswordPage";
+import AdminDashboardPage from "@/features/admin/AdminDashboardPage";
+import AdminRestaurantsPage from "@/features/admin/AdminRestaurantsPage";
+import AdminUsersPage from "@/features/admin/AdminUsersPage";
+import AdminPlansPage from "@/features/admin/AdminPlansPage";
+import CreateRestaurantPage from "@/features/restaurant/CreateRestaurantPage";
+import BranchManagementPage from "@/features/branches/BranchManagementPage";
+import BranchMenuPage from "@/features/menu/BranchMenuPage";
+import MenuManagementPage from "@/features/menu/MenuManagementPage";
+import BranchRoomTablePage from "@/features/tables/BranchRoomTablePage";
+import BranchStaffPage from "@/features/branch-staff/BranchStaffPage";
+import BranchReportsPage from "@/features/analytics/BranchReportsPage";
+import AnalyticsPage from "@/features/analytics/AnalyticsPage";
+import BranchAnalyticsPage from "@/features/analytics/BranchAnalyticsPage";
+import { chainAnalyticsPath } from "@/features/analytics/analytics";
+import BranchActivityPage from "@/features/activity/BranchActivityPage";
+import BranchSettingsPage from "@/features/branches/BranchSettingsPage";
+import TableStatusDiagramPage from "@/features/tables/TableStatusDiagramPage";
+import StaffOrdersPage from "@/features/orders/StaffOrdersPage";
+import KitchenPage from "@/features/orders/KitchenPage";
+import OrderHistoryPage from "@/features/orders/OrderHistoryPage";
+import PaymentsPage from "@/features/payments/PaymentsPage.js";
+import { tablesDiagramPath } from "@/features/tables/tableStatus";
 import {
   branchDetailPath, defaultBranchModule, managerBranchDetailRoute,
   matchBranchDetailPath, ownerBranchDetailRoute,
-} from "./routes/branchDetail";
-import { branchListPath, validBranchId } from "../features/room-tables/api/roomTable";
-import type { BranchRecovery } from "../features/branches/components/BranchForm";
-import RestaurantSettingsPage, { SettingsLoading } from "../features/restaurant/pages/RestaurantSettingsPage";
-import { getOwnedRestaurant, RestaurantApiError, restaurantDashboard, restaurantErrorMessage } from "../features/restaurant/api/restaurant";
-import type { RestaurantProfile } from "../features/restaurant/api/restaurant";
-import { changedDraftFields } from "../features/restaurant/restaurantForm";
-import type { SettingsDraft } from "../features/restaurant/restaurantForm";
+} from "@/features/branches/branchDetail";
+import { validBranchId } from "@/features/tables/roomTable";
+import { branchListPath } from "@/features/branches/branch";
+import type { BranchRecovery } from "@/features/branches/components/BranchForm";
+import RestaurantSettingsPage, { SettingsLoading } from "@/features/restaurant/RestaurantSettingsPage";
+import { getOwnedRestaurant, RestaurantApiError, restaurantDashboard, restaurantErrorMessage } from "@/features/restaurant/restaurant";
+import type { RestaurantProfile } from "@/features/restaurant/restaurant";
+import { changedDraftFields } from "@/features/restaurant/restaurantForm";
+import type { SettingsDraft } from "@/features/restaurant/restaurantForm";
 import "../features/restaurant/restaurant.css";
 
 function StatusPage({ title, message, dashboardPath = "/dashboard" }: {
@@ -470,7 +472,7 @@ export default function App() {
       <Route path="rooms-tables" element={<BranchRoomTablePage />} />
       <Route path="staff" element={<BranchStaffPage />} />
       <Route path="analytics" element={<BranchAnalyticsPage />} />
-      <Route path="reports" element={<BranchAnalyticsPage />} />
+      <Route path="reports" element={<BranchReportsPage />} />
       <Route path="activity" element={<BranchActivityPage />} />
       <Route path="settings" element={<BranchSettingsPage />} />
       <Route path="*" element={notFound} />

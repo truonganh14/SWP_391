@@ -4,6 +4,10 @@ Khung dự án ban đầu cho backend DineAura: **Java 17 + Spring Boot 3.3 + Mo
 Đã có sẵn phần nền (cấu hình, bảo mật JWT, định dạng response, xử lý lỗi, Swagger)
 và một module mẫu (`auth`, `user`) để làm theo khi viết chức năng mới.
 
+## Tài liệu đặc tả (SDD)
+
+Dự án làm theo Spec-Driven Development: đọc [`AGENTS.md`](AGENTS.md) và [`.sdd/README.md`](.sdd/README.md) trước. Hợp đồng chung ở `.sdd/global/system-arch.md`, luật bất biến ở `.sdd/global/constitution.md`, spec từng WF ở `.sdd/specs/<wf>/SPEC.md`. Tài liệu tham khảo từng API, màn hình ở `docs/`.
+
 ## Yêu cầu
 
 - JDK 17 trở lên
@@ -164,7 +168,7 @@ Danh sách API backend cũ cần làm tiếp nằm trong `swagger-output.json` c
 - Kết nối: `io(url, { auth: { token } })` với access token nhân viên hoặc `guestToken` của khách.
   Token sai / hết hạn -> `connect_error`; token hết hạn khi đang kết nối thì server tự ngắt.
 - Phòng (`realtime/SocketRooms`): `user:{id}`, `restaurant:{ROLE}:{restaurantId}`, `branch:{ROLE}:{branchId}`, `session:{sessionId}`.
-- Tên sự kiện giữ như backend cũ (`realtime/SocketEvents`): `order:create`, `order:update`, `order-item:deleted`,
+- Tên sự kiện giữ như backend cũ (`realtime/SocketEvents`): `order:create`, `order:update`,
   `staff:call`, `task-notif:created`... Khách gửi `order-item:create` / `order-item:update` để đồng bộ giỏ hàng cùng bàn.
 - Phát sự kiện từ service: inject `RealtimeNotifier` rồi gọi `notifier.emit(SocketEvents.X, data, SocketRooms.branchRole(Role.STAFF, branchId), ...)`.
 

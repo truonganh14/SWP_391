@@ -1,8 +1,8 @@
 import { Link2, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { validateMenuItemInput } from "../api/menuService";
-import type { DefaultMenuItem, DefaultMenuPayload, MenuCategory } from "../api/menuService";
+import { validateMenuItemInput } from "../menuService";
+import type { DefaultMenuItem, DefaultMenuPayload, MenuCategory } from "../menuService";
 
 interface MenuItemDialogProps {
   open: boolean;

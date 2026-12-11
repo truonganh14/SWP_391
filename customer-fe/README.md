@@ -1,131 +1,74 @@
-# fe-base
+# customer-fe: giao diện gọi món cho khách
 
-Base frontend được xây dựng bằng React, TypeScript và Vite. Project cung cấp sẵn phần khung thường dùng cho một ứng dụng web: routing công khai/bảo vệ, quản lý trạng thái đăng nhập bằng Redux Toolkit, cấu hình Axios, kết nối Socket.IO, i18n đa ngôn ngữ và Tailwind CSS.
+Ứng dụng web khách mở bằng cách quét QR tại bàn: nhập tên, xem thực đơn, thêm món vào giỏ chung của bàn, đặt món, theo dõi món, gọi nhân viên và thanh toán. Khách không cần tài khoản; backend cấp `guestToken` gắn với phiên bàn.
 
-## Công nghệ chính
+Quy ước tổ chức thư mục cho cả hai frontend: [`docs/FRONTEND_STRUCTURE.md`](../docs/FRONTEND_STRUCTURE.md).
 
-- React 19 + TypeScript
-- Vite 7
-- React Router DOM 7
-- Redux Toolkit + React Redux
-- Axios
-- Socket.IO Client
-- i18next + react-i18next
-- Tailwind CSS 4
-- shadcn/ui configuration, Radix UI, Lucide React
-- ESLint + Prettier
+## Công nghệ
 
-## Yêu cầu môi trường
+React 19, TypeScript, Vite 7, React Router 7, Axios, Socket.IO Client, i18next (tiếng Việt, tiếng Anh), Tailwind CSS 4, Radix UI, Lucide, react-hot-toast. Yêu cầu Node.js `20.19+` hoặc `22.12+`.
 
-- Node.js `20.19+` hoặc `22.12+`
-- npm
+## Chạy
 
-## Chức năng nền tảng
-
-- Route công khai cho trang đăng nhập.
-- Route bảo vệ cho các trang cần đăng nhập.
-- Kiểm tra JWT hết hạn ở `authSlice` và `ProtectedRoute`.
-- Lưu token và role trong `localStorage`.
-- Axios instance tự gắn Bearer token vào request.
-- Xử lý lỗi 401/403 và điều hướng về `/login`.
-- Hỗ trợ refresh token trong `src/utils/request.ts`.
-- Socket provider tự kết nối khi người dùng đã xác thực.
-- Hook tiện ích để listen/emit Socket.IO event.
-- Cấu hình đa ngôn ngữ tiếng Việt và tiếng Anh.
-- Alias import `@` trỏ tới thư mục `src`.
-
-## Cấu trúc thư mục
-
-```text
-fe-base/
-|-- public/                     # Static assets public
-|-- src/
-|   |-- assets/                 # Tài nguyên tĩnh dùng trong source
-|   |-- components/             # Component dùng lại trong UI
-|   |-- constants/              # Hằng số chung: URL, ENV
-|   |-- contexts/               # React Context, hiện có SocketContext
-|   |-- hooks/                  # Custom hooks
-|   |-- i18n/                   # Cấu hình và file ngôn ngữ
-|   |   `-- locales/
-|   |       |-- en/
-|   |       `-- vi/
-|   |-- layouts/                # Layout dùng cho route/page
-|   |-- lib/                    # Helper dùng chung
-|   |-- pages/                  # Các màn hình chính của ứng dụng
-|   |   |-- home/
-|   |   `-- login/
-|   |-- routes/                 # Khai báo route và route guard
-|   |-- services/               # Service API, Socket.IO
-|   |-- store/                  # Redux store và slices
-|   |-- styles/                 # CSS global, Tailwind theme
-|   |-- types/                  # TypeScript types dùng chung
-|   |-- utils/                  # Utility logic, request wrapper
-|   `-- main.tsx                # Entry point React
-|-- components.json             # Cấu hình shadcn/ui
-|-- eslint.config.js            # Cấu hình ESLint
-|-- index.html                  # HTML entry của Vite
-|-- package.json                # Scripts và dependencies
-|-- tsconfig*.json              # Cấu hình TypeScript
-`-- vite.config.ts              # Cấu hình Vite, React, Tailwind, alias
-```
-
-## Luồng ứng dụng
-
-`src/main.tsx` khởi tạo ứng dụng với `Provider` của Redux, `SocketProvider`, `BrowserRouter`, router chính và `Toaster`.
-
-`src/routes/index.tsx` chia route thành hai nhóm:
-
-- `publicRoutes`: dùng cho màn hình chỉ truy cập khi chưa đăng nhập, ví dụ `/login`.
-- `protectedRoutes`: dùng cho màn hình cần đăng nhập, ví dụ `/`.
-
-`PublicRoute` tự chuyển người dùng đã đăng nhập về trang home. `ProtectedRoute` kiểm tra trạng thái đăng nhập và token; nếu chưa đăng nhập hoặc token hết hạn thì chuyển về trang login.
-
-## Biến môi trường
-
-Tạo file `.env` ở thư mục gốc nếu cần cấu hình API, Socket hoặc môi trường chạy:
-
-```env
-VITE_APP_API=http://localhost:3000/api
-VITE_APP_SOCKET_URL=http://localhost:3000
-VITE_APP_ENV=development
-```
-
-## Cài đặt và chạy project
-
-Cài dependencies:
-
-```bash
+```powershell
 npm install
-```
-
-Chạy môi trường development:
-
-```bash
-npm run dev
-```
-
-Build production:
-
-```bash
+npm run dev      # http://localhost:5173
+npm run lint
 npm run build
 ```
 
-Preview bản build:
+Backend phải chạy ở `http://localhost:3800`. Dev server tự chuyển `/api` và `/socket.io` sang backend (xem `server.proxy` trong `vite.config.ts`; đổi địa chỉ backend bằng biến `BACKEND_URL`). Quét QR bằng điện thoại khi dev: chạy `scripts\qr-tunnel.ps1` ở gốc repo.
 
-```bash
-npm run preview
+## Biến môi trường
+
+Copy `.env.example` thành `.env`:
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `VITE_APP_API` | `/api` | Gốc REST API; để `/api` thì đi qua proxy của dev server |
+| `VITE_APP_SOCKET_URL` | (trống) | Địa chỉ Socket.IO; để trống thì dùng cùng origin |
+| `VITE_APP_ENV` | `development` | Môi trường chạy |
+
+## Cấu trúc thư mục
+
+Chia theo **tính năng** (feature-based): code của một màn nằm chung một thư mục trong `src/features/`; thư mục ở gốc `src/` chỉ chứa thứ dùng chung toàn app.
+
+```text
+src/
+├─ main.tsx                 Khởi động: SocketProvider, BrowserRouter, Toaster, i18n
+├─ routes/index.tsx         Khai báo route (đường dẫn lấy từ constants/url.ts)
+├─ features/
+│  ├─ home/                 Tính năng chính: thực đơn, giỏ, đơn, thanh toán, gọi nhân viên
+│  │  ├─ index.tsx          Trang Home
+│  │  ├─ components/        Mỗi component một thư mục: MenuView, CartView, OrdersView,
+│  │  │                     BillDialog, CallStaffButton, GuestAuthScreen, MenuItemCard…
+│  │  ├─ hooks/             useCart, useCustomerOrders, usePlaceOrder, useCustomerGuestAuth…
+│  │  ├─ services/          Gọi API theo nghiệp vụ: order, cart, bill, payment, menu,
+│  │  │                     customer-auth, customer-socket…
+│  │  ├─ context/           HomeFeatureContext: trạng thái dùng chung giữa các trang khách
+│  │  ├─ layouts/           HomeShell
+│  │  └─ types/ utils/ constants/
+│  ├─ cart/                 Trang /cart (dùng lại component của home)
+│  ├─ orders/               Trang /orders
+│  └─ menu-detail/          Trang chi tiết món
+├─ components/              Dùng chung toàn app: Header, BottomNav
+├─ services/                Hạ tầng: api.ts (Axios, gắn guestToken), socket.ts
+├─ contexts/  hooks/        SocketContext, useSocket
+├─ constants/               env.ts, url.ts, tab.ts
+├─ i18n/                    config.ts, locales/vi, locales/en
+├─ styles/                  index.css (Tailwind)
+└─ types/                   Kiểu dùng chung
 ```
 
-Kiểm tra lint:
+Import trong `src/` dùng alias `@/` (ví dụ `@/features/home/services/order.service`).
 
-```bash
-npm run lint
-```
+**Muốn sửa gì thì mở đâu:**
 
-## Gợi ý phát triển tiếp
-
-- Thêm UI thật cho `src/pages/login` và `src/pages/home`.
-- Bổ sung layout chính trong `src/layouts/DefaultLayout.tsx`, ví dụ navbar, sidebar hoặc container.
-- Tách API theo từng domain trong `src/services`.
-- Chuẩn hóa kiểu dữ liệu response/request trong `src/types`.
-- Hoàn thiện nội dung dịch trong `src/i18n/locales`.
+| Việc | Mở |
+|---|---|
+| Đặt món, sửa / huỷ món của khách | `features/home/hooks/usePlaceOrder.ts`, `features/home/services/order.service.ts`, `features/home/components/OrdersView/` |
+| Giỏ hàng chung của bàn | `features/home/hooks/useCart.ts`, `features/home/services/cart.service.ts` |
+| Thanh toán, hoá đơn | `features/home/components/BillDialog/`, `features/home/services/payment.service.ts`, `bill.service.ts` |
+| Khách nhập tên vào bàn | `features/home/components/GuestAuthScreen/`, `features/home/hooks/useCustomerGuestAuth.ts` |
+| Nhận sự kiện realtime | `features/home/services/customer-socket.service.ts`, `contexts/SocketContext.tsx` |
+| Thêm câu dịch | `i18n/locales/vi`, `i18n/locales/en` |

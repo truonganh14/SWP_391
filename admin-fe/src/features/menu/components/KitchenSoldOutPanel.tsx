@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronUp, Flame, Search } from "lucide-react";
 import { useState } from "react";
 import { useBranchMenu } from "../hooks/useBranchMenu";
-import { formatVnd } from "../api/menuService";
+import { formatVnd } from "../menuService";
 import "../menu.css";
 
 interface KitchenSoldOutPanelProps {
@@ -17,7 +17,6 @@ export default function KitchenSoldOutPanel({ token, branchId }: KitchenSoldOutP
   const { items, filter, setFilter, loading, busyId, error, clearError, toggleSoldOut } = useBranchMenu({
     token,
     branchId,
-    includeCategories: false,
   });
 
   if (!branchId) return null;

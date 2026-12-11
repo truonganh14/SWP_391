@@ -36,30 +36,27 @@ Trên npm 11, chính sách lifecycle script có thể cảnh báo về script c�
 
 ## Cấu trúc
 
+Bản đồ "nghiệp vụ nào nằm ở file nào"và quy ước đặt file: xem [`FRONTEND_STRUCTURE.md`](FRONTEND_STRUCTURE.md) (mục 4).
+
+Các file khung chính:
+
 | Tệp hoặc thư mục | Vai trò |
 | --- | --- |
-| `src/main.tsx` và `src/App.tsx` | Khởi động React, quản lý phiên hiện tại và khai báo route |
-| `src/navigation.ts` | Nguồn chung cho route, tên trang, icon và nhóm điều hướng |
-| `src/components/AdminLayout.tsx` | Khung dùng chung, điểm render `Outlet` và ngăn điều hướng trên mobile |
-| `src/components/Sidebar.tsx` | Logo, vai trò, nhóm menu và nút thu gọn |
-| `src/components/Header.tsx` | Tiêu đề theo route, tìm kiếm, thông báo và hồ sơ |
-| `src/components/Dropdown.tsx` | Điều khiển mở, đóng khi click bên ngoài, di chuyển focus và Escape |
-| `src/pages/` | Dashboard Home và đăng nhập |
-| `src/auth.ts` | Gọi các endpoint xác thực và hồ sơ có sẵn |
-| `src/shared/api/index.ts` | Điểm export chung cho API helpers dùng lại |
+| `src/main.tsx` và `src/app/App.tsx` | Khởi động React, quản lý phiên hiện tại và khai báo route |
+| `src/app/navigation.ts` | Nguồn chung cho route, tên trang, icon và nhóm điều hướng |
+| `src/app/roleAccess.ts` | Vai trò nào được vào trang nào và trang chủ của từng vai trò |
+| `src/app/AdminLayout.tsx` | Khung dùng chung, điểm render `Outlet` và ngăn điều hướng trên mobile |
+| `src/app/Sidebar.tsx` | Logo, vai trò, nhóm menu và nút thu gọn |
+| `src/app/Header.tsx` | Tiêu đề theo route, tìm kiếm, thông báo và hồ sơ |
+| `src/features/<tên>/` | Mỗi nghiệp vụ một thư mục: trang, API, component, CSS |
+| `src/shared/auth.ts` | Gọi các endpoint xác thực, hồ sơ và `authenticatedRequest` cho mọi API cần đăng nhập |
 | `src/styles.css` | Màu thương hiệu, component và bố cục responsive |
 
-### HTTP client dùng chung
-
-`auth.ts` giữ Fetch transport hiện có và cung cấp `authenticatedRequest`, `requestEnvelope` và `requestPayload` cho các adapter nghiệp vụ. Client tập trung ghép `VITE_API_BASE_URL`, JSON request body, Bearer header và kết hợp `AbortSignal` của caller với timeout. `requestEnvelope` xác thực envelope `{ success, data }`; `requestPayload` giữ thêm metadata phân trang như `pagination` và `total`. Các helper nhận lớp lỗi của adapter để giữ cách xử lý lỗi theo feature. Timeout mặc định của envelope helpers là 12 giây; `apiJson` vẫn dùng 15 giây khi caller không truyền signal.
-
-Các adapter vẫn quyết định URL, method, DTO và hành vi nghiệp vụ. `apiJson` trả `null` cho HTTP 204; logout bỏ qua body 204. Không áp envelope parsing cho những request có hợp đồng riêng.
+Import đi ra khỏi thư mục hiện tại có thể dùng alias `@/` (trỏ tới `src/`).
 
 ## Điều hướng và bố cục
 
 `/` chuyển đến `/dashboard`. Dashboard, `/branches`, `/rooms-tables`, `/kds`, `/menu`, `/payment-settings`, `/reports`, `/subscriptions`, `/settings`, `/change-password`, `/seed` và trang 404 dùng chung `AdminLayout`. Các route ngoài Dashboard và đăng nhập hiện dẫn đến trang chờ triển khai. Sidebar lấy mục hoạt động từ URL; Header cập nhật tên trang trong cùng layout.
-
-Trong Branch Detail, route `/reports` và `/analytics` cùng render `BranchAnalyticsPage`; URL và route hiện có được giữ, không cần wrapper trang báo cáo riêng.
 
 Sidebar desktop bắt đầu ở trạng thái mở rộng. Nút ở Sidebar và Header đều thay đổi trạng thái, được lưu bằng khóa `dineaura.admin.sidebar.collapsed`. Dưới 768 px, Sidebar trở thành drawer, hỗ trợ Escape, nút đóng, click lớp phủ và tự đóng khi chọn mục. Lưới Dashboard giảm số cột khi vùng hiển thị thu hẹp. Các mục thu gọn có tên truy cập và tooltip.
 
@@ -91,8 +88,8 @@ Dashboard dùng số 0 và trạng thái trống cho doanh thu, đơn hàng, gi�
 
 ## Thêm trang nghiệp vụ
 
-1. Tạo component trang trong `src/pages/` hoặc một module nghiệp vụ riêng khi phần đó lớn hơn.
-2. Thay placeholder tương ứng bằng route con dưới `AdminLayout` trong `src/App.tsx`. Nếu thêm đường dẫn mới, cập nhật nhóm menu và nhãn trong `src/navigation.ts`.
+1. Tạo trang theo quy ước ở [`FRONTEND_STRUCTURE.md`](FRONTEND_STRUCTURE.md): code mới của một nghiệp vụ đặt chung một thư mục `src/features/<tên>/`.
+2. Thay placeholder tương ứng bằng route con dưới `AdminLayout` trong `src/app/App.tsx`. Nếu thêm đường dẫn mới, cập nhật nhóm menu và nhãn trong `src/app/navigation.ts`.
 3. Xác minh hợp đồng API và quyền trong Swagger, rồi nối service của trang với phiên và thông tin tenant từ backend.
 
 | Nhiệm vụ | Vị trí mở rộng |

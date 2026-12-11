@@ -17,7 +17,8 @@ class GuestPaymentStatusTest {
     void guestSeesSettledStatusAndCannotReadAnotherSessionsPayment() throws Exception {
         var tokens = mock(GuestTokenService.class);
         var payments = mock(PaymentRepository.class);
-        var mvc = MockMvcBuilders.standaloneSetup(new GuestPaymentController(tokens, payments))
+        var queries = new PaymentQueryService(null, null, payments, null);
+        var mvc = MockMvcBuilders.standaloneSetup(new GuestPaymentController(tokens, queries))
                 .setControllerAdvice(new GlobalExceptionHandler()).build();
         var attempt = new Payment();
         attempt.setSessionId("session");
