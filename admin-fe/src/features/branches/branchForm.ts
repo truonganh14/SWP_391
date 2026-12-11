@@ -1,5 +1,5 @@
-import { days } from "./api/branch";
-import type { Branch, BranchChanges, OpeningHour } from "./api/branch";
+import { days } from "./branch";
+import type { Branch, BranchChanges, OpeningHour } from "./branch";
 
 export interface BranchDraft {
   name: string;

@@ -1,8 +1,8 @@
 import { Landmark, Store, Clock3 } from "lucide-react";
 import { useLayoutEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
-import { days } from "../api/branch";
-import type { Branch, BranchChanges } from "../api/branch";
+import { days } from "../branch";
+import type { Branch, BranchChanges } from "../branch";
 import { branchDraft, prepareBranch } from "../branchForm";
 import type { BranchDraft } from "../branchForm";
 import { BusyLabel } from "@/shared/BranchDialog";

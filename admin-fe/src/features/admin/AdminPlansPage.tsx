@@ -1,8 +1,8 @@
 import { Pencil, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
-import AdminDialog, { ConfirmDialog } from "../components/AdminDialog";
-import { adminAction, formatMoney, useAdminData } from "../api/adminApi";
+import AdminDialog, { ConfirmDialog } from "./AdminDialog";
+import { adminAction, formatMoney, useAdminData } from "./adminApi";
 
 export interface Plan {
   id: string; name: string; description: string | null; order: number;

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { generateTableQrBatch } from "../tableQrService";
-import type { QrGeneratedItem, TableQrEntry } from "../types";
+import { generateTableQrBatch } from "@/features/tables/qr/tableQrService";
+import type { QrGeneratedItem, TableQrEntry } from "@/features/tables/qr/types";
 
 export function useQrPrintBatch(entries: TableQrEntry[], unavailable: string) {
   const [items, setItems] = useState<QrGeneratedItem[]>();

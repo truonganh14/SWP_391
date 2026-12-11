@@ -4,8 +4,8 @@ import com.dineaura.branch.Branch;
 import com.dineaura.common.ApiException;
 import com.dineaura.restaurant.Restaurant;
 import com.dineaura.restaurant.RestaurantRepository;
-import com.dineaura.table.Room;
-import com.dineaura.table.RoomRepository;
+import com.dineaura.room.Room;
+import com.dineaura.room.RoomRepository;
 import com.dineaura.table.Table;
 import com.dineaura.table.TableRepository;
 import com.dineaura.realtime.RealtimeNotifier;
@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Cac nghiep vu khach (khong gom dat mon / thanh toan): vao ban, xem nha hang va ban cua minh, goi nhan vien. */
@@ -82,14 +83,16 @@ public class CustomerService {
         data.put("restaurant", r);
         data.put("currentBranch", b);
         if (tableId != null) {
-            data.put("table", tableView(activeTableOf(branchId, tableId)));
+            data.put("table", tableView(restaurantId, branchId, activeTableOf(branchId, tableId)));
         }
         return data;
     }
 
     /** Chi tra ban cua khach (khong lo danh sach moi ban cua chi nhanh). */
-    private Map<String, Object> tableView(Table t) {
-        Room room = t.getRoomId() == null ? null : roomRepository.findById(t.getRoomId()).orElse(null);
+    private Map<String, Object> tableView(String restaurantId, String branchId, Table t) {
+        Room room = t.getRoomId() == null ? null : roomRepository
+                .findByIdsInBranch(restaurantId, branchId, List.of(t.getRoomId()))
+                .stream().findFirst().orElse(null);
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("tableId", t.getId());
         m.put("tableName", t.getName());

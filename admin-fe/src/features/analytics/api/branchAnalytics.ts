@@ -1,7 +1,7 @@
 import { formatDisplayDate, shiftIsoDate } from "../analytics";
 import type { AnalyticsGroupBy, AnalyticsPreset, DateRange, HeatmapCell, RevenueSeriesPoint, TopSellingItem } from "../analytics";
-import { authenticatedRequest } from "../../../shared/api/auth";
-import { BranchApiError } from "../../branches/api/branch";
+import { authenticatedRequest } from "../../../shared/auth";
+import { BranchApiError } from "../../branches/branch";
 
 export interface PaymentTotals {
   revenue: number;

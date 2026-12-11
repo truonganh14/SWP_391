@@ -2,9 +2,9 @@ import { ChevronLeft, ChevronRight, Lock, LockOpen, Search } from "lucide-react"
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
-import AdminDialog, { ConfirmDialog } from "../components/AdminDialog";
-import { adminAction, formatDate, formatMoney, planStateLabels, useAdminData } from "../api/adminApi";
-import type { Page } from "../api/adminApi";
+import AdminDialog, { ConfirmDialog } from "./AdminDialog";
+import { adminAction, formatDate, formatMoney, planStateLabels, useAdminData } from "./adminApi";
+import type { Page } from "./adminApi";
 import type { Plan } from "./AdminPlansPage";
 
 interface RestaurantRow {

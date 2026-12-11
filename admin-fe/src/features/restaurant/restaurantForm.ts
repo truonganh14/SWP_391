@@ -1,4 +1,4 @@
-import type { RestaurantChanges, RestaurantProfile } from "./api/restaurant";
+import type { RestaurantChanges, RestaurantProfile } from "./restaurant";
 
 export function validateRestaurantName(value: string) {
   const length = value.trim().length;

@@ -2,8 +2,8 @@ import {
   Check, Clock3, Copy, Info, LayoutGrid, QrCode, RotateCcw, UsersRound, X,
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { tableStatusLabels } from "../api/tableStatus";
-import type { TableStatusItem } from "../api/tableStatus";
+import { tableStatusLabels } from "../tableStatus";
+import type { TableStatusItem } from "../tableStatus";
 
 const timeFormat = new Intl.DateTimeFormat("vi-VN", {
   hour: "2-digit",
