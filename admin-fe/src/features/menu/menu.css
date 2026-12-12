@@ -426,6 +426,52 @@
   border-radius: 8px;
   object-fit: cover;
   border: 1px solid var(--border);
+  display: block;
+}
+
+.menu-file-input-hidden {
+  display: none;
+}
+
+.menu-upload-hint {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.menu-preview-item {
+  position: relative;
+  display: inline-block;
+}
+
+.menu-preview-remove {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 19px;
+  height: 19px;
+  border-radius: 999px;
+  border: 1px solid #d5b29e;
+  background: #fff;
+  color: #8f221b;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+
+.menu-preview-remove:hover:not(:disabled) {
+  background: #fff1ef;
+  border-color: #c53b31;
+}
+
+.menu-spin {
+  animation: menu-spin 0.9s linear infinite;
+}
+
+@keyframes menu-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .menu-dialog-foot {
