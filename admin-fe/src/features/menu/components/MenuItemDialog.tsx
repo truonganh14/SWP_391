@@ -1,8 +1,8 @@
 import { Link2, Plus, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { FormEvent } from "react";
-import { validateMenuItemInput } from "../menuService";
-import type { DefaultMenuItem, DefaultMenuPayload, MenuCategory } from "../menuService";
+import { validateMenuItemInput } from "../menuValidation";
+import type { DefaultMenuItem, DefaultMenuPayload, MenuCategory } from "../types";
 
 interface MenuItemDialogProps {
   open: boolean;
@@ -32,6 +32,8 @@ export default function MenuItemDialog({
   const [imageUrls, setImageUrls] = useState<string[]>([""]);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  const fallbackCategoryId = defaultCategoryId || categories[0]?._id || "";
+
   useEffect(() => {
     if (!open) return;
     if (editingItem) {
@@ -44,7 +46,7 @@ export default function MenuItemDialog({
       setImageUrls(editingItem.images && editingItem.images.length > 0 ? editingItem.images : [""]);
     } else {
       setName("");
-      setCategoryId(defaultCategoryId || categories[0]?._id || "");
+      setCategoryId(fallbackCategoryId);
       setBasePrice("");
       setCustomTaxRate("");
       setDescription("");
@@ -52,7 +54,7 @@ export default function MenuItemDialog({
       setImageUrls([""]);
     }
     setErrors({});
-  }, [open, editingItem, categories, defaultCategoryId]);
+  }, [open, editingItem, fallbackCategoryId]);
 
   if (!open) return null;
 
@@ -161,7 +163,7 @@ export default function MenuItemDialog({
 
           <div className="menu-field">
             <label htmlFor="dish-veg">Tùy chọn món chay</label>
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 500, paddingTop: 7 }}>
+            <label className="menu-inline-check">
               <input
                 id="dish-veg"
                 type="checkbox"
@@ -186,8 +188,8 @@ export default function MenuItemDialog({
 
           {/* WF3-4: Nhập link ảnh trực tiếp thay cho upload */}
           <div className="menu-field full">
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+            <div className="menu-field-head">
+              <label className="menu-label-icon">
                 <Link2 size={14} aria-hidden="true" />
                 Link ảnh món (URL http/https)
               </label>

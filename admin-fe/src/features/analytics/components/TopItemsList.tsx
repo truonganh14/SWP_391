@@ -22,13 +22,15 @@ export default function TopItemsList({ currency, status, items = [], errorMessag
       icon={<Award size={17} aria-hidden="true" />}
       badge={
         status === "pending_backend"
-          ? <span className="an-badge an-badge-pending">Chờ API WF4</span>
+          ? <span className="an-badge an-badge-pending">Chờ API</span>
           : <span className="an-badge">Top 10</span>
       }
       status={status}
       errorMessage={errorMessage}
-      pendingTitle="Chưa có API thống kê món bán chạy (WF4)"
-      pendingMessage="Backend chưa có endpoint tổng hợp món bán chạy từ đơn hàng đã thanh toán. Không hiển thị danh sách món mẫu."
+      emptyTitle="Chưa có món bán ra trong kỳ"
+      emptyMessage="Không có đơn hàng đã thanh toán nào trong khoảng thời gian đã chọn."
+      pendingTitle="Chưa có dữ liệu món bán chạy"
+      pendingMessage="Không thể tải danh sách món bán chạy từ máy chủ."
       onRetry={onRetry}
     >
       <ol className="an-top-list">

@@ -8,6 +8,7 @@ export const CUSTOMER_SOCKET_EVENTS = {
   orderCancel: "order:cancel",
   orderStatus: "order:status",
   orderPaid: "order:paid",
+  menuItemSoldOut: "menuItem:soldOut",
 } as const;
 
 /** Moi su kien lam don thay doi -> trang Don hang tai lai (xem useCustomerOrders). */

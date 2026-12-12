@@ -10,6 +10,7 @@ async function loadMenuService(fetch = globalThis.fetch) {
 
   for (const [key, relPath] of [
     ["@/shared/auth", "../src/shared/auth.ts"],
+    ["./menuValidation", "../src/features/menu/menuValidation.ts"],
     ["./menuService", "../src/features/menu/menuService.ts"],
   ]) {
     const source = await readFile(new URL(relPath, import.meta.url), "utf8");
@@ -151,4 +152,34 @@ test("menuService branch menu price, reset, hidden and query helpers work cleanl
 
   const hookSource = await readFile(new URL("../src/features/menu/hooks/useBranchMenu.ts", import.meta.url), "utf8");
   assert.match(hookSource, /socket\.on\("menuItem:soldOut"/);
+  assert.match(hookSource, /\}, \[branchId, token\]\);/);
+});
+
+test("menuService.getTopSellingItems routes branch and chain analytics queries cleanly (WF3-14)", async () => {
+  const calls = [];
+  const { menuService, buildTopItemsQuery } = await loadMenuService(async (url, init) => {
+    calls.push({ url, method: init.method });
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        code: 200,
+        success: true,
+        data: { scope: "branch", branchId: "b1", timezone: "Asia/Ho_Chi_Minh", from: "2026-12-01", to: "2026-12-07", items: [] },
+      }),
+    };
+  });
+
+  assert.equal(
+    buildTopItemsQuery({ branchId: "b1", from: "2026-12-01", to: "2026-12-07", limit: 10 }, false),
+    "?from=2026-12-01&to=2026-12-07&limit=10",
+  );
+
+  await menuService.getTopSellingItems("tok", { branchId: "b1", from: "2026-12-01", to: "2026-12-07", limit: 10 });
+  await menuService.getTopSellingItems("tok", { from: "2026-12-01", to: "2026-12-07", limit: 10 });
+
+  assert.equal(calls[0].url, "http://test.example/api/branches/b1/menu/top-items?from=2026-12-01&to=2026-12-07&limit=10");
+  assert.equal(calls[0].method, "GET");
+  assert.equal(calls[1].url, "http://test.example/api/menu/top-items?from=2026-12-01&to=2026-12-07&limit=10");
+  assert.equal(calls[1].method, "GET");
 });

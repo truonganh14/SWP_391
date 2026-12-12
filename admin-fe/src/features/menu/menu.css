@@ -300,6 +300,48 @@
   gap: 6px;
 }
 
+.menu-row-center {
+  align-items: center;
+}
+
+.menu-checkbox-col {
+  width: 30px;
+}
+
+.menu-muted {
+  color: var(--muted);
+}
+
+.menu-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+  padding-top: 7px;
+}
+
+.menu-field-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.menu-label-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.menu-price-cell {
+  display: grid;
+  gap: 4px;
+}
+
+.kds-search-wrap {
+  min-width: 200px;
+}
+
 .menu-pagination {
   display: flex;
   align-items: center;
