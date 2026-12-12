@@ -5,17 +5,19 @@ import com.dineaura.common.tenant.TenantService;
 import com.dineaura.customer.GuestSession;
 import com.dineaura.customer.GuestSessionRepository;
 import com.dineaura.menu.service.MenuAvailabilityService;
+import com.dineaura.menu.service.MenuRealtimePublisher;
 import com.dineaura.menu.service.impl.BranchMenuItemServiceImpl;
+import com.dineaura.menu.service.impl.MenuRealtimePublisherImpl;
 import com.dineaura.realtime.RealtimeNotifier;
 import com.dineaura.realtime.SocketEvents;
 import com.dineaura.security.AuthUser;
 import com.dineaura.user.Role;
 import org.bson.types.ObjectId;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -41,11 +43,24 @@ class BranchMenuItemServiceTest {
     @Mock TenantService tenantService;
     @Mock RealtimeNotifier notifier;
 
-    @InjectMocks BranchMenuItemServiceImpl service;
+    private BranchMenuItemServiceImpl service;
 
     private static final String REST_ID = "65f000000000000000000001";
     private static final String BRANCH_ID = "65f000000000000000000002";
     private static final String ITEM_ID = "65f000000000000000000020";
+
+    @BeforeEach
+    void setUp() {
+        MenuRealtimePublisher realtimePublisher = new MenuRealtimePublisherImpl(guestSessionRepository, notifier);
+        service = new BranchMenuItemServiceImpl(
+                menuAvailabilityService,
+                defaultMenuItemRepository,
+                branchMenuItemRepository,
+                soldOutRepository,
+                tenantService,
+                realtimePublisher
+        );
+    }
 
     @AfterEach
     void clearSecurity() {

@@ -24,6 +24,12 @@ import org.springframework.http.MediaType;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 
 import java.lang.reflect.Method;
 import java.time.Instant;
@@ -174,6 +180,33 @@ class Wf3MenuApiIntegrationTest {
 
     @Test
     void allWf3ControllersDeclarePreAuthorizeGuards() throws NoSuchMethodException {
+        List<Class<?>> controllers = List.of(
+                CategoryController.class,
+                DefaultMenuItemController.class,
+                BranchMenuItemController.class,
+                MenuAnalyticsController.class
+        );
+        int checkedEndpoints = 0;
+        for (Class<?> controller : controllers) {
+            for (Method method : controller.getDeclaredMethods()) {
+                boolean isEndpoint = method.isAnnotationPresent(GetMapping.class)
+                        || method.isAnnotationPresent(PostMapping.class)
+                        || method.isAnnotationPresent(PutMapping.class)
+                        || method.isAnnotationPresent(DeleteMapping.class)
+                        || method.isAnnotationPresent(PatchMapping.class)
+                        || method.isAnnotationPresent(RequestMapping.class);
+                if (isEndpoint) {
+                    checkedEndpoints++;
+                    PreAuthorize guard = method.getAnnotation(PreAuthorize.class);
+                    assertThat(guard)
+                            .as("WF3 endpoint %s#%s must declare @PreAuthorize (SEC-03)", controller.getSimpleName(), method.getName())
+                            .isNotNull();
+                    assertThat(guard.value()).isNotBlank();
+                }
+            }
+        }
+        assertThat(checkedEndpoints).isGreaterThanOrEqualTo(20);
+
         Method createCategory = CategoryController.class.getMethod("create",
                 com.dineaura.menu.dto.CreateCategoryRequest.class);
         assertThat(createCategory.getAnnotation(PreAuthorize.class).value()).isEqualTo("hasRole('OWNER')");

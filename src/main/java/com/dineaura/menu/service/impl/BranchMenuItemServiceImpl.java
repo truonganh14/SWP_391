@@ -4,8 +4,6 @@ import com.dineaura.branch.Branch;
 import com.dineaura.common.ApiException;
 import com.dineaura.common.Ids;
 import com.dineaura.common.tenant.TenantService;
-import com.dineaura.customer.GuestSession;
-import com.dineaura.customer.GuestSessionRepository;
 import com.dineaura.customer.dto.MenuItemView;
 import com.dineaura.menu.BranchMenuItem;
 import com.dineaura.menu.BranchMenuItemRepository;
@@ -16,21 +14,14 @@ import com.dineaura.menu.DefaultMenuItemRepository;
 import com.dineaura.menu.dto.MenuFilter;
 import com.dineaura.menu.service.BranchMenuItemService;
 import com.dineaura.menu.service.MenuAvailabilityService;
-import com.dineaura.realtime.RealtimeNotifier;
-import com.dineaura.realtime.SocketEvents;
-import com.dineaura.realtime.SocketRooms;
+import com.dineaura.menu.service.MenuBusinessDay;
+import com.dineaura.menu.service.MenuRealtimePublisher;
 import com.dineaura.security.CurrentUser;
-import com.dineaura.user.Role;
 import lombok.RequiredArgsConstructor;
 import org.bson.types.ObjectId;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
-import java.time.LocalDate;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 /**
  * WF3-8 & WF3-10: Implements branch menu pricing, hide/show toggle, and realtime KDS sold-out state.
@@ -43,9 +34,8 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
     private final DefaultMenuItemRepository defaultMenuItemRepository;
     private final BranchMenuItemRepository branchMenuItemRepository;
     private final BranchMenuItemSoldOutRepository soldOutRepository;
-    private final GuestSessionRepository guestSessionRepository;
     private final TenantService tenantService;
-    private final RealtimeNotifier notifier;
+    private final MenuRealtimePublisher realtimePublisher;
 
     @Override
     public List<MenuItemView> listBranchMenu(String branchId, MenuFilter filter) {
@@ -86,7 +76,7 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
         branchItem.setHidden(hidden);
         branchItem = branchMenuItemRepository.save(branchItem);
 
-        emitMenuStatus(branch.getRestaurantId(), branch.getId(), defaultItem, null, hidden);
+        realtimePublisher.publishMenuStatusChange(branch.getRestaurantId(), branch.getId(), defaultItem, null, hidden);
         return branchItem;
     }
 
@@ -95,18 +85,17 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
         Branch branch = requireBranchWithKitchen(branchId);
         DefaultMenuItem defaultItem = requireOwnedItem(defaultMenuItemId, branch.getRestaurantId());
 
-        LocalDate today = LocalDate.now(MenuAvailabilityServiceImpl.BUSINESS_ZONE);
-        Instant startOfDay = today.atStartOfDay(MenuAvailabilityServiceImpl.BUSINESS_ZONE).toInstant();
-        Instant endOfDay = today.plusDays(1).atStartOfDay(MenuAvailabilityServiceImpl.BUSINESS_ZONE).toInstant();
+        MenuBusinessDay.Window todayWindow = MenuBusinessDay.today();
 
         List<BranchMenuItemSoldOut> existing = soldOutRepository.findAllForDay(
-                new ObjectId(branch.getId()), new ObjectId(defaultItem.getId()), startOfDay, endOfDay);
+                new ObjectId(branch.getId()), new ObjectId(defaultItem.getId()),
+                todayWindow.start(), todayWindow.end());
         BranchMenuItemSoldOut record;
         if (existing.isEmpty()) {
             BranchMenuItemSoldOut created = new BranchMenuItemSoldOut();
             created.setBranchId(branch.getId());
             created.setDefaultMenuItemId(defaultItem.getId());
-            created.setBusinessDay(startOfDay);
+            created.setBusinessDay(todayWindow.start());
             created.setIsSoldOut(isSoldOut);
             record = soldOutRepository.save(created);
         } else {
@@ -114,7 +103,7 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
             record = soldOutRepository.saveAll(existing).get(0);
         }
 
-        emitMenuStatus(branch.getRestaurantId(), branch.getId(), defaultItem, isSoldOut, null);
+        realtimePublisher.publishMenuStatusChange(branch.getRestaurantId(), branch.getId(), defaultItem, isSoldOut, null);
         return record;
     }
 
@@ -141,26 +130,5 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
         String validId = Ids.require(defaultMenuItemId, "defaultMenuItemId");
         return defaultMenuItemRepository.findByIdAndRestaurantIdAndIsDeletedNot(validId, restaurantId, true)
                 .orElseThrow(() -> ApiException.notFound("MENU_ITEM_NOT_FOUND", "Menu Item not found"));
-    }
-
-    private void emitMenuStatus(String restaurantId, String branchId, DefaultMenuItem item,
-                                Boolean isSoldOut, Boolean isHidden) {
-        Map<String, Object> payload = new LinkedHashMap<>();
-        payload.put("restaurantId", restaurantId);
-        payload.put("branchId", branchId);
-        payload.put("defaultMenuItemId", item.getId());
-        payload.put("name", item.getName());
-        if (isSoldOut != null) payload.put("isSoldOut", isSoldOut);
-        if (isHidden != null) payload.put("hidden", isHidden);
-
-        List<String> rooms = new ArrayList<>();
-        rooms.add(SocketRooms.branchRole(Role.KDS, branchId));
-        rooms.add(SocketRooms.branchRole(Role.STAFF, branchId));
-        rooms.add(SocketRooms.branchRole(Role.MANAGER, branchId));
-        rooms.add(SocketRooms.restaurantRole(Role.OWNER, restaurantId));
-        for (GuestSession session : guestSessionRepository.findByBranchIdAndEndedAtIsNull(branchId)) {
-            rooms.add(SocketRooms.session(session.getId()));
-        }
-        notifier.emit(SocketEvents.MENU_ITEM_SOLD_OUT, payload, rooms);
     }
 }
