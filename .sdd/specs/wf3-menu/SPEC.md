@@ -57,7 +57,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR3-4 | `menu/DefaultMenuItemServiceTest#createRejectsDuplicateDishName_R002a` |
 | BR3-5 | `menu/CategoryServiceTest#deleteBlockedWhenCategoryHasItems` |
 | BR3-6 | `menu/BranchMenuItemServiceTest#soldOutAllowsKdsUserAndEmitsRealtimeToKdsStaffManagerOwnerAndOpenSessions_KDS03` |
-| BR3-7, BR3-8 | **CHƯA CÓ TEST** (chặn đặt món hết) |
+| BR3-7, BR3-8 | `menu/SoldOutOrderBlockingTest` (5 test: giữ món hết trên menu khách, chặn thêm giỏ hàng, chặn đặt đơn và kiểm `checkOrderableItem` trả `MENU_ITEM_SOLD_OUT`) |
 | BR3-9 | `order/OrderRulesTest#orderTotalSkipsCancelledItemsAndAddsTax` (tính từ ảnh chụp giá) |
 | BR3-10, BR3-11 | `menu/MenuAnalyticsServiceTest` (3 test) |
 
