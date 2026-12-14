@@ -1,4 +1,4 @@
-import { Building2, CircleCheck, Ellipsis, LayoutGrid, Plus, QrCode, Search, UsersRound } from "lucide-react";
+import { Building2, CircleCheck, CircleX, Ellipsis, LayoutGrid, Plus, QrCode, Search, UsersRound } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { BranchApiError, branchErrorMessage } from "@/features/branches/branch";
@@ -22,10 +22,12 @@ function Summary({ rooms, active, statuses }: { rooms: RoomWithTables[]; active:
   const operating = rooms.reduce((total, room) => total + room.tables.filter((table) => tableOperates(room, table, active)).length, 0);
   const available = statuses?.summary.available ?? rooms.reduce((total, room) => total + room.tables.filter((table) => tableIsFree(room, table, active)).length, 0);
   const occupied = statuses?.summary.occupied;
+  const unavailable = statuses?.summary.unavailable;
   const stats = [
     { title: "Tổng số bàn", icon: LayoutGrid, value: all.length, note: `${operating} đang hoạt động`, tone: "total" },
     { title: "Đang có khách", icon: UsersRound, value: occupied, note: occupied == null ? "Đang tải trạng thái bàn" : "Bàn đang phục vụ", tone: "occupied" },
     { title: "Đang trống", icon: CircleCheck, value: available, note: "Bàn sẵn sàng phục vụ", tone: "free" },
+    { title: "Không khả dụng", icon: CircleX, value: unavailable, note: unavailable == null ? "Đang tải trạng thái bàn" : "Bàn đang giữ", tone: "unavailable" },
   ];
   return <div className="branch-summary room-table-summary">
     {stats.map(({ title, icon: Icon, value, note, tone }) => <section className={`surface branch-stat rt-stat-${tone}`} key={title}>

@@ -1,8 +1,9 @@
 import { AlertTriangle, Download, FileSpreadsheet, FileText, LoaderCircle, X } from "lucide-react";
 import { useState } from "react";
-import { ANALYTICS_GROUP_OPTIONS, buildOperationalCsv, formatDisplayDate } from "../analytics";
+import { ANALYTICS_GROUP_OPTIONS, buildAnalyticsCsv, formatDisplayDate } from "../analytics";
 import type {
   AnalyticsGroupBy, BranchComparisonItem, BranchOverviewSummary, DateRange, LiveTableOperationsSummary,
+  PaymentMixData, RevenueTrendData, TopSellingItem,
 } from "../analytics";
 
 type ExportFormat = "csv" | "pdf";
@@ -15,6 +16,16 @@ interface Props {
   groupBy: AnalyticsGroupBy;
   timezone: string;
   currency: string;
+  financialData?: {
+    revenueInRange: number;
+    revenueChangePercent: number | null;
+    paymentsInRange: number;
+    ordersChangePercent: number | null;
+    averageOrderValue: number;
+  } | null;
+  revenueTrendData?: RevenueTrendData | null;
+  topItems?: readonly TopSellingItem[];
+  paymentMixData?: PaymentMixData | null;
   branchSummary?: BranchOverviewSummary | null;
   tableSummary?: LiveTableOperationsSummary | null;
   branchItems?: readonly BranchComparisonItem[];
@@ -30,6 +41,10 @@ export default function ReportExportDialog({
   groupBy,
   timezone,
   currency,
+  financialData,
+  revenueTrendData,
+  topItems,
+  paymentMixData,
   branchSummary,
   tableSummary,
   branchItems,
@@ -59,12 +74,16 @@ export default function ReportExportDialog({
         return;
       }
 
-      const csv = buildOperationalCsv({
+      const csv = buildAnalyticsCsv({
         scopeLabel,
         dateRange,
         groupBy,
         timezone,
         currency,
+        financialData,
+        revenueTrendData,
+        topItems,
+        paymentMixData,
         branchSummary,
         tableSummary,
         branchItems,
@@ -80,7 +99,7 @@ export default function ReportExportDialog({
       document.body.removeChild(anchor);
       URL.revokeObjectURL(url);
 
-      onExported?.("Đã xuất file CSV dữ liệu vận hành đã xác minh.");
+      onExported?.("Đã xuất dữ liệu báo cáo hiện có thành CSV, có thể mở bằng Excel.");
       onClose();
     } catch {
       setError("Không thể tạo file xuất báo cáo. Vui lòng thử lại.");
@@ -121,7 +140,7 @@ export default function ReportExportDialog({
             <strong style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <FileSpreadsheet size={16} aria-hidden="true" /> Excel / CSV
             </strong>
-            <span className="an-subtitle">Xuất bảng dữ liệu vận hành WF2 đã xác minh (UTF-8 CSV).</span>
+            <span className="an-subtitle">Xuất các số liệu doanh thu, giao dịch, món bán chạy, thanh toán và vận hành thành CSV mở được bằng Excel.</span>
           </button>
 
           <button
