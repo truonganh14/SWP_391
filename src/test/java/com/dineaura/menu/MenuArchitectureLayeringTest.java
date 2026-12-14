@@ -20,9 +20,10 @@ class MenuArchitectureLayeringTest {
     void controllersNeverAccessRepositoriesOrMongoTemplateDirectly() throws IOException {
         for (Path file : listJavaFiles(MENU_ROOT.resolve("controller"))) {
             String src = Files.readString(file);
-            assertThat(src).as("Controller %s must not reference Repository", file.getFileName())
+            assertThat(src).as("Controller %s must not reference Repository or service impl", file.getFileName())
                     .doesNotContain("Repository")
-                    .doesNotContain("MongoTemplate");
+                    .doesNotContain("MongoTemplate")
+                    .doesNotContain("com.dineaura.menu.service.impl");
         }
     }
 
@@ -49,6 +50,25 @@ class MenuArchitectureLayeringTest {
             assertThat(src).as("Repository %s must not depend on service or controller layer", file.getFileName())
                     .doesNotContain("com.dineaura.menu.controller")
                     .doesNotContain("com.dineaura.menu.service");
+        }
+    }
+
+    @Test
+    void serviceImplementationsDependOnAbstractionsNotOtherImpls() throws IOException {
+        List<Path> implFiles = listJavaFiles(MENU_ROOT.resolve("service/impl"));
+        List<String> implClassNames = implFiles.stream()
+                .map(p -> p.getFileName().toString().replace(".java", ""))
+                .toList();
+        for (Path file : implFiles) {
+            String ownName = file.getFileName().toString().replace(".java", "");
+            String src = Files.readString(file);
+            for (String other : implClassNames) {
+                if (!other.equals(ownName)) {
+                    assertThat(src)
+                            .as("Service impl %s must depend on interface rather than concrete %s (DIP)", ownName, other)
+                            .doesNotContain(other);
+                }
+            }
         }
     }
 

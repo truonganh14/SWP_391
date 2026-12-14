@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { MenuApiError, menuService, menuSocketUrl } from "../menuService";
-import type { BranchMenuFilter, BranchMenuItemView, DefaultMenuItem, MenuCategory } from "../menuService";
+import type { BranchMenuFilter, BranchMenuItemView, DefaultMenuItem, MenuCategory } from "../types";
 
 interface UseBranchMenuParams {
   token: string;
@@ -33,7 +33,15 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
     setError(err instanceof Error ? err.message : "Không thể tải thực đơn chi nhánh.");
   }, [onExpired]);
 
-  const loadData = useCallback(async (signal?: AbortSignal) => {
+  const loadCategories = useCallback(async (signal?: AbortSignal) => {
+    try {
+      setCategories(await menuService.listCategories(token, signal));
+    } catch (err) {
+      handleError(err);
+    }
+  }, [handleError, token]);
+
+  const loadItems = useCallback(async (signal?: AbortSignal) => {
     if (!branchId) {
       setItems([]);
       setLoading(false);
@@ -42,12 +50,7 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
     setLoading(true);
     setError("");
     try {
-      const [cats, branchItems] = await Promise.all([
-        menuService.listCategories(token, signal),
-        menuService.listBranchMenu(token, branchId, filter, signal),
-      ]);
-      setCategories(cats);
-      setItems(branchItems);
+      setItems(await menuService.listBranchMenu(token, branchId, filter, signal));
     } catch (err) {
       handleError(err);
     } finally {
@@ -68,32 +71,36 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
     }
   }, [branchId, handleError, token]);
 
+  const loadItemsRef = useRef(loadItems);
+  loadItemsRef.current = loadItems;
+
   useEffect(() => {
     const controller = new AbortController();
-    void loadData(controller.signal);
+    void loadCategories(controller.signal);
     return () => controller.abort();
-  }, [loadData]);
+  }, [loadCategories]);
 
-  // Realtime KDS / Branch sold-out synchronization (khop SocketEvents.MENU_ITEM_SOLD_OUT)
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadItems(controller.signal);
+    return () => controller.abort();
+  }, [loadItems]);
+
   useEffect(() => {
     if (!token || !branchId) return;
     const socket = io(menuSocketUrl, { auth: { token } });
     socket.on("menuItem:soldOut", (payload?: { branchId?: string }) => {
-      if (!payload?.branchId || payload.branchId === branchId) {
-        void loadData();
-      }
+      if (!payload?.branchId || payload.branchId === branchId) void loadItemsRef.current();
     });
-    return () => {
-      socket.disconnect();
-    };
-  }, [branchId, loadData, token]);
+    return () => { socket.disconnect(); };
+  }, [branchId, token]);
 
   const runMutation = async (menuItemId: string, action: () => Promise<void>, successMessage: string) => {
     setBusyId(menuItemId);
     setError("");
     try {
       await action();
-      await loadData();
+      await loadItems();
       onNotice?.(successMessage);
       return true;
     } catch (err) {
@@ -104,43 +111,39 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
     }
   };
 
-  const updatePrice = (menuItemId: string, customPrice: number) =>
-    runMutation(
-      menuItemId,
-      () => menuService.updateBranchPrice(token, branchId, menuItemId, customPrice),
-      "Đã cập nhật giá riêng cho chi nhánh.",
-    );
+  const updatePrice = (menuItemId: string, customPrice: number) => runMutation(
+    menuItemId,
+    () => menuService.updateBranchPrice(token, branchId, menuItemId, customPrice),
+    "Đã cập nhật giá riêng cho chi nhánh.",
+  );
 
   const assignItem = async (menuItemId: string, customPrice: number) => {
-    const ok = await runMutation(
+    const assigned = await runMutation(
       menuItemId,
       () => menuService.assignBranchMenuItem(token, branchId, menuItemId, customPrice),
       "Đã thêm món vào menu chi nhánh.",
     );
-    if (ok) await loadUnassignedItems();
-    return ok;
+    if (assigned) await loadUnassignedItems();
+    return assigned;
   };
 
-  const resetPrice = (menuItemId: string) =>
-    runMutation(
-      menuItemId,
-      () => menuService.resetBranchPrice(token, branchId, menuItemId),
-      "Đã khôi phục về giá gốc toàn chuỗi.",
-    );
+  const resetPrice = (menuItemId: string) => runMutation(
+    menuItemId,
+    () => menuService.resetBranchPrice(token, branchId, menuItemId),
+    "Đã khôi phục về giá gốc toàn chuỗi.",
+  );
 
-  const toggleHidden = (item: BranchMenuItemView) =>
-    runMutation(
-      item._id,
-      () => menuService.updateBranchHidden(token, branchId, item._id, !item.hidden),
-      item.hidden ? `Đã hiển thị lại "${item.name}".` : `Đã ẩn "${item.name}" tại chi nhánh.`,
-    );
+  const toggleHidden = (item: BranchMenuItemView) => runMutation(
+    item._id,
+    () => menuService.updateBranchHidden(token, branchId, item._id, !item.hidden),
+    item.hidden ? `Đã hiển thị lại "${item.name}".` : `Đã ẩn "${item.name}" tại chi nhánh.`,
+  );
 
-  const toggleSoldOut = (item: BranchMenuItemView) =>
-    runMutation(
-      item._id,
-      () => menuService.updateBranchSoldOut(token, branchId, item._id, !item.isSoldOut),
-      item.isSoldOut ? `Đã mở bán lại "${item.name}".` : `Đã báo hết món "${item.name}" trong ngày.`,
-    );
+  const toggleSoldOut = (item: BranchMenuItemView) => runMutation(
+    item._id,
+    () => menuService.updateBranchSoldOut(token, branchId, item._id, !item.isSoldOut),
+    item.isSoldOut ? `Đã mở bán lại "${item.name}".` : `Đã báo hết món "${item.name}" trong ngày.`,
+  );
 
   return {
     categories,
@@ -153,7 +156,7 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
     busyId,
     error,
     clearError: () => setError(""),
-    refresh: () => void loadData(),
+    refresh: () => void Promise.all([loadCategories(), loadItems()]),
     loadUnassignedItems,
     assignItem,
     updatePrice,

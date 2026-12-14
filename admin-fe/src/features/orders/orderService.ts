@@ -16,6 +16,11 @@ export interface OrderItem {
   note?: string | null;
   status: ItemStatus;
   createdBy?: string;
+  updatedBy?: string | null;
+  createdAt?: string | null;
+  updatedAt?: string | null;
+  /** Luc khach bam "Da nhan" (BR4-21). */
+  receivedAt?: string | null;
 }
 
 export interface OrderCard {
@@ -38,6 +43,25 @@ export interface KitchenTicket {
   note?: string | null;
   status: ItemStatus;
   orderedAt: string;
+}
+
+/** Chi tiet 1 don o man Lich su don (BR4-20). */
+export interface OrderDetail extends OrderCard {
+  subtotal: number;
+  taxAmount: number;
+  guests: string[];
+}
+
+/** Bo loc lich su don; de trong = khong loc. */
+export interface HistoryFilter {
+  tableId?: string;
+  paid?: "" | "true" | "false";
+  guest?: string;
+}
+
+export interface TableOption {
+  id: string;
+  name: string;
 }
 
 export interface HistoryPage {
@@ -87,9 +111,25 @@ export const orderService = {
     call<OrderCard>(token, `${orders(branchId)}/items/${itemId}/cancel`, "PUT"),
 
   // --- Man "Lich su don" ---
-  async history(token: string, branchId: string, date: string, page: number): Promise<HistoryPage> {
-    const json = await request(token, `${orders(branchId)}?date=${date}&page=${page}&limit=20`);
+  async history(token: string, branchId: string, date: string, page: number,
+    filter: HistoryFilter = {}): Promise<HistoryPage> {
+    const query = new URLSearchParams({ date, page: String(page), limit: "20" });
+    if (filter.tableId) query.set("tableId", filter.tableId);
+    if (filter.paid) query.set("paid", filter.paid);
+    if (filter.guest?.trim()) query.set("guest", filter.guest.trim());
+    const json = await request(token, `${orders(branchId)}?${query}`);
     return { orders: json.data, totalPages: json.pagination.totalPages };
+  },
+  detail: (token: string, branchId: string, orderId: string) =>
+    call<OrderDetail>(token, `${orders(branchId)}/${orderId}`),
+  /** Danh sach ban cua chi nhanh cho o loc (API cua WF2: GET /api/tables/?branchId=). */
+  async tables(token: string, branchId: string): Promise<TableOption[]> {
+    const groups = await call<{ tables: { id?: string; _id?: string; name: string }[] }[]>(
+      token, `/api/tables/?branchId=${encodeURIComponent(branchId)}`);
+    return groups.flatMap((group) => group.tables)
+      .map((table) => ({ id: table.id ?? table._id ?? "", name: table.name }))
+      .filter((table) => table.id)
+      .sort((a, b) => a.name.localeCompare(b.name, "vi", { numeric: true }));
   },
 
   // --- Man hinh bep ---

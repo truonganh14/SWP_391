@@ -1,13 +1,16 @@
 // WF4 - Trang "Don hang" cua khach: theo doi trang thai tung mon (realtime), sua don, mo thanh toan.
 // Du lieu va cac ham goi API duoc truyen tu features/orders/index.tsx.
-import { ArrowRight, ChevronDown, ClipboardList, CreditCard, Loader2, Pencil, ReceiptText, RefreshCw, UserRound } from "lucide-react";
+import { AlertTriangle, ArrowRight, Check, ChevronDown, ClipboardList, CreditCard, Loader2, Pencil, ReceiptText, RefreshCw, UserRound } from "lucide-react";
 import { useState } from "react";
+import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 
 import Header from "@/components/Header";
 import { getOrderStatusLabel } from "@/i18n/menuLabels";
 import type { Table } from "@/types/table.type";
-import type { UpdateOrderPayload } from "../../services/order.service";
+import { callStaff, getCallStaffRetryAfter } from "../../services/customer-auth.service";
+import { startCallStaffCooldown } from "../../hooks/useCallStaffCooldown";
+import { markOrderItemReceived, type UpdateOrderPayload } from "../../services/order.service";
 import type { VietQrPaymentQr } from "../../services/payment.service";
 import type { CustomerRestaurantBranch } from "../../services/restaurant.service";
 import type { ActiveOrderGuest, CustomerOrder } from "../../types/menu.type";
@@ -48,6 +51,41 @@ export default function OrdersView(props: OrdersViewProps) {
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [billOpen, setBillOpen] = useState(false);
+  const [busyItemId, setBusyItemId] = useState<string | null>(null);
+
+  // BR4-21: khach bam "Da nhan" mon da mang ra; trang thai mon khong doi, chi ghi gio nhan.
+  const confirmReceived = async (itemId: string) => {
+    setBusyItemId(itemId);
+    try {
+      await markOrderItemReceived(itemId);
+      toast.success(t("orders.receivedSuccess"));
+      onRefresh();
+    } catch {
+      toast.error(t("orders.receivedError"));
+    } finally {
+      setBusyItemId(null);
+    }
+  };
+
+  // BR4-22: bao mon sai = goi nhan vien (GENERAL_ASSISTANCE) kem ten mon; chung gioi han 60 giay.
+  const reportWrongItem = async (itemId: string, itemName: string) => {
+    setBusyItemId(itemId);
+    try {
+      const result = await callStaff("GENERAL_ASSISTANCE", t("orders.wrongItemNote", { name: itemName }));
+      startCallStaffCooldown(result.cooldownSeconds);
+      toast.success(t("orders.wrongItemSent"));
+    } catch (error) {
+      const retryAfter = getCallStaffRetryAfter(error);
+      if (retryAfter !== null) {
+        startCallStaffCooldown(retryAfter);
+        toast.error(t("staff.tooManyRequests", { seconds: retryAfter }));
+      } else {
+        toast.error(t("staff.callError"));
+      }
+    } finally {
+      setBusyItemId(null);
+    }
+  };
 
   const itemsCount = orders.reduce((sum, order) => sum + order.orderItems.length, 0);
   const totalDue = getOrdersMoneySummary(orders).total;
@@ -215,6 +253,32 @@ export default function OrdersView(props: OrdersViewProps) {
                           </span>
                           <span className="text-xs font-extrabold text-primary">{formatCurrency(item.price * item.quantity)}</span>
                         </div>
+                        {/* Mon da mang ra: khach xac nhan da nhan hoac bao mon sai (BR4-21, BR4-22) */}
+                        {item.status === "served" && (
+                          <div className="col-span-2 flex flex-wrap items-center justify-end gap-2 border-t border-dashed border-border/70 pt-2">
+                            {item.receivedAt ? (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700">
+                                <Check className="h-3.5 w-3.5" />
+                                {t("orders.receivedAt", { time: formatTime(item.receivedAt) })}
+                              </span>
+                            ) : (
+                              <>
+                                <button type="button" disabled={busyItemId === item.id}
+                                  onClick={() => reportWrongItem(item.id, item.name)}
+                                  className="inline-flex items-center gap-1 rounded-full bg-red-50 px-3 py-1.5 text-[11px] font-bold text-red-700 ring-1 ring-red-100 disabled:opacity-50">
+                                  <AlertTriangle className="h-3.5 w-3.5" />
+                                  {t("orders.reportWrongItem")}
+                                </button>
+                                <button type="button" disabled={busyItemId === item.id}
+                                  onClick={() => confirmReceived(item.id)}
+                                  className="inline-flex items-center gap-1 rounded-full bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white disabled:opacity-50">
+                                  <Check className="h-3.5 w-3.5" />
+                                  {t("orders.markReceived")}
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        )}
                       </div>
                     ))}
                   </div>

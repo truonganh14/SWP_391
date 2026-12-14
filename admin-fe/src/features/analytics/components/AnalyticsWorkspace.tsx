@@ -22,9 +22,11 @@ import type {
   HeatmapCell,
   LiveTableOperationsSummary,
   SectionStatus,
+  TopSellingItem,
 } from "../analytics";
 import { BranchApiError, branchErrorMessage, branchService } from "@/features/branches/branch";
 import type { Branch } from "@/features/branches/branch";
+import { MenuApiError, menuService } from "@/features/menu/menuService";
 import type { RestaurantProfile } from "@/features/restaurant/restaurant";
 import type { TableStatusSnapshot } from "@/features/tables/tableStatus";
 import BranchComparison from "./BranchComparison";
@@ -78,6 +80,11 @@ export default function AnalyticsWorkspace({
   const [failedSnapshotBranchIds, setFailedSnapshotBranchIds] = useState<string[]>([]);
   const [tableStatus, setTableStatus] = useState<SectionStatus>("loading");
   const [tableError, setTableError] = useState("");
+
+  // Top-selling menu items state (WF3 real API)
+  const [topItems, setTopItems] = useState<TopSellingItem[]>([]);
+  const [topItemsStatus, setTopItemsStatus] = useState<SectionStatus>("loading");
+  const [topItemsError, setTopItemsError] = useState("");
 
   const expire = useEffectEvent(onExpired);
 
@@ -210,6 +217,62 @@ export default function AnalyticsWorkspace({
     [rangeValidation.valid, dateRange.from, dateRange.to],
   );
 
+  // Fetch real top-selling dishes from WF3 analytics API
+  useEffect(() => {
+    if (!rangeValidation.valid) {
+      setTopItems([]);
+      setTopItemsStatus("error");
+      setTopItemsError(rangeValidation.error || "Khoảng ngày không hợp lệ.");
+      return;
+    }
+    const scopedBranchId = scope === "branch"
+      ? fixedBranch?.id
+      : selectedBranchId !== "ALL"
+        ? selectedBranchId
+        : undefined;
+    if (scope === "branch" && !scopedBranchId) {
+      setTopItems([]);
+      setTopItemsStatus("empty");
+      setTopItemsError("");
+      return;
+    }
+
+    const controller = new AbortController();
+    setTopItemsStatus("loading");
+    setTopItemsError("");
+
+    void menuService.getTopSellingItems(
+      token,
+      { branchId: scopedBranchId, from: dateRange.from, to: dateRange.to, limit: 10 },
+      controller.signal,
+    ).then((report) => {
+      if (controller.signal.aborted) return;
+      const mapped: TopSellingItem[] = (report?.items ?? []).map((item) => ({
+        itemId: item.itemId || item.menuItemId || item.name,
+        name: item.name,
+        quantity: item.quantity ?? item.totalQuantity ?? 0,
+        revenue: item.revenue ?? item.totalRevenue ?? 0,
+      }));
+      setTopItems(mapped);
+      setTopItemsStatus(mapped.length > 0 ? "ready" : "empty");
+    }).catch((failure: unknown) => {
+      if (controller.signal.aborted) return;
+      if (failure instanceof MenuApiError && failure.status === 401) {
+        expire();
+        return;
+      }
+      setTopItems([]);
+      setTopItemsStatus("error");
+      setTopItemsError(
+        failure instanceof Error && failure.message
+          ? failure.message
+          : "Không thể tải danh sách món bán chạy.",
+      );
+    });
+
+    return () => controller.abort();
+  }, [scope, fixedBranch?.id, selectedBranchId, token, dateRange.from, dateRange.to, rangeValidation.valid, rangeValidation.error, refreshTick]);
+
   const branchSummary = useMemo(
     () => (scope === "chain" ? summarizeBranches(branches) : null),
     [scope, branches],
@@ -242,7 +305,7 @@ export default function AnalyticsWorkspace({
   const effectiveScopeForCard4: AnalyticsScope = scope === "chain" && selectedBranchId === "ALL" ? "chain" : "branch";
   const showBranchComparison = scope === "chain" && selectedBranchId === "ALL";
   const scopeLabel = activeBranchObj ? `Chi nhánh: ${activeBranchObj.name}` : "Toàn chuỗi nhà hàng";
-  const isRefreshing = branchesStatus === "loading" || tableStatus === "loading";
+  const isRefreshing = branchesStatus === "loading" || tableStatus === "loading" || topItemsStatus === "loading";
 
   // Financial / Order / Payment / Heatmap endpoints are not yet available on Backend WF2.
   const financialSectionStatus: SectionStatus = "pending_backend";
@@ -402,7 +465,9 @@ export default function AnalyticsWorkspace({
         />
         <TopItemsList
           currency={currency}
-          status={financialSectionStatus}
+          status={topItemsStatus}
+          items={topItems}
+          errorMessage={topItemsError}
           onRetry={handleRefresh}
         />
       </div>

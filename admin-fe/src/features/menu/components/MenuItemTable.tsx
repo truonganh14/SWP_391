@@ -1,7 +1,7 @@
 import { Eye, EyeOff, ImageOff, Pencil, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
-import { formatVnd } from "../menuService";
-import type { DefaultMenuFilter, DefaultMenuItem, MenuPagination } from "../menuService";
+import { formatVnd } from "../menuValidation";
+import type { DefaultMenuFilter, DefaultMenuItem, MenuPagination } from "../types";
 
 interface MenuItemTableProps {
   items: DefaultMenuItem[];
@@ -99,7 +99,7 @@ export default function MenuItemTable({
           <table className="menu-table">
             <thead>
               <tr>
-                <th style={{ width: 30 }} aria-label="Chọn" />
+                <th className="menu-checkbox-col" aria-label="Chọn" />
                 <th>Ảnh</th>
                 <th>Món ăn</th>
                 <th>Danh mục</th>
@@ -147,7 +147,7 @@ export default function MenuItemTable({
                       {item.customTaxRate != null ? (
                         <span>{item.customTaxRate}%</span>
                       ) : (
-                        <span style={{ color: "var(--muted)" }}>Mặc định</span>
+                        <span className="menu-muted">Mặc định</span>
                       )}
                     </td>
                     <td>

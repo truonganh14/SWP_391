@@ -1,11 +1,13 @@
 // WF4 - Man "Lich su don" cua chi nhanh (menu trai: Lich Su Don).
-// Chon ngay -> orderService.history -> GET /api/branches/{branchId}/orders?date=yyyy-MM-dd&page=..
-//   (StaffOrderController.history -> StaffOrderService.history)
+// Chon ngay / ban / thanh toan / ten khach -> orderService.history
+//   -> GET /api/branches/{branchId}/orders?date=yyyy-MM-dd&tableId=&paid=&guest=&page=..   (BR4-20)
+// Bam 1 dong -> orderService.detail -> GET /api/branches/{branchId}/orders/{orderId}
+// O loc ban lay tu orderService.tables -> GET /api/tables/?branchId= (API cua WF2)
 import { useEffect, useState } from "react";
 import type { AdminSession } from "@/shared/auth";
 import { BranchPicker, useWorkingBranch } from "./components/BranchPicker";
 import { money, orderService, statusLabels, time } from "./orderService";
-import type { OrderCard } from "./orderService";
+import type { HistoryFilter, OrderCard, OrderDetail, TableOption } from "./orderService";
 import "./orders.css";
 
 const today = () => new Date().toLocaleDateString("en-CA"); // yyyy-MM-dd theo gio may
@@ -14,29 +16,58 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
   const token = session.accessToken;
   const { branchId, setBranchId, branches } = useWorkingBranch(session);
   const [date, setDate] = useState(today);
+  const [filter, setFilter] = useState<HistoryFilter>({});
+  const [guestInput, setGuestInput] = useState("");
+  const [guest, setGuest] = useState("");
   const [page, setPage] = useState(1);
   const [orders, setOrders] = useState<OrderCard[]>([]);
   const [totalPages, setTotalPages] = useState(1);
+  const [tables, setTables] = useState<TableOption[]>([]);
+  const [detail, setDetail] = useState<OrderDetail | null>(null);
   const [error, setError] = useState("");
 
-  // Tai lai moi khi doi chi nhanh, ngay hoac trang.
+  const changeFilter = (next: HistoryFilter) => { setFilter(next); setPage(1); };
+
+  // Danh sach ban cho o loc; doi chi nhanh thi bo loc ban cu.
   useEffect(() => {
     if (!branchId) return;
-    orderService.history(token, branchId, date, page)
+    setFilter((current) => current.tableId ? { ...current, tableId: "" } : current);
+    orderService.tables(token, branchId).then(setTables).catch(() => setTables([]));
+  }, [token, branchId]);
+
+  // Go ten khach xong 400ms moi tim, tranh goi API moi lan go phim.
+  useEffect(() => {
+    if (guestInput === guest) return;
+    const timer = window.setTimeout(() => { setGuest(guestInput); setPage(1); }, 400);
+    return () => window.clearTimeout(timer);
+  }, [guestInput, guest]);
+
+  // Tai lai moi khi doi chi nhanh, ngay, bo loc hoac trang.
+  useEffect(() => {
+    if (!branchId) return;
+    orderService.history(token, branchId, date, page, { ...filter, guest })
       .then((result) => {
         setOrders(result.orders);
         setTotalPages(Math.max(1, result.totalPages));
         setError("");
       })
       .catch((e: Error) => setError(e.message));
-  }, [token, branchId, date, page]);
+  }, [token, branchId, date, page, filter, guest]);
+
+  const openDetail = (orderId: string) => {
+    orderService.detail(token, branchId, orderId)
+      .then(setDetail)
+      .catch((e: Error) => setError(e.message));
+  };
+
+  const hasFilter = Boolean(filter.tableId || filter.paid || guestInput.trim());
 
   return (
     <section className="orders-page">
       <header className="orders-header">
         <div>
           <h1>Lịch sử đơn</h1>
-          <p>Tất cả đơn của chi nhánh trong ngày đã chọn, mới nhất trước.</p>
+          <p>Tất cả đơn của chi nhánh trong ngày đã chọn, mới nhất trước. Bấm một dòng để xem chi tiết.</p>
         </div>
         <div className="orders-filters">
           <BranchPicker branchId={branchId} branches={branches} onChange={setBranchId} />
@@ -44,6 +75,31 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
             Ngày
             <input type="date" value={date} onChange={(e) => { setDate(e.target.value); setPage(1); }} />
           </label>
+          <label className="order-branch-picker">
+            Bàn
+            <select value={filter.tableId ?? ""} onChange={(e) => changeFilter({ ...filter, tableId: e.target.value })}>
+              <option value="">Tất cả bàn</option>
+              {tables.map((table) => <option key={table.id} value={table.id}>{table.name}</option>)}
+            </select>
+          </label>
+          <label className="order-branch-picker">
+            Thanh toán
+            <select value={filter.paid ?? ""}
+              onChange={(e) => changeFilter({ ...filter, paid: e.target.value as HistoryFilter["paid"] })}>
+              <option value="">Tất cả</option>
+              <option value="false">Chưa thanh toán</option>
+              <option value="true">Đã thanh toán</option>
+            </select>
+          </label>
+          <label className="order-branch-picker">
+            Tên khách
+            <input type="search" placeholder="Tìm theo tên người đặt" value={guestInput}
+              onChange={(e) => setGuestInput(e.target.value)} />
+          </label>
+          {hasFilter && (
+            <button type="button" className="button orders-clear"
+              onClick={() => { setGuestInput(""); setGuest(""); changeFilter({}); }}>Xoá lọc</button>
+          )}
         </div>
       </header>
       {error && <p className="orders-error" role="alert">{error}</p>}
@@ -54,9 +110,15 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
             <tr><th>Giờ</th><th>Bàn</th><th>Món</th><th>Tổng tiền</th><th>Thanh toán</th></tr>
           </thead>
           <tbody>
-            {orders.length === 0 && <tr><td colSpan={5} className="orders-empty">Không có đơn trong ngày này.</td></tr>}
+            {orders.length === 0 && (
+              <tr><td colSpan={5} className="orders-empty">
+                {hasFilter ? "Không có đơn khớp bộ lọc." : "Không có đơn trong ngày này."}
+              </td></tr>
+            )}
             {orders.map((order) => (
-              <tr key={order.orderId}>
+              <tr key={order.orderId} className="orders-history-row" tabIndex={0}
+                onClick={() => openDetail(order.orderId)}
+                onKeyDown={(e) => { if (e.key === "Enter") openDetail(order.orderId); }}>
                 <td>{time(order.createdAt)}</td>
                 <td>{order.tableName}</td>
                 <td>
@@ -80,6 +142,63 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
         <span>Trang {page} / {totalPages}</span>
         <button type="button" className="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Trang sau</button>
       </div>
+
+      {detail && <OrderDetailDialog detail={detail} onClose={() => setDetail(null)} />}
     </section>
+  );
+}
+
+const clock = (iso?: string | null) => iso ? time(iso) : "–";
+
+/** Hop thoai chi tiet don: tung mon, ai dat, ai sua, khach da nhan chua, tien truoc thue / thue / tong. */
+function OrderDetailDialog({ detail, onClose }: { detail: OrderDetail; onClose: () => void }) {
+  useEffect(() => {
+    const close = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, [onClose]);
+
+  return (
+    <div className="orders-dialog-backdrop" onClick={onClose}>
+      <div className="surface orders-dialog" role="dialog" aria-modal="true" aria-labelledby="order-detail-title"
+        onClick={(e) => e.stopPropagation()}>
+        <header className="orders-dialog-head">
+          <div>
+            <h2 id="order-detail-title">Đơn bàn {detail.tableName ?? "?"} lúc {time(detail.createdAt)}</h2>
+            <p>
+              {detail.isPaid ? "Đã thanh toán" : "Chưa thanh toán"}
+              {detail.guests.length > 0 && <> · Khách: {detail.guests.join(", ")}</>}
+            </p>
+          </div>
+          <button type="button" className="button button-small" onClick={onClose} aria-label="Đóng">✕</button>
+        </header>
+        {detail.note && <p className="kitchen-ticket-note">Ghi chú đơn: {detail.note}</p>}
+        <div className="orders-history">
+          <table>
+            <thead>
+              <tr><th>Món</th><th>SL</th><th>Đơn giá</th><th>Trạng thái</th><th>Người đặt</th><th>Sửa gần nhất</th><th>Khách nhận</th></tr>
+            </thead>
+            <tbody>
+              {detail.items.map((item) => (
+                <tr key={item._id}>
+                  <td>{item.nameSnapshot}{item.note && <small className="orders-muted"> · {item.note}</small>}</td>
+                  <td>{item.quantity}</td>
+                  <td>{money(item.priceSnapshot)}</td>
+                  <td><span className={`order-badge status-${item.status}`}>{statusLabels[item.status]}</span></td>
+                  <td>{item.createdBy ?? "–"} <small className="orders-muted">{clock(item.createdAt)}</small></td>
+                  <td>{item.updatedBy ?? "–"} <small className="orders-muted">{clock(item.updatedAt)}</small></td>
+                  <td>{item.receivedAt ? `Đã nhận ${clock(item.receivedAt)}` : "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <dl className="orders-dialog-total">
+          <dt>Tiền món</dt><dd>{money(detail.subtotal)}</dd>
+          <dt>Thuế</dt><dd>{money(detail.taxAmount)}</dd>
+          <dt>Tổng</dt><dd><strong>{money(detail.total)}</strong></dd>
+        </dl>
+      </div>
+    </div>
   );
 }

@@ -21,11 +21,14 @@ function PaymentNavigation({ view, setView, owner, canReport }) {
   const checkout = h(Button, { onClick: setView.bind(null, "checkout"), disabled: view === "checkout" }, "Thu tiền");
   const report = h(Button, { onClick: setView.bind(null, "revenue"), disabled: view === "revenue" }, "Doanh thu");
   const bank = h(Button, { onClick: setView.bind(null, "bank"), disabled: view === "bank" }, "Ngân hàng mặc định");
-  return h("nav", { className: "wf5-tabs", "aria-label": "Nghiệp vụ thanh toán" }, checkout, canReport && report, owner && bank);
+  const branchBank = h(Button, { onClick: setView.bind(null, "branchBank"), disabled: view === "branchBank" }, "Ngân hàng & Casso chi nhánh");
+  return h("nav", { className: "wf5-tabs", "aria-label": "Nghiệp vụ thanh toán" },
+    checkout, canReport && report, owner && bank, owner && branchBank);
 }
 
 function PaymentScreen({ view, token, branch, owner }) {
   if (view === "bank") return h(DefaultBankSettings, { token });
+  if (view === "branchBank" && branch) return h(DefaultBankSettings, { key: branch, token, branch });
   if (view === "revenue" && (owner || branch)) return h(Revenue, { key: branch, token, branch });
   if (branch) return h(StaffCheckout, { key: branch, token, branch });
   return h("p", null, "Chọn chi nhánh để xem bàn.");
@@ -44,11 +47,12 @@ export default function PaymentsPage({ session }) {
   const navigation = h(PaymentNavigation, { view, setView, owner, canReport: owner || session.profile.role === "MANAGER" });
   const branchSelect = view !== "bank" && h(Select, {
     label: "Chi nhánh", value: branch, onChange: setBranch, options: branches,
-    empty: owner ? branchLabels[view] : undefined, disabled: busy,
+    empty: owner ? branchLabels[view] ?? branchLabels.checkout : undefined, disabled: busy,
   });
   const feedback = h(ErrorMessage, { message: error });
-  const screen = !busy && !error && h(PaymentScreen, { view, token, branch, owner });
-  const heading = h("header", { className: "wf5-header" }, h("h1", null, "Thanh toán"), branchSelect);
+  const screen = (view === "bank" || (!busy && !error)) && h(PaymentScreen, { view, token, branch, owner });
+  const heading = h("header", { className: "wf5-header" },
+    h("h1", null, owner ? "Cấu hình thanh toán" : "Thanh toán"), branchSelect);
   const loading = busy && h("p", { role: "status" }, "Đang tải chi nhánh…");
   return h("section", { className: "surface wf5-payments" },
     heading, navigation, loading, feedback, screen);

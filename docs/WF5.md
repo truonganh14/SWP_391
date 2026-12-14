@@ -1,6 +1,8 @@
 # WF5 — Thanh toán và doanh thu
 
-Mở `/payments` trong `admin-fe` bằng phiên đăng nhập quản trị hiện có. Owner, Manager và Staff được thu tiền trong phạm vi chi nhánh của mình. Owner và Manager xem được báo cáo. Owner quản lý tài khoản ngân hàng mặc định. Tài khoản riêng được cấu hình trong cài đặt chi nhánh.
+Trong `admin-fe`, Owner mở **Cấu Hình Thanh Toán** (`/payment-settings`) để thu tiền, xem doanh thu và cấu hình ngân hàng. Chọn **Ngân hàng mặc định** để thiết lập tài khoản nhận tiền và khóa Casso của nhà hàng. Chọn **Ngân hàng & Casso chi nhánh**, sau đó chọn chi nhánh để thiết lập tài khoản và khóa riêng. Chi nhánh chưa có tài khoản riêng kế thừa cấu hình mặc định.
+
+Manager và Staff mở **Thanh Toán** (`/payments`) để thu tiền trong phạm vi chi nhánh được gán. Manager xem được doanh thu trong phạm vi đó. Owner mở **Gói Dịch Vụ** (`/subscriptions`) để xem gói, thời hạn và số suất chi nhánh đã dùng. Admin hệ thống kích hoạt hoặc gia hạn gói theo luồng quản trị hiện có.
 
 ## Chạy local
 

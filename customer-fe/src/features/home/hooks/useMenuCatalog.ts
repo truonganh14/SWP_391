@@ -1,5 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import { useSocketListener } from "@/hooks/useSocket";
+import { CUSTOMER_SOCKET_EVENTS } from "../services/customer-socket.service";
 import { getMenu } from "../services/menu.service";
 import type { MenuFilters, MenuItem } from "../types/menu.type";
 import { getFilteredMenuItems, getMenuCategories, sortMenuItems } from "../utils/menu.utils";
@@ -15,12 +17,32 @@ export const DEFAULT_MENU_FILTERS: MenuFilters = {
 const sanitizePrice = (value: string) => value.replace(/[^0-9]/g, "");
 const EMPTY_MENU_ITEMS: MenuItem[] = [];
 
+type MenuSoldOutSocketPayload = {
+  branchId?: string;
+};
+
 export const useMenuCatalog = (restaurantId: string, branchId: string, enabled = true) => {
   const [items, setItems] = useState<MenuItem[]>([]);
   const [filteredItems, setFilteredItems] = useState<MenuItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [filterLoading, setFilterLoading] = useState(false);
   const [filters, setFilters] = useState<MenuFilters>(DEFAULT_MENU_FILTERS);
+  const filtersRef = useRef<MenuFilters>(filters);
+
+  useEffect(() => {
+    filtersRef.current = filters;
+  }, [filters]);
+
+  const reloadCatalog = useCallback(async () => {
+    if (!enabled) return;
+    const currentFilters = filtersRef.current;
+    const [fullMenu, nextFiltered] = await Promise.all([
+      getMenu(restaurantId, branchId),
+      getMenu(restaurantId, branchId, currentFilters),
+    ]);
+    setItems(sortMenuItems(fullMenu));
+    setFilteredItems(sortMenuItems(nextFiltered));
+  }, [branchId, enabled, restaurantId]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -44,6 +66,13 @@ export const useMenuCatalog = (restaurantId: string, branchId: string, enabled =
       mounted = false;
     };
   }, [restaurantId, branchId, enabled]);
+
+  // AC3-2 / BR3-6 / BR6-2: KDS or Manager marks sold-out/hidden -> reload customer menu via REST without F5.
+  useSocketListener<MenuSoldOutSocketPayload>(CUSTOMER_SOCKET_EVENTS.menuItemSoldOut, (payload) => {
+    if (!enabled) return;
+    if (payload?.branchId && payload.branchId !== branchId) return;
+    void reloadCatalog();
+  });
 
   useEffect(() => {
     if (!enabled || loading) return;

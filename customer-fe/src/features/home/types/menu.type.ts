@@ -53,6 +53,8 @@ export interface CustomerOrderItem {
   note: string;
   status: OrderStatus;
   createdBy?: string;
+  /** Luc khach bam "Da nhan" (BR4-21). */
+  receivedAt?: string | null;
 }
 
 export interface CustomerOrder {

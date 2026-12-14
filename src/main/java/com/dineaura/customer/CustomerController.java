@@ -157,6 +157,15 @@ public class CustomerController {
                 "Order items updated successfully");
     }
 
+    @Operation(summary = "Khach xac nhan da nhan mon da mang ra (served); khong doi trang thai mon")
+    @SecurityRequirement(name = "bearerAuth")
+    @PutMapping("/orders/items/{orderItemId}/received")
+    public ResponseEntity<Map<String, Object>> markReceived(@Parameter(hidden = true)
+                                                            @RequestAttribute(GuestPrincipal.REQUEST_ATTR) GuestPrincipal guest,
+                                                            @PathVariable String orderItemId) {
+        return ApiResponse.ok(orderService.markReceived(guest, Ids.require(orderItemId, "orderItemId")),
+                "Da xac nhan nhan mon");
+    }
 
     @Operation(summary = "Call staff (requestType: WET_TISSUES | REFILL_WATER | GENERAL_ASSISTANCE | CASH_PAYMENT; 1 lan / 60s)")
     @SecurityRequirement(name = "bearerAuth")

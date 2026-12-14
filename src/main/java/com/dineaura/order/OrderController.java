@@ -1,6 +1,7 @@
 package com.dineaura.order;
 
 import com.dineaura.common.ApiResponse;
+import com.dineaura.order.dto.HistoryFilter;
 import com.dineaura.order.dto.ItemStatusRequest;
 import com.dineaura.order.dto.StaffUpdateItemRequest;
 import com.dineaura.security.AuthUser;
@@ -74,16 +75,29 @@ public class OrderController {
         return ApiResponse.ok(service.cancelItem(me, branchId, itemId), "Da huy mon.");
     }
 
-    @Operation(summary = "Lich su don theo ngay (yyyy-MM-dd, mac dinh hom nay)")
+    @Operation(summary = "Lich su don theo ngay (yyyy-MM-dd, mac dinh hom nay); loc them tableId, paid, guest")
     @PreAuthorize(FLOOR)
     @GetMapping("/orders")
     public ResponseEntity<Map<String, Object>> history(
             @AuthenticationPrincipal AuthUser me,
             @PathVariable String branchId,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) String tableId,
+            @RequestParam(required = false) Boolean paid,
+            @RequestParam(required = false) String guest,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer limit) {
-        return ApiResponse.page(service.history(me, branchId, date, page, limit));
+        return ApiResponse.page(service.history(me, branchId, date, new HistoryFilter(tableId, paid, guest),
+                page, limit));
+    }
+
+    @Operation(summary = "Chi tiet 1 don: mon, nguoi dat, tien truoc thue, thue, tong")
+    @PreAuthorize(FLOOR)
+    @GetMapping("/orders/{orderId}")
+    public ResponseEntity<Map<String, Object>> detail(@AuthenticationPrincipal AuthUser me,
+                                                      @PathVariable String branchId,
+                                                      @PathVariable String orderId) {
+        return ApiResponse.ok(service.detail(me, branchId, orderId));
     }
 
     @Operation(summary = "Hang doi bep: mon confirmed / cooking / ready, dat truoc len truoc")

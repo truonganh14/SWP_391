@@ -1,7 +1,7 @@
 import { ChevronDown, ChevronUp, Flame, Search } from "lucide-react";
 import { useState } from "react";
 import { useBranchMenu } from "../hooks/useBranchMenu";
-import { formatVnd } from "../menuService";
+import { formatVnd } from "../menuValidation";
 import "../menu.css";
 
 interface KitchenSoldOutPanelProps {
@@ -35,9 +35,9 @@ export default function KitchenSoldOutPanel({ token, branchId }: KitchenSoldOutP
             </span>
           </h2>
         </div>
-        <div className="menu-row-actions" style={{ alignItems: "center" }}>
+        <div className="menu-row-actions menu-row-center">
           {expanded && (
-            <div className="menu-search-wrap" style={{ minWidth: 200 }}>
+            <div className="menu-search-wrap kds-search-wrap">
               <Search size={14} aria-hidden="true" />
               <input
                 className="menu-input"
