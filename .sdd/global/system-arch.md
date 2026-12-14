@@ -78,7 +78,6 @@ Ký hiệu cột Quyền trong các spec WF: O = OWNER, M = MANAGER, S = STAFF, 
 | Đăng nhập bằng Google/Facebook, 2FA | Ngoài yêu cầu đồ án |
 | Khách có tài khoản, tích điểm, đặt bàn trước | Khách chỉ cần nhập tên |
 | Chạy nhiều instance backend | Khoá chống trùng thanh toán là khoá trong tiến trình, cộng index duy nhất ở DB |
-| Trang "Cấu Hình Thanh Toán" (`/payment-settings`) | Đang là trang giữ chỗ; ngân hàng khai báo ở màn **Thanh Toán** |
 
 ### 2.3 Ranh giới không được tự quyết (người hoặc AI)
 
@@ -242,6 +241,7 @@ Mọi API REST trả **cùng một khung**:
 | `/branches` | OWNER, MANAGER | MANAGER → `/branches` |
 | `/dashboard/tables` (sơ đồ bàn) | OWNER, MANAGER, STAFF, KDS | |
 | `/orders` (đơn theo bàn), `/order-history`, `/payments` | OWNER, MANAGER, STAFF | STAFF → `/orders` |
+| `/payment-settings` (thu tiền, doanh thu và cấu hình), `/subscriptions` (xem gói nhà hàng) | OWNER | Menu Owner dùng `/payment-settings`; `/payments` chuyển về cùng màn |
 | `/kds` (màn bếp) | OWNER, MANAGER, KDS | KDS → `/kds` |
 | `/change-password` | Mọi vai trò | |
 | Trang còn lại (`/menu`, `/reports`, `/settings`…) | OWNER | ADMIN → `/admin/dashboard` |
