@@ -89,8 +89,9 @@ Thiết kế theo bảng màu Cream & Terracotta của DineAura:
 ## 6. Module Menu (`BranchMenuPage.tsx`)
 
 - **Route:** `/{slug}/dashboard/branches/{branchId}/menu` (Manager: `/branches/{branchId}/menu`)
-- **Trạng thái hiện tại:** Backend package `com.dineaura.menu` (WF3) chưa được triển khai trên nhánh `feature/wf2-restaurant-table`.
-- **Triển khai WF2:** Giữ nguyên `BranchDetailLayout`, truyền Branch Context & Restaurant Context đã xác minh, hiển thị trạng thái **Chức năng đang được triển khai · WF3** kèm route và API contract cần WF3 bàn giao. Không tạo menu giả hay sửa model của WF3.
+- `useBranchMenu` tải danh mục và menu chi nhánh, quản lý tìm kiếm/lọc, gán món từ menu gốc, giá riêng, ẩn món và trạng thái hết món qua API WF3 hiện có.
+- Trang bếp tái sử dụng hook cho thao tác báo hết món nhưng bỏ request danh mục vì màn hình đó không lọc theo danh mục.
+- Cả hai consumer dùng cùng Socket.IO event `menuItem:soldOut`. Khi event trùng món với mutation đang chạy, hook chờ lượt tải lại sau mutation; event của món khác vẫn đồng bộ danh sách. API endpoint và event contract không đổi.
 
 ---
 
@@ -135,6 +136,7 @@ Thiết kế theo bảng màu Cream & Terracotta của DineAura:
      - `GET /api/branches/{branchId}/bank-account`: hiển thị nguồn hiệu lực (`CUSTOM` / `INHERITED` / `NONE`), tóm tắt tài khoản hiệu lực đã che số (`****3210`), `bankPin`, cờ `cassoConfigured` và hộp chỉ đọc cho tài khoản mặc định nhà hàng.
      - `PUT /api/branches/{branchId}/bank-account` (Owner): thiết lập/cập nhật tài khoản riêng với kiểm tra `accountNumber` 6–20 chữ số, `bankPin` 6 chữ số (tùy chọn), `cassoSecretToken` write-only (tùy chọn, mã hóa AES-256-GCM phía Backend).
      - `DELETE /api/branches/{branchId}/bank-account` (Owner): xác nhận gỡ tài khoản riêng để quay về kế thừa tài khoản mặc định của nhà hàng.
+     - Sau khi ghi thành công, trang cập nhật cấu hình ngân hàng từ response của endpoint và không tải lại Branch detail vì các trường vận hành của chi nhánh không đổi.
   3. **Trạng thái hoạt động & Xóa mềm (ID 6 · Owner):** Khóa/mở khóa chi nhánh (`PUT /api/branches/{id}/status`) và xóa mềm chi nhánh (`DELETE /api/branches/{id}`) kèm hộp thoại xác nhận và xử lý `BRANCH_HAS_DEPENDENCIES`.
 
 ---

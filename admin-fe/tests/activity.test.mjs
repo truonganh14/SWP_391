@@ -285,6 +285,8 @@ test("maps API errors cleanly without fabricating fallback audit logs", async ()
     (error) => {
       assert.ok(error instanceof ActivityApiError);
       assert.equal(error.status, 500);
+      assert.equal(error.code, "INTERNAL_ERROR");
+      assert.equal(error.serverMessage, "Server error");
       assert.equal(activityErrorMessage(error), "Không thể tải lịch sử hoạt động.");
       return true;
     },

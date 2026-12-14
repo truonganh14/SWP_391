@@ -66,7 +66,8 @@ public class MenuAvailabilityServiceImpl implements MenuAvailabilityService {
         return items.stream()
                 .map(i -> {
                     BranchMenuItem b = branchItems.get(i.getId());
-                    boolean hidden = b != null && Boolean.TRUE.equals(b.getHidden());
+                    if (b == null) return null;
+                    boolean hidden = Boolean.TRUE.equals(b.getHidden());
                     if (customerView && hidden) return null;
                     double price = resolveEffectivePrice(i, b);
                     if (filter.minPrice() != null && price < filter.minPrice()) return null;

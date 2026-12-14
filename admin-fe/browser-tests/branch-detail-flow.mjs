@@ -71,7 +71,7 @@ try {
 
   // TEST 05–08 & TEST 11–16: Switch across all 6 tabs, check URL, verify no duplicate branch fetch, refresh keeps tab & branch
   const tabs = [
-    { label: "Quản lý menu", slug: "menu", marker: "Quản lý menu chi nhánh" },
+    { label: "Quản lý menu", slug: "menu", marker: "Quản lý menu" },
     { label: "Quản lý phòng/bàn", slug: "rooms-tables", marker: "Tổng số bàn" },
     { label: "Quản lý nhân sự", slug: "staff", marker: "Quản lý nhân sự chi nhánh" },
     { label: "Báo cáo & thống kê", slug: "reports", marker: "Báo cáo & thống kê chi nhánh" },

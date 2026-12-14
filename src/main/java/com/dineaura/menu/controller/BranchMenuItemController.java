@@ -16,6 +16,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -47,6 +48,21 @@ public class BranchMenuItemController {
         String catId = Ids.blank(categoryId) ? null : Ids.require(categoryId, "categoryId");
         var filter = new MenuFilter(search, catId, isVegetarian, minPrice, maxPrice);
         return ApiResponse.ok(branchMenuItemService.listBranchMenu(branchId, filter));
+    }
+
+    @GetMapping("/unassigned")
+    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    public ResponseEntity<Map<String, Object>> listUnassigned(@PathVariable String branchId) {
+        return ApiResponse.ok(branchMenuItemService.listUnassigned(branchId));
+    }
+
+    @PostMapping("/{defaultMenuItemId}")
+    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    public ResponseEntity<Map<String, Object>> assign(@PathVariable String branchId,
+                                                       @PathVariable String defaultMenuItemId,
+                                                       @Valid @RequestBody BranchMenuPriceRequest req) {
+        return ApiResponse.ok(branchMenuItemService.assignItem(branchId, defaultMenuItemId, req.customPrice()),
+                "Menu item added to branch");
     }
 
     @Operation(summary = "Set custom branch price for a menu item (BM02)")

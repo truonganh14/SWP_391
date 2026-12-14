@@ -19,7 +19,7 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 @Component
 @RequiredArgsConstructor
 public class StarterSubscription {
-    static final String COLLECTION = "subscriptions";
+    public static final String COLLECTION = "subscriptions";
     private static final ObjectId PLAN_ID = new ObjectId("67486cb965a7200c63f47ac8");
     private static final String PLAN_NAME = "DineAura Starter Trial";
     private static final int BRANCH_LIMIT = 5;
