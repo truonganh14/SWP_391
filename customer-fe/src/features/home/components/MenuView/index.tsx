@@ -1,6 +1,5 @@
 import CategorySlider from "../CategorySlider";
 import Header from "../../../../components/Header";
-import HeroBanner from "../HeroBanner";
 import MenuFilters from "../MenuFilters";
 import MenuItemCard from "../MenuItemCard";
 import { useLocation, useParams } from "react-router-dom";
@@ -14,7 +13,6 @@ interface MenuViewProps {
   table: Table;
   loading: boolean;
   filterLoading: boolean;
-  featuredItem?: MenuItem;
   items: MenuItem[];
   categories: MenuCategory[];
   selectedCategory: string;
@@ -32,7 +30,6 @@ export default function MenuView({
   table,
   loading,
   filterLoading,
-  featuredItem,
   items,
   categories,
   selectedCategory,
@@ -80,14 +77,6 @@ export default function MenuView({
         </div>
       ) : (
         <main className="flex flex-1 flex-col mt-16">
-          {featuredItem && (
-            <HeroBanner
-              item={featuredItem}
-              detailTarget={getItemDetailTarget(featuredItem.id)}
-              onAddToCart={onAddToCart}
-            />
-          )}
-
           <CategorySlider
             categories={categories}
             selectedCategory={selectedCategory}

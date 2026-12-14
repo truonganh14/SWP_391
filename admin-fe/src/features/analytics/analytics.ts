@@ -432,27 +432,44 @@ function csvEscape(value: string | number | null | undefined): string {
   return str;
 }
 
-export function buildOperationalCsv(params: {
+export function buildAnalyticsCsv(params: {
   scopeLabel: string;
   dateRange: DateRange;
   groupBy: AnalyticsGroupBy;
   timezone: string;
   currency: string;
+  financialData?: {
+    revenueInRange: number;
+    revenueChangePercent: number | null;
+    paymentsInRange: number;
+    ordersChangePercent: number | null;
+    averageOrderValue: number;
+  } | null;
+  revenueTrendData?: RevenueTrendData | null;
+  topItems?: readonly TopSellingItem[];
+  paymentMixData?: PaymentMixData | null;
   branchSummary?: BranchOverviewSummary | null;
   tableSummary?: LiveTableOperationsSummary | null;
   branchItems?: readonly BranchComparisonItem[];
 }): string {
   const lines: string[][] = [
-    ["DineAura - Báo cáo vận hành & thống kê (Dữ liệu thật WF2)"],
+    ["DineAura - Báo cáo & Thống kê"],
     ["Phạm vi", params.scopeLabel],
     ["Khoảng thời gian", `${formatDisplayDate(params.dateRange.from)} - ${formatDisplayDate(params.dateRange.to)}`],
     ["Nhóm dữ liệu", ANALYTICS_GROUP_OPTIONS.find((item) => item.key === params.groupBy)?.label ?? params.groupBy],
     ["Múi giờ nhà hàng", params.timezone],
     ["Đơn vị tiền tệ", params.currency],
-    ["Ghi chú doanh thu/đơn hàng", "Chưa có API báo cáo WF4/WF5 trên Backend; file chỉ xuất dữ liệu vận hành đã xác minh."],
     [],
-    ["Chỉ số vận hành (Real-time WF2)", "Giá trị"],
+    ["Tổng quan", "Giá trị"],
   ];
+
+  if (params.financialData) {
+    lines.push(["Doanh thu trong kỳ", String(params.financialData.revenueInRange)]);
+    lines.push(["Thay đổi doanh thu so với kỳ trước", params.financialData.revenueChangePercent == null ? "Chưa có dữ liệu kỳ trước" : `${params.financialData.revenueChangePercent.toFixed(1)}%`]);
+    lines.push(["Giao dịch trong kỳ", String(params.financialData.paymentsInRange)]);
+    lines.push(["Thay đổi giao dịch so với kỳ trước", params.financialData.ordersChangePercent == null ? "Chưa có dữ liệu kỳ trước" : `${params.financialData.ordersChangePercent.toFixed(1)}%`]);
+    lines.push(["Giá trị giao dịch trung bình", String(params.financialData.averageOrderValue)]);
+  }
 
   if (params.branchSummary) {
     lines.push(["Tổng số chi nhánh", String(params.branchSummary.totalBranches)]);
@@ -471,16 +488,41 @@ export function buildOperationalCsv(params: {
     lines.push(["Bàn đã vô hiệu hóa", String(params.tableSummary.disabledTables)]);
   }
 
+  if (params.revenueTrendData) {
+    lines.push([]);
+    lines.push(["Doanh thu theo thời gian", "Ngày/kỳ", "Doanh thu", "Giao dịch"]);
+    for (const point of params.revenueTrendData.points) {
+      lines.push(["", point.label, String(point.revenue), String(point.orders)]);
+    }
+  }
+
+  if (params.topItems) {
+    lines.push([]);
+    lines.push(["Món bán chạy", "Món", "Số lượng", "Doanh thu"]);
+    for (const item of params.topItems) {
+      lines.push(["", item.name, String(item.quantity), String(item.revenue)]);
+    }
+  }
+
+  if (params.paymentMixData) {
+    lines.push([]);
+    lines.push(["Cơ cấu thanh toán", "Số tiền", "Tỷ lệ"]);
+    lines.push(["Tiền mặt", String(params.paymentMixData.cashAmount), `${params.paymentMixData.cashPercent.toFixed(1)}%`]);
+    lines.push(["Chuyển khoản", String(params.paymentMixData.transferAmount), `${params.paymentMixData.transferPercent.toFixed(1)}%`]);
+  }
+
   if (params.branchItems && params.branchItems.length > 0) {
     lines.push([]);
-    lines.push(["Chi nhánh", "Trạng thái", "Tổng bàn", "Bàn đang phục vụ", "Doanh thu (WF5)"]);
+    lines.push(["Chi nhánh", "Trạng thái", "Tổng bàn", "Bàn đang phục vụ", "Giao dịch", "Doanh thu", "Tỷ trọng doanh thu"]);
     for (const item of params.branchItems) {
       lines.push([
         item.branchName,
         item.isActive ? "Hoạt động" : "Vô hiệu hóa",
         item.totalTables != null ? String(item.totalTables) : "—",
         item.occupiedTables != null ? String(item.occupiedTables) : "—",
-        item.revenue != null ? formatCurrency(item.revenue, params.currency) : "Chờ API WF5",
+        item.orders != null ? String(item.orders) : "",
+        item.revenue != null ? String(item.revenue) : "",
+        item.sharePercent != null ? `${item.sharePercent.toFixed(1)}%` : "",
       ]);
     }
   }

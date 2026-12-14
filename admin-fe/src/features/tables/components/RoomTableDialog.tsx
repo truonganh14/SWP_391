@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import BranchDialog, { BusyLabel } from "@/shared/BranchDialog";
 import type { RoomWithTables, Table, roomTableService } from "../roomTable";
-import { moveDestinations, validateCapacity, validateRoomTableName } from "../roomTable";
+import { moveDestinations, PartialTableBatchCreationError, validateCapacity, validateRoomTableName } from "../roomTable";
 
 export type RoomTableAction =
   | { kind: "roomCreate" }
@@ -12,6 +12,20 @@ export type RoomTableAction =
 
 type Service = ReturnType<typeof roomTableService>;
 type Mutation = (service: Service) => Promise<unknown>;
+type NewTableRow = { name: string; capacity: string };
+
+function defaultTableName(index: number) {
+  return `Bàn ${String(index + 1).padStart(2, "0")}`;
+}
+
+async function createTableBatch(api: Service, branchId: string, roomId: string, rows: NewTableRow[]) {
+  try {
+    for (const item of rows) await api.createTable(branchId, roomId, item.name.trim(), Number(item.capacity));
+  } catch (failure) {
+    if (failure instanceof Error && "status" in failure && failure.status === 401) throw failure;
+    throw new PartialTableBatchCreationError();
+  }
+}
 
 export default function RoomTableDialog({ action, rooms, branchId, busy, error, uncertain, onClose, onSubmit }: {
   action: RoomTableAction;
@@ -27,6 +41,10 @@ export default function RoomTableDialog({ action, rooms, branchId, busy, error, 
   const table = "table" in action ? action.table : undefined;
   const [name, setName] = useState(action.kind === "roomEdit" ? action.room.name : action.kind === "tableEdit" ? action.table.name : "");
   const [capacity, setCapacity] = useState(action.kind === "tableEdit" ? String(action.table.capacity ?? "") : "4");
+  const [tableCount, setTableCount] = useState("4");
+  const [newTables, setNewTables] = useState<NewTableRow[]>(() => Array.from({ length: 4 }, (_, index) => ({
+    name: defaultTableName(index), capacity: "4",
+  })));
   const [attempted, setAttempted] = useState(false);
   const [target, setTarget] = useState("");
   const [selected, setSelected] = useState<string[]>(action.kind === "move" && table ? [table.id] : []);
@@ -34,10 +52,17 @@ export default function RoomTableDialog({ action, rooms, branchId, busy, error, 
   const destinations = moving ? moveDestinations(rooms, action.room) : [];
   const destination = destinations.find(({ id }) => id === target);
   const chosen = moving ? action.room.tables.filter(({ id }) => selected.includes(id)) : [];
-  const editingRoom = action.kind === "roomCreate" || action.kind === "roomEdit";
-  const editingTable = action.kind === "tableCreate" || action.kind === "tableEdit";
+  const creatingRoom = action.kind === "roomCreate";
+  const creatingTables = creatingRoom || action.kind === "tableCreate";
+  const editingRoom = creatingRoom || action.kind === "roomEdit";
+  const editingTable = action.kind === "tableEdit";
   const nameIssue = editingRoom || editingTable ? validateRoomTableName(name) : "";
   const capacityIssue = editingTable ? validateCapacity(capacity) : "";
+  const tableCountNumber = Number(tableCount);
+  const tableCountIssue = /^(0|[1-9]\d*)$/.test(tableCount) && tableCountNumber <= 100
+    && (creatingRoom || tableCountNumber > 0)
+    ? "" : `Số bàn phải là số nguyên từ ${creatingRoom ? 0 : 1} đến 100.`;
+  const tableRows = tableCountIssue ? newTables : newTables.slice(0, tableCountNumber);
   const roomStatus = room?.isActive === true ? "Ẩn khu vực" : "Kích hoạt khu vực";
   const tableStatus = table?.isActive === true ? "Vô hiệu hóa bàn" : "Kích hoạt bàn";
   const availability = table?.isAvailable === true ? "Giữ bàn" : "Giải phóng bàn";
@@ -47,23 +72,27 @@ export default function RoomTableDialog({ action, rooms, branchId, busy, error, 
     move: "Chuyển bàn", availability,
   };
   const title = titles[action.kind];
-  const submitLabel = action.kind === "roomCreate" ? "Tạo khu vực" : action.kind === "tableCreate" ? "Tạo bàn"
+  const submitLabel = creatingRoom ? `Tạo khu vực và ${tableCountIssue ? "bàn" : `${tableCountNumber} bàn`}`
+    : action.kind === "tableCreate" ? `Tạo ${tableCountIssue ? "bàn" : `${tableCountNumber} bàn`}`
     : action.kind === "roomEdit" || action.kind === "tableEdit" ? "Lưu" : `Xác nhận ${title.toLowerCase()}`;
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setAttempted(true);
-    if (busy || uncertain || nameIssue || capacityIssue) return;
+    if (busy || uncertain || nameIssue || capacityIssue || (creatingTables
+      && (tableCountIssue || tableRows.some((item) => validateRoomTableName(item.name) || validateCapacity(item.capacity))))) return;
     const trimmed = name.trim();
     switch (action.kind) {
-      case "roomCreate": onSubmit((api) => api.createRoom(branchId, trimmed), "Đã tạo khu vực."); break;
+      case "roomCreate": onSubmit(async (api) => {
+        const createdRoom = await api.createRoom(branchId, trimmed);
+        await createTableBatch(api, branchId, createdRoom.id, tableRows);
+        return createdRoom;
+      }, `Đã tạo khu vực và ${tableRows.length} bàn.`); break;
       case "roomEdit": onSubmit((api) => api.renameRoom(action.room.id, trimmed), "Đã lưu khu vực."); break;
       case "roomStatus":
         onSubmit((api) => api.roomStatus(action.room.id, action.room.isActive !== true), `Đã ${roomStatus.toLowerCase()}.`);
         break;
-      case "tableCreate":
-        onSubmit((api) => api.createTable(branchId, action.room.id, trimmed, Number(capacity)), "Đã tạo bàn.");
-        break;
+      case "tableCreate": onSubmit((api) => createTableBatch(api, branchId, action.room.id, tableRows), `Đã tạo ${tableRows.length} bàn.`); break;
       case "tableEdit":
         onSubmit((api) => api.updateTable(action.table.id, trimmed, Number(capacity)), "Đã lưu bàn.");
         break;
@@ -92,6 +121,48 @@ export default function RoomTableDialog({ action, rooms, branchId, busy, error, 
               aria-describedby={attempted && nameIssue ? "rt-name-error" : undefined} />
             {attempted && nameIssue && <small className="branch-issue" id="rt-name-error">{nameIssue}</small>}
           </label>}
+          {creatingTables && <>
+            {action.kind === "tableCreate" && <p>Khu vực · <strong>{action.room.name}</strong></p>}
+            <label className="branch-field">Số bàn
+              <input type="number" min={creatingRoom ? 0 : 1} max="100" step="1" inputMode="numeric" value={tableCount}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setTableCount(value);
+                  const count = Number(value);
+                  if (/^(0|[1-9]\d*)$/.test(value) && count <= 100) {
+                    setNewTables((current) => count > current.length ? [...current,
+                      ...Array.from({ length: count - current.length }, (_, index) => ({
+                        name: defaultTableName(current.length + index), capacity: "4",
+                      }))] : current);
+                  }
+                }} aria-invalid={attempted && Boolean(tableCountIssue)} aria-describedby={attempted && tableCountIssue ? "rt-count-error" : undefined} />
+              {attempted && tableCountIssue && <small className="branch-issue" id="rt-count-error">{tableCountIssue}</small>}
+            </label>
+            {tableRows.length > 0 && <div className="rt-bulk-editor" aria-label="Danh sách bàn trong khu vực">
+              <table>
+                <caption className="rt-sr-only">Nhập tên và sức chứa cho từng bàn</caption>
+                <thead><tr><th scope="col">#</th><th scope="col">Tên bàn</th><th scope="col">Sức chứa (người)</th></tr></thead>
+                <tbody>{tableRows.map((item, index) => {
+                  const rowNameIssue = validateRoomTableName(item.name);
+                  const rowCapacityIssue = validateCapacity(item.capacity);
+                  return <tr key={index}>
+                    <th scope="row">{index + 1}</th>
+                    <td><input aria-label={`Tên bàn ${index + 1}`} value={item.name}
+                      onChange={(event) => setNewTables((current) => current.map((row, rowIndex) => rowIndex === index
+                        ? { ...row, name: event.target.value } : row))}
+                      aria-invalid={attempted && Boolean(rowNameIssue)} /></td>
+                    <td><input aria-label={`Sức chứa bàn ${index + 1}`} inputMode="numeric" value={item.capacity}
+                      onChange={(event) => setNewTables((current) => current.map((row, rowIndex) => rowIndex === index
+                        ? { ...row, capacity: event.target.value } : row))}
+                      aria-invalid={attempted && Boolean(rowCapacityIssue)} /></td>
+                  </tr>;
+                })}</tbody>
+              </table>
+              {attempted && tableRows.some((item) => validateRoomTableName(item.name) || validateCapacity(item.capacity))
+                && <small className="branch-issue" role="alert">Mỗi bàn cần tên và sức chứa là số nguyên lớn hơn 0.</small>}
+            </div>}
+            {creatingRoom && tableCount === "0" && <p>Khu vực sẽ được tạo chưa có bàn.</p>}
+          </>}
           {editingTable && <label className="branch-field">Sức chứa (người)
             <input inputMode="numeric" value={capacity} onChange={(event) => setCapacity(event.target.value)} required
               aria-invalid={attempted && Boolean(capacityIssue)}

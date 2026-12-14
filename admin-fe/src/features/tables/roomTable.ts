@@ -65,6 +65,13 @@ export class RoomTableApiError extends BranchApiError {
   }
 }
 
+export class PartialTableBatchCreationError extends RoomTableApiError {
+  constructor() {
+    super(503);
+    this.message = "Một phần bàn đã được tạo nhưng thao tác chưa hoàn tất. Hãy đóng hộp thoại để tải lại và kiểm tra trước khi thêm tiếp.";
+  }
+}
+
 export function mutationNeedsReload(error: unknown) {
   // A lost mutation lease can be reported after the first write has committed.
   return !(error instanceof BranchApiError) || error.status >= 500 || error.code === "BRANCH_MUTATION_BUSY";

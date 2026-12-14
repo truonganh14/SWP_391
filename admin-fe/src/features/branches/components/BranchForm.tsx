@@ -1,8 +1,10 @@
 import { Landmark, Store, Clock3 } from "lucide-react";
-import { useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { days } from "../branch";
 import type { Branch, BranchChanges } from "../branch";
+import { listProvinceWards, listVietnamBanks, listVietnamProvinces } from "../branchCatalog";
+import type { AdminWard, VietnamBank } from "../branchCatalog";
 import { branchDraft, prepareBranch } from "../branchForm";
 import type { BranchDraft } from "../branchForm";
 import { BusyLabel } from "@/shared/BranchDialog";
@@ -26,12 +28,52 @@ export default function BranchForm({ branch, owner, recovery, busy, error, onCan
   const [saved] = useState(() => recovery?.saved ?? (branch && branchDraft(branch)));
   const [draft, setDraft] = useState(() => recovery?.draft ?? saved ?? branchDraft());
   const [attempted, setAttempted] = useState(false);
+  const [provinces, setProvinces] = useState<{ code: number; name: string }[]>([]);
+  const [wards, setWards] = useState<AdminWard[]>([]);
+  const [banks, setBanks] = useState<VietnamBank[]>([]);
+  const [provinceLoading, setProvinceLoading] = useState(true);
+  const [wardLoading, setWardLoading] = useState(false);
+  const [bankLoading, setBankLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState("");
   const { changes, errors, dirty } = prepareBranch(draft, saved);
   const draftId = branch?.id;
   useLayoutEffect(() => {
     onDraftChange(dirty ? { id: draftId, draft, saved } : undefined);
     return () => onDraftChange();
   }, [draft, draftId, dirty, onDraftChange, saved]);
+
+  useEffect(() => {
+    let active = true;
+    setProvinceLoading(true);
+    setCatalogError("");
+    void listVietnamProvinces()
+      .then((result) => { if (active) setProvinces(result); })
+      .catch(() => { if (active) setCatalogError("Không tải được danh sách tỉnh/thành phố. Vui lòng thử tải lại biểu mẫu."); })
+      .finally(() => { if (active) setProvinceLoading(false); });
+    if (owner) {
+      setBankLoading(true);
+      void listVietnamBanks()
+        .then((result) => { if (active) setBanks(result); })
+        .catch(() => { if (active) setCatalogError("Không tải được danh sách ngân hàng. Vui lòng thử tải lại biểu mẫu."); })
+        .finally(() => { if (active) setBankLoading(false); });
+    }
+    return () => { active = false; };
+  }, [owner]);
+
+  useEffect(() => {
+    let active = true;
+    if (!draft.provinceCode) {
+      setWards([]);
+      setWardLoading(false);
+      return () => { active = false; };
+    }
+    setWardLoading(true);
+    void listProvinceWards(Number(draft.provinceCode))
+      .then((result) => { if (active) setWards(result); })
+      .catch(() => { if (active) setCatalogError("Không tải được danh sách xã/phường. Vui lòng chọn lại tỉnh/thành phố."); })
+      .finally(() => { if (active) setWardLoading(false); });
+    return () => { active = false; };
+  }, [draft.provinceCode]);
 
   function field(key: "name" | "address" | "phone" | "bankName" | "accountName" | "accountNumber",
     label: string, type = "text", placeholder?: string) {
@@ -63,7 +105,41 @@ export default function BranchForm({ branch, owner, recovery, busy, error, onCan
         {section("Thông tin cơ bản", <Store size={17} />, <div className="branch-fields">
           {field("name", "Tên chi nhánh *")}
           {field("phone", "Số điện thoại *", "tel")}
-          {field("address", "Địa chỉ *")}
+          {branch ? field("address", "Địa chỉ *") : <>
+            <label className="branch-field">
+              <span>Tỉnh/thành phố *</span>
+              <select value={draft.provinceCode} disabled={provinceLoading || !provinces.length}
+                aria-invalid={Boolean(attempted && errors.provinceCode)}
+                onChange={(event) => {
+                  const selected = provinces.find((province) => String(province.code) === event.target.value);
+                  setDraft({ ...draft, provinceCode: selected ? String(selected.code) : "", provinceName: selected?.name ?? "", wardCode: "", wardName: "" });
+                }}>
+                <option value="">{provinceLoading ? "Đang tải tỉnh/thành phố..." : "Chọn tỉnh/thành phố"}</option>
+                {provinces.map((province) => <option value={province.code} key={province.code}>{province.name}</option>)}
+              </select>
+              {attempted && errors.provinceCode && <small className="branch-issue">{errors.provinceCode}</small>}
+            </label>
+            <label className="branch-field">
+              <span>Xã/phường *</span>
+              <select value={draft.wardCode} disabled={!draft.provinceCode || wardLoading || !wards.length}
+                aria-invalid={Boolean(attempted && errors.wardCode)}
+                onChange={(event) => {
+                  const selected = wards.find((ward) => String(ward.code) === event.target.value);
+                  setDraft({ ...draft, wardCode: selected ? String(selected.code) : "", wardName: selected?.name ?? "" });
+                }}>
+                <option value="">{wardLoading ? "Đang tải xã/phường..." : "Chọn xã/phường"}</option>
+                {wards.map((ward) => <option value={ward.code} key={ward.code}>{ward.name}</option>)}
+              </select>
+              {attempted && errors.wardCode && <small className="branch-issue">{errors.wardCode}</small>}
+            </label>
+            <label className="branch-field branch-address-detail">
+              <span>Địa chỉ chi tiết *</span>
+              <input type="text" value={draft.addressDetail} placeholder="Số nhà, tên đường, tòa nhà..."
+                aria-invalid={Boolean(attempted && errors.addressDetail)}
+                onChange={(event) => setDraft({ ...draft, addressDetail: event.target.value })} />
+              {attempted && errors.addressDetail && <small className="branch-issue">{errors.addressDetail}</small>}
+            </label>
+          </>}
         </div>)}
         {owner && section("Tài khoản ngân hàng", <Landmark size={17} />, <>
           <label className="branch-check"><input type="checkbox" checked={draft.useBank}
@@ -71,7 +147,17 @@ export default function BranchForm({ branch, owner, recovery, busy, error, onCan
             {branch ? "Cập nhật tài khoản ngân hàng" : "Thêm tài khoản ngân hàng riêng"}
           </label>
           {draft.useBank && <div className="branch-fields">
-            {field("bankName", branch ? "Tên ngân hàng" : "Tên ngân hàng *")}
+            <label className="branch-field">
+              <span>{branch ? "Tên ngân hàng" : "Tên ngân hàng *"}</span>
+              <select value={draft.bankName} disabled={bankLoading || !banks.length}
+                aria-invalid={Boolean(attempted && errors.bankName)}
+                onChange={(event) => setDraft({ ...draft, bankName: event.target.value })}>
+                <option value="">{bankLoading ? "Đang tải ngân hàng..." : "Chọn ngân hàng"}</option>
+                {draft.bankName && !banks.some((bank) => bank.name === draft.bankName) && <option value={draft.bankName}>{draft.bankName}</option>}
+                {banks.map((bank) => <option value={bank.name} key={`${bank.name}-${bank.shortName ?? ""}`}>{bank.shortName || bank.name}</option>)}
+              </select>
+              {attempted && errors.bankName && <small className="branch-issue">{errors.bankName}</small>}
+            </label>
             {field("accountName", branch ? "Tên chủ tài khoản" : "Tên chủ tài khoản *")}
             {field("accountNumber", branch ? "Số tài khoản" : "Số tài khoản *", "text", branch ? "Để trống để giữ nguyên" : undefined)}
           </div>}
@@ -97,6 +183,7 @@ export default function BranchForm({ branch, owner, recovery, busy, error, onCan
           {attempted && errors.hours && <p className="branch-issue" role="alert">{errors.hours}</p>}
         </>)}
       </fieldset>
+      {catalogError && <p className="branch-issue" role="alert">{catalogError}</p>}
       {error && <p className="branch-issue" role="alert">{error}</p>}
     </div>
     <footer className="branch-dialog-footer">

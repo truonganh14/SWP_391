@@ -1,5 +1,5 @@
 import { apiClient } from "@/services/api";
-import { CATEGORY_LABELS, DISH_IMAGE_FALLBACK, FALLBACK_MENU_ITEMS } from "../constants/menu.constants";
+import { DISH_IMAGE_FALLBACK } from "../constants/menu.constants";
 import type { MenuFilters, MenuItem } from "../types/menu.type";
 
 interface MenuApiItem {
@@ -30,8 +30,6 @@ interface MenuApiItem {
   isSoldOut?: boolean | string;
   soldOut?: boolean | string;
   isOutOfStock?: boolean | string;
-  isFeatured?: boolean;
-  featured?: boolean;
   order?: number;
 }
 
@@ -67,9 +65,7 @@ const toCategory = (value: MenuApiItem["category"], fallback?: string) => {
   const raw = typeof value === "object" && value !== null
     ? toText(value.name, value.title)
     : toText(value, fallback);
-  const key = raw.toLowerCase();
-
-  return CATEGORY_LABELS[key] ?? raw ?? "Starters";
+  return raw;
 };
 
 const extractItems = (payload: MenuApiEnvelope | MenuApiItem[]) => {
@@ -87,9 +83,9 @@ const normalizeMenuItem = (item: MenuApiItem, index: number): MenuItem => {
     : toText(item.categoryId);
 
   return {
-    id: toText(item.id, item._id, item.itemId) || "menu-item-" + index,
-    name: toText(item.name, item.title, item.menuItemName, item.label) || FALLBACK_MENU_ITEMS[index]?.name || "Chef Special",
-    description: toText(item.description) || FALLBACK_MENU_ITEMS[index]?.description || "A freshly prepared signature dish from our kitchen.",
+    id: toText(item.id, item._id, item.itemId),
+    name: toText(item.name, item.title, item.menuItemName, item.label),
+    description: toText(item.description),
     price: toNumber(item.effectivePrice ?? item.price ?? item.basePrice),
     image: toText(item.image, item.imageUrl, item.thumbnail, item.images?.[0]) || DISH_IMAGE_FALLBACK,
     category,
@@ -98,7 +94,6 @@ const normalizeMenuItem = (item: MenuApiItem, index: number): MenuItem => {
     tags: Array.isArray(item.tags) ? item.tags.filter(Boolean) : [],
     ingredients: Array.isArray(item.ingredients) ? item.ingredients.filter(Boolean) : [],
     taxRate: toNumber(item.taxRate),
-    isFeatured: Boolean(item.isFeatured ?? item.featured),
     isSoldOut: toSoldOut(item.isSoldOut, item.soldOut, item.isOutOfStock),
     order: item.order ?? index + 1,
   };
@@ -127,13 +122,14 @@ export const getMenu = async (
       { params: toQueryParams(filters) },
     );
     const items = extractItems(response.data)
-      .filter((item) => !item.hidden && !item.effectiveHidden)
+      .filter((item) => !item.hidden && !item.effectiveHidden
+        && toText(item.id, item._id, item.itemId)
+        && toText(item.name, item.title, item.menuItemName, item.label))
       .map(normalizeMenuItem);
 
-    if (filters) return items;
-    return items.length > 0 ? items : FALLBACK_MENU_ITEMS;
-  } catch (error) {
-    console.warn("Failed to fetch menu from API", error);
-    return filters ? [] : FALLBACK_MENU_ITEMS;
+    return items;
+  } catch {
+    console.warn("Failed to fetch menu from API.");
+    return [];
   }
 };

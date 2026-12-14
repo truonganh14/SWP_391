@@ -4,6 +4,11 @@ import type { Branch, BranchChanges, OpeningHour } from "./branch";
 export interface BranchDraft {
   name: string;
   address: string;
+  addressDetail: string;
+  provinceCode: string;
+  provinceName: string;
+  wardCode: string;
+  wardName: string;
   phone: string;
   hours: (OpeningHour & { enabled: boolean })[];
   useBank: boolean;
@@ -18,6 +23,11 @@ export function branchDraft(branch?: Branch): BranchDraft {
   return {
     name: branch?.name ?? "",
     address: branch?.address ?? "",
+    addressDetail: branch?.address ?? "",
+    provinceCode: "",
+    provinceName: "",
+    wardCode: "",
+    wardName: "",
     phone: branch?.phone ?? "",
     hours: days.map(([dayOfWeek]) => {
       const hour = branch?.openningHours?.find((entry) => entry.dayOfWeek === dayOfWeek);
@@ -43,7 +53,7 @@ export function prepareBranch(draft: BranchDraft, saved?: BranchDraft) {
   const changes: BranchChanges = {};
   const errors: Partial<Record<keyof BranchDraft, string>> = {};
   const labels = { name: "tên chi nhánh", address: "địa chỉ", phone: "số điện thoại" };
-  for (const key of ["name", "address", "phone"] as const) {
+  for (const key of ["name", "phone"] as const) {
     const value = draft[key].trim();
     if (saved && saved[key].trim() === value) continue;
     if (!value) errors[key] = `Vui lòng nhập ${labels[key]}.`;
@@ -51,6 +61,20 @@ export function prepareBranch(draft: BranchDraft, saved?: BranchDraft) {
       errors.phone = "Số điện thoại không đúng định dạng.";
     }
     changes[key] = value;
+  }
+
+  if (saved) {
+    if (saved.address.trim() !== draft.address.trim()) {
+      if (!draft.address.trim()) errors.address = `Vui lòng nhập ${labels.address}.`;
+      else changes.address = draft.address.trim();
+    }
+  } else {
+    if (!draft.provinceCode) errors.provinceCode = "Vui lòng chọn tỉnh/thành phố.";
+    if (!draft.wardCode) errors.wardCode = "Vui lòng chọn xã/phường.";
+    if (!draft.addressDetail.trim()) errors.addressDetail = "Vui lòng nhập địa chỉ chi tiết.";
+    if (draft.provinceCode && draft.wardCode && draft.addressDetail.trim()) {
+      changes.address = [draft.addressDetail.trim(), draft.wardName, draft.provinceName].join(", ");
+    }
   }
 
   const hours = enabledHours(draft);

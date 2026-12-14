@@ -1,4 +1,4 @@
-import { Building2, CalendarDays, CircleCheck, Ellipsis, LayoutGrid, Plus, QrCode, Search, UsersRound } from "lucide-react";
+import { Building2, CircleCheck, CircleX, Ellipsis, LayoutGrid, Plus, QrCode, Search, UsersRound } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { BranchApiError, branchErrorMessage } from "@/features/branches/branch";
@@ -12,17 +12,22 @@ import type { RoomWithTables, Table } from "./roomTable";
 import { copyTextToClipboard, downloadTableQrPng } from "./qr/tableQrService";
 import { analyzeQrScope, customerQrBase, resolveQrRestaurant, tableQrEntries } from "./qr/tableQr";
 import type { QrScope, TableQrEntry } from "./qr/tableQr";
+import { applyTableStatusEvent, reconcileSnapshot, tableStatusService } from "./tableStatus";
+import type { TableStatusEvent, TableStatusItem, TableStatusState } from "./tableStatus";
+import { TableStatusRealtimeClient } from "./tableStatusRealtime";
 import "./roomTable.css";
 
-function Summary({ rooms, active }: { rooms: RoomWithTables[]; active: boolean }) {
+function Summary({ rooms, active, statuses }: { rooms: RoomWithTables[]; active: boolean; statuses?: TableStatusState }) {
   const all = rooms.flatMap(({ tables }) => tables);
   const operating = rooms.reduce((total, room) => total + room.tables.filter((table) => tableOperates(room, table, active)).length, 0);
-  const available = rooms.reduce((total, room) => total + room.tables.filter((table) => tableIsFree(room, table, active)).length, 0);
+  const available = statuses?.summary.available ?? rooms.reduce((total, room) => total + room.tables.filter((table) => tableIsFree(room, table, active)).length, 0);
+  const occupied = statuses?.summary.occupied;
+  const unavailable = statuses?.summary.unavailable;
   const stats = [
     { title: "Tổng số bàn", icon: LayoutGrid, value: all.length, note: `${operating} đang hoạt động`, tone: "total" },
-    { title: "Đang có khách", icon: UsersRound, note: "Chưa có dữ liệu trạng thái", tone: "occupied" },
-    { title: "Đã đặt trước", icon: CalendarDays, note: "Chưa có dữ liệu trạng thái", tone: "reserved" },
+    { title: "Đang có khách", icon: UsersRound, value: occupied, note: occupied == null ? "Đang tải trạng thái bàn" : "Bàn đang phục vụ", tone: "occupied" },
     { title: "Đang trống", icon: CircleCheck, value: available, note: "Bàn sẵn sàng phục vụ", tone: "free" },
+    { title: "Không khả dụng", icon: CircleX, value: unavailable, note: unavailable == null ? "Đang tải trạng thái bàn" : "Bàn đang giữ", tone: "unavailable" },
   ];
   return <div className="branch-summary room-table-summary">
     {stats.map(({ title, icon: Icon, value, note, tone }) => <section className={`surface branch-stat rt-stat-${tone}`} key={title}>
@@ -36,17 +41,19 @@ function Actions({ name, children }: { name: string; children: (close: () => voi
   return <Dropdown label={`Thao tác ${name}`} trigger={<Ellipsis size={20} aria-hidden="true" />} variant="rt-actions">{children}</Dropdown>;
 }
 
-function TableCard({ table, room, branchActive, canMove, onAction, onQr, qrEntry, onQuickCopyQr, onQuickDownloadQr }: {
+function TableCard({ table, room, branchActive, canMove, onAction, onQr, qrEntry, status, onQuickCopyQr, onQuickDownloadQr }: {
   table: Table; room: RoomWithTables; branchActive: boolean; canMove: boolean; onAction: (action: RoomTableAction) => void;
   onQr?: (scope: QrScope) => void;
   qrEntry?: TableQrEntry;
+  status?: TableStatusItem;
   onQuickCopyQr?: (entry: TableQrEntry) => void;
   onQuickDownloadQr?: (entry: TableQrEntry) => void;
 }) {
-  const free = tableIsFree(room, table, branchActive);
+  const free = status ? status.tableStatus === "AVAILABLE" : tableIsFree(room, table, branchActive);
   const label = table.isActive !== true ? "Đã ẩn" : room.isActive !== true ? "Khu vực đã ẩn"
-    : !branchActive ? "Chi nhánh vô hiệu hóa" : free ? "Trống"
-      : table.isAvailable === false ? "Đang giữ" : "Chưa có trạng thái";
+    : !branchActive ? "Chi nhánh vô hiệu hóa" : status?.tableStatus === "OCCUPIED" ? "Đang có khách"
+      : status?.tableStatus === "UNAVAILABLE" ? "Đang giữ" : status?.tableStatus === "DISABLED" ? "Vô hiệu hóa"
+        : status ? "Trống" : table.isAvailable === false ? "Đang giữ" : "Chưa có trạng thái";
   return <li className={`rt-table-card ${free ? "rt-table-free" : ""}`}>
     <div className="rt-card-heading">
       <h4>{table.name}</h4>
@@ -76,14 +83,16 @@ function TableCard({ table, room, branchActive, canMove, onAction, onQr, qrEntry
   </li>;
 }
 
-function RoomSection({ room, tables, branchActive, canMove, onAction, onQr, qrByTableId, onQuickCopyQr, onQuickDownloadQr }: {
+function RoomSection({ room, tables, branchActive, canMove, onAction, onQr, qrByTableId, statusByTableId, onQuickCopyQr, onQuickDownloadQr }: {
   room: RoomWithTables; tables: Table[]; branchActive: boolean; canMove: boolean; onAction: (action: RoomTableAction) => void;
   onQr?: (scope: QrScope) => void;
   qrByTableId?: Map<string, TableQrEntry>;
+  statusByTableId?: Map<string, TableStatusItem>;
   onQuickCopyQr?: (entry: TableQrEntry) => void;
   onQuickDownloadQr?: (entry: TableQrEntry) => void;
 }) {
-  const available = room.tables.filter((table) => tableIsFree(room, table, branchActive)).length;
+  const available = room.tables.filter((table) => statusByTableId?.get(table.id)?.tableStatus === "AVAILABLE"
+    || (!statusByTableId?.has(table.id) && tableIsFree(room, table, branchActive))).length;
   const canAdd = branchActive && room.isActive === true;
   return <article className="surface rt-room" aria-label={room.name}>
     <header className="rt-room-header">
@@ -107,6 +116,7 @@ function RoomSection({ room, tables, branchActive, canMove, onAction, onQr, qrBy
     </header>
     {tables.length ? <ul className="rt-table-grid">
       {tables.map((table) => <TableCard key={table.id} table={table} room={room} branchActive={branchActive} canMove={canMove}
+        status={statusByTableId?.get(table.id)}
         onAction={onAction} onQr={onQr} qrEntry={qrByTableId?.get(table.id)}
         onQuickCopyQr={onQuickCopyQr} onQuickDownloadQr={onQuickDownloadQr} />)}
     </ul> : <div className="rt-room-empty">
@@ -123,6 +133,8 @@ export default function BranchRoomTablePage() {
     [role, restaurant, branch, userRestaurantId],
   );
   const [rooms, setRooms] = useState<RoomWithTables[]>();
+  const [statuses, setStatuses] = useState<TableStatusState>();
+  const [statusError, setStatusError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [showHidden, setShowHidden] = useState(false);
@@ -134,27 +146,135 @@ export default function BranchRoomTablePage() {
   const [actionError, setActionError] = useState("");
   const [uncertain, setUncertain] = useState(false);
   const write = useRef<AbortController>(null);
+  const realtimeClient = useRef<TableStatusRealtimeClient | null>(null);
+  const realtimeConnected = useRef(false);
+  const snapshotInFlight = useRef(false);
+  const bufferedEvents = useRef<TableStatusEvent[]>([]);
+  const snapshotRequest = useRef<AbortController | null>(null);
   const expire = useEffectEvent(() => onExpired());
+
+  const refreshStatusSnapshot = useEffectEvent(async () => {
+    snapshotRequest.current?.abort();
+    const controller = new AbortController();
+    snapshotRequest.current = controller;
+    snapshotInFlight.current = true;
+    bufferedEvents.current = [];
+    try {
+      const snapshot = await tableStatusService.snapshot(token, controller.signal, branch.id);
+      if (controller.signal.aborted) return;
+      const pending = bufferedEvents.current;
+      bufferedEvents.current = [];
+      setStatuses((current) => reconcileSnapshot(current, snapshot, pending));
+      setStatusError("");
+    } catch (failure) {
+      if (!controller.signal.aborted) {
+        if (failure instanceof BranchApiError && failure.status === 401) expire();
+        else setStatusError(branchErrorMessage(failure));
+        const pending = bufferedEvents.current;
+        bufferedEvents.current = [];
+        if (pending.length) setStatuses((current) => pending.reduce((state, event) =>
+          state ? applyTableStatusEvent(state, event).state : state, current));
+      }
+    } finally {
+      if (snapshotRequest.current === controller) {
+        snapshotRequest.current = null;
+        snapshotInFlight.current = false;
+        bufferedEvents.current = [];
+      }
+    }
+  });
+
+  const handleStatusEvent = useEffectEvent((event: TableStatusEvent) => {
+    if (event.branchId !== branch.id) return;
+    if (snapshotInFlight.current) {
+      bufferedEvents.current.push(event);
+      return;
+    }
+    let needsSnapshot = false;
+    setStatuses((current) => {
+      if (!current || current.branchId !== event.branchId) return current;
+      const result = applyTableStatusEvent(current, event);
+      needsSnapshot = result.needsReconciliation;
+      return result.state;
+    });
+    if (needsSnapshot) void refreshStatusSnapshot();
+  });
 
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
+    const statusController = new AbortController();
+    snapshotRequest.current?.abort();
+    snapshotRequest.current = statusController;
     setRooms(undefined);
+    setStatuses(undefined);
     setLoadError("");
+    setStatusError("");
+    snapshotInFlight.current = true;
+    bufferedEvents.current = [];
     void (async () => {
       try {
         const api = roomTableService(token, signal);
         const [roomList, tableGroups] = await Promise.all([api.rooms(branch.id), api.tables(branch.id)]);
-        if (!signal.aborted) setRooms(joinRoomTables(branch, roomList, tableGroups));
+        if (!signal.aborted) {
+          setRooms(joinRoomTables(branch, roomList, tableGroups));
+        }
+        try {
+          const snapshot = await tableStatusService.snapshot(token, statusController.signal, branch.id);
+          if (!signal.aborted && !statusController.signal.aborted) {
+            setStatuses((current) => reconcileSnapshot(current, snapshot, bufferedEvents.current));
+            setStatusError("");
+          }
+        } catch (failure) {
+          if (!signal.aborted && !statusController.signal.aborted) {
+            if (failure instanceof BranchApiError && failure.status === 401) expire();
+            else setStatusError(branchErrorMessage(failure));
+          }
+        }
       } catch (failure) {
         if (signal.aborted) return;
+        statusController.abort();
         if (failure instanceof BranchApiError && failure.status === 401) expire();
         else setLoadError(branchErrorMessage(failure));
         controller.abort();
+      } finally {
+        if (snapshotRequest.current === statusController) {
+          snapshotRequest.current = null;
+          snapshotInFlight.current = false;
+          bufferedEvents.current = [];
+        }
       }
     })();
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      statusController.abort();
+      if (snapshotRequest.current === statusController) snapshotRequest.current = null;
+      snapshotInFlight.current = false;
+    };
   }, [token, branch.id, branch.restaurantId, attempt]);
+
+  useEffect(() => {
+    const client = new TableStatusRealtimeClient({
+      token,
+      onStatusChange: (status) => {
+        if (status === "connected" && !realtimeConnected.current) {
+          realtimeConnected.current = true;
+          void refreshStatusSnapshot();
+        }
+      },
+      onEvent: (event) => handleStatusEvent(event),
+      onReconnected: () => void refreshStatusSnapshot(),
+      onAuthError: () => expire(),
+      onAccessError: (message) => setStatusError(message),
+    });
+    realtimeClient.current = client;
+    client.subscribeBranch(branch.id);
+    return () => {
+      client.disconnect();
+      realtimeConnected.current = false;
+      if (realtimeClient.current === client) realtimeClient.current = null;
+    };
+  }, [token, branch.id]);
 
   useEffect(() => () => write.current?.abort(), []);
 
@@ -197,8 +317,9 @@ export default function BranchRoomTablePage() {
     }
   }
 
-  const branchActive = branch.isActive === true;
+  const branchActive = statuses?.branchActive ?? branch.isActive === true;
   const loadedRooms = rooms ?? [];
+  const statusByTableId = useMemo(() => new Map((statuses?.tables ?? []).map((status) => [status.tableId, status])), [statuses]);
   const canViewQr = Boolean(rooms && qrRestaurant && branch.restaurantId === qrRestaurant.id);
   const qrBase = customerQrBase(import.meta.env.VITE_CUSTOMER_BASE_URL, import.meta.env.PROD, window.location.origin);
   const qrByTableId = useMemo(() => {
@@ -236,7 +357,9 @@ export default function BranchRoomTablePage() {
     room,
     matchesName: normalize(room.name).includes(queryKey),
     tables: room.tables.filter((table) => (showHidden || table.isActive === true)
-      && (filter === "all" || tableIsFree(room, table, branchActive))
+      && (filter === "all" || (statusByTableId.has(table.id)
+        ? statusByTableId.get(table.id)?.tableStatus === "AVAILABLE"
+        : tableIsFree(room, table, branchActive)))
       && (normalize(room.name).includes(queryKey) || normalize(table.name).includes(queryKey))),
   })).filter(({ matchesName, tables }) => (filter === "all" && matchesName) || tables.length > 0);
 
@@ -244,7 +367,7 @@ export default function BranchRoomTablePage() {
     return visible.filter(({ room }) => (room.isActive === true) === active).map(({ room, tables }) =>
       <RoomSection key={room.id} room={room} tables={tables} branchActive={branchActive}
         canMove={branchActive && moveDestinations(loadedRooms, room).length > 0} onAction={setAction}
-        onQr={canViewQr ? setQrScope : undefined} qrByTableId={qrByTableId}
+        onQr={canViewQr ? setQrScope : undefined} qrByTableId={qrByTableId} statusByTableId={statusByTableId}
         onQuickCopyQr={(entry) => void handleQuickCopyQr(entry)}
         onQuickDownloadQr={(entry) => void handleQuickDownloadQr(entry)} />);
   }
@@ -256,7 +379,10 @@ export default function BranchRoomTablePage() {
       <div className="branch-skeleton" aria-hidden="true" />
       <div className="rt-table-grid" aria-hidden="true">{[1, 2, 3].map((item) => <div className="branch-skeleton" key={item} />)}</div>
     </div> : <>
-      <Summary rooms={rooms} active={branchActive} />
+      <Summary rooms={rooms} active={branchActive} statuses={statuses} />
+      {statusError && <p className="rt-inactive-note" role="status">Không thể đồng bộ trạng thái bàn: {statusError}{" "}
+        <button type="button" className="button" onClick={() => void refreshStatusSnapshot()}>Thử đồng bộ lại</button>
+      </p>}
       <div className="rt-toolbar">
         <div className="branch-search"><Search size={18} aria-hidden="true" />
           <input type="search" aria-label="Tìm khu vực hoặc bàn" placeholder="Tìm khu vực hoặc bàn…" value={query} onChange={(event) => setQuery(event.target.value)} />

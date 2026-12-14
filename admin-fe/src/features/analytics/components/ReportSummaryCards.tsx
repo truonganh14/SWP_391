@@ -5,9 +5,9 @@ import type {
 } from "../analytics";
 
 interface FinancialTodayMetrics {
-  revenueToday: number;
+  revenueInRange: number;
   revenueChangePercent: number | null;
-  ordersToday: number;
+  paymentsInRange: number;
   ordersChangePercent: number | null;
   averageOrderValue: number;
 }
@@ -31,7 +31,7 @@ function DeltaPill({ value }: { value: number | null | undefined }) {
     return <span className="an-delta an-delta-neutral">—</span>;
   }
   const cls = value > 0 ? "an-delta-up" : value < 0 ? "an-delta-down" : "an-delta-neutral";
-  return <span className={`an-delta ${cls}`}>{formatPercentDelta(value)} so với hôm qua</span>;
+  return <span className={`an-delta ${cls}`}>{formatPercentDelta(value)} so với kỳ trước</span>;
 }
 
 export default function ReportSummaryCards({
@@ -51,17 +51,17 @@ export default function ReportSummaryCards({
 
   return (
     <div className="an-kpi-grid" aria-label="Chỉ số tổng quan">
-      {/* 1. Doanh thu hôm nay */}
+      {/* 1. Doanh thu trong kỳ */}
       <article className="an-card an-kpi-card">
         <div className="an-kpi-head">
-          <span className="an-kpi-label">Doanh thu hôm nay</span>
+          <span className="an-kpi-label">Doanh thu trong kỳ</span>
           <span className="an-kpi-icon" aria-hidden="true"><TrendingUp size={18} /></span>
         </div>
         {financialStatus === "loading" ? (
           <div className="an-skeleton-stack"><div className="an-skeleton" /><div className="an-skeleton" style={{ width: "60%" }} /></div>
         ) : financialStatus === "ready" && financialData ? (
           <>
-            <strong className="an-kpi-value">{formatCurrency(financialData.revenueToday, currency)}</strong>
+            <strong className="an-kpi-value">{formatCurrency(financialData.revenueInRange, currency)}</strong>
             <div className="an-kpi-foot"><DeltaPill value={financialData.revenueChangePercent} /></div>
           </>
         ) : financialStatus === "error" ? (
@@ -83,17 +83,17 @@ export default function ReportSummaryCards({
         )}
       </article>
 
-      {/* 2. Đơn hàng hôm nay */}
+      {/* 2. Giao dịch trong kỳ */}
       <article className="an-card an-kpi-card">
         <div className="an-kpi-head">
-          <span className="an-kpi-label">Đơn hàng hôm nay</span>
+          <span className="an-kpi-label">Giao dịch trong kỳ</span>
           <span className="an-kpi-icon" aria-hidden="true"><ShoppingBag size={18} /></span>
         </div>
         {financialStatus === "loading" ? (
           <div className="an-skeleton-stack"><div className="an-skeleton" /><div className="an-skeleton" style={{ width: "60%" }} /></div>
         ) : financialStatus === "ready" && financialData ? (
           <>
-            <strong className="an-kpi-value">{financialData.ordersToday.toLocaleString("vi-VN")}</strong>
+            <strong className="an-kpi-value">{financialData.paymentsInRange.toLocaleString("vi-VN")}</strong>
             <div className="an-kpi-foot"><DeltaPill value={financialData.ordersChangePercent} /></div>
           </>
         ) : financialStatus === "error" ? (
@@ -111,7 +111,7 @@ export default function ReportSummaryCards({
       {/* 3. Giá trị đơn trung bình */}
       <article className="an-card an-kpi-card">
         <div className="an-kpi-head">
-          <span className="an-kpi-label">Giá trị đơn trung bình</span>
+          <span className="an-kpi-label">Giá trị giao dịch trung bình</span>
           <span className="an-kpi-icon" aria-hidden="true"><ReceiptText size={18} /></span>
         </div>
         {financialStatus === "loading" ? (
@@ -119,7 +119,7 @@ export default function ReportSummaryCards({
         ) : financialStatus === "ready" && financialData ? (
           <>
             <strong className="an-kpi-value">{formatCurrency(financialData.averageOrderValue, currency)}</strong>
-            <div className="an-kpi-foot"><span>Tính trên hóa đơn đã thanh toán</span></div>
+            <div className="an-kpi-foot"><span>Tính trên giao dịch thành công</span></div>
           </>
         ) : financialStatus === "error" ? (
           <div className="an-kpi-foot" role="alert"><span>{financialError || "Lỗi tải dữ liệu"}</span></div>

@@ -1,7 +1,5 @@
-import { Clock, LayoutGrid } from "lucide-react";
-import type {
-  HistoricalTableOperations, LiveTableOperationsSummary, SectionStatus,
-} from "../analytics";
+import { LayoutGrid } from "lucide-react";
+import type { LiveTableOperationsSummary, SectionStatus } from "../analytics";
 import AnalyticsSectionShell from "./AnalyticsSectionShell";
 
 interface Props {
@@ -10,7 +8,6 @@ interface Props {
   liveError?: string;
   partialFailedBranchesCount?: number;
   onRetryLive?: () => void;
-  historicalData?: HistoricalTableOperations | null;
 }
 
 export default function ReportOperationsCard({
@@ -19,7 +16,6 @@ export default function ReportOperationsCard({
   liveError,
   partialFailedBranchesCount = 0,
   onRetryLive,
-  historicalData,
 }: Props) {
   const total = liveData?.totalTables ?? 0;
   const pct = (value: number) => (total > 0 ? `${(value / total) * 100}%` : "0%");
@@ -27,13 +23,7 @@ export default function ReportOperationsCard({
   return (
     <AnalyticsSectionShell
       title="Vận hành bàn"
-      subtitle="Trạng thái bàn realtime (WF2) & hiệu suất lượt phục vụ theo kỳ (WF4)"
       icon={<LayoutGrid size={17} aria-hidden="true" />}
-      badge={
-        liveStatus === "ready"
-          ? <span className="an-badge an-badge-live">Realtime WF2</span>
-          : undefined
-      }
       status={liveStatus}
       errorMessage={liveError}
       emptyTitle="Chưa có bàn nào trong phạm vi đã chọn"
@@ -72,21 +62,6 @@ export default function ReportOperationsCard({
                   : "Chưa có bàn mở phục vụ"}
               </small>
             </div>
-            <div className="an-ops-tile">
-              <span>Lượt phục vụ</span>
-              <strong>{historicalData ? historicalData.servedSessions.toLocaleString("vi-VN") : "—"}</strong>
-              <small>{historicalData ? "Trong kỳ báo cáo" : "Chờ API phiên bàn WF4"}</small>
-            </div>
-            <div className="an-ops-tile">
-              <span>Vòng quay bàn</span>
-              <strong>{historicalData ? `${historicalData.tableTurnover.toFixed(1)} lượt/bàn` : "—"}</strong>
-              <small>{historicalData ? "Trung bình kỳ" : "Chờ API phiên bàn WF4"}</small>
-            </div>
-            <div className="an-ops-tile">
-              <span>Thời lượng trung bình</span>
-              <strong>{historicalData ? `${Math.round(historicalData.averageDurationMinutes)} phút` : "—"}</strong>
-              <small>{historicalData ? "Mỗi lượt khách" : "Chờ API phiên bàn WF4"}</small>
-            </div>
           </div>
 
           <div className="an-status-bar" role="img" aria-label="Phân bổ trạng thái bàn hiện tại">
@@ -103,31 +78,6 @@ export default function ReportOperationsCard({
             <span><i className="an-dot" style={{ background: "#B6ABA1" }} />Vô hiệu hóa: <strong>{liveData.disabledTables}</strong></span>
           </div>
 
-          {historicalData && historicalData.durationBuckets.length > 0 ? (
-            <div className="an-top-list">
-              {historicalData.durationBuckets.map((bucket) => {
-                const max = Math.max(1, ...historicalData.durationBuckets.map((b) => b.sessions));
-                return (
-                  <div key={bucket.label} className="an-top-item">
-                    <div className="an-top-row">
-                      <span>{bucket.label}</span>
-                      <strong>{bucket.sessions} lượt</strong>
-                    </div>
-                    <div className="an-progress-track">
-                      <div className="an-progress-fill" style={{ width: `${(bucket.sessions / max) * 100}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="an-state-box">
-              <strong><Clock size={14} aria-hidden="true" /> Biểu đồ thời gian khách sử dụng bàn (Chờ WF4)</strong>
-              <span>
-                Backend mới chỉ cung cấp snapshot trạng thái bàn hiện tại (`GET /api/branches/{"{branchId}"}/table-status`), chưa có lịch sử thời lượng phiên bàn theo khoảng ngày.
-              </span>
-            </div>
-          )}
         </>
       )}
     </AnalyticsSectionShell>

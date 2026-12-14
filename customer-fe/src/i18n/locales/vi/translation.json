@@ -28,25 +28,8 @@
     "orders": "Đơn hàng",
     "cart": "Giỏ hàng"
   },
-  "categories": {
-    "all": "Tất cả",
-    "starters": "Khai vị",
-    "steaks": "Bít tết",
-    "pasta": "Mì Ý",
-    "cocktails": "Cocktail",
-    "drinks": "Đồ uống",
-    "mainDish": "Món chính",
-    "dessert": "Tráng miệng",
-    "desserts": "Tráng miệng",
-    "healthy": "Lành mạnh",
-    "signature": "Đặc trưng",
-    "dryAged": "Ủ khô",
-    "seafood": "Hải sản",
-    "starter": "Khai vị",
-    "slowCooked": "Nấu chậm",
-    "house": "Món nhà làm"
-  },
   "filters": {
+    "all": "Tất cả",
     "title": "Bộ lọc",
     "subtitle": "Tìm món nhanh hơn",
     "reset": "Đặt lại bộ lọc",

@@ -2,8 +2,8 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.1.0** |
-| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf3-menu/v1.1.0` |
+| Phiên bản | **1.2.0** |
+| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf3-menu/v1.2.0` |
 | Phụ trách | Tùng |
 | Căn cứ | Code `main` commit `282d662` (sau PR #13) |
 | Phần chung | [`system-arch.md`](../../global/system-arch.md): vai trò, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, mã lỗi. [`constitution.md`](../../global/constitution.md): luật bất biến |
@@ -21,6 +21,8 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 | GET | `/api/default-menu-items`, `/{id}` | O, M, K | Món gốc |
 | POST / PUT / DELETE | `/api/default-menu-items/**` (+ `/activate`, `/deactivate`) | O | Quản lý món gốc (xoá mềm) |
 | GET | `/api/branches/{branchId}/menu` | O, M, S, K | Menu chi nhánh: giá hiệu lực, trạng thái hết món |
+| GET | `/api/branches/{branchId}/menu/unassigned` | O, M | Liệt kê món gốc đang bán chưa được gán vào chi nhánh |
+| POST | `/api/branches/{branchId}/menu/{defaultMenuItemId}` | O, M | Gán món gốc đang bán vào chi nhánh với giá bán ban đầu |
 | PUT / DELETE | `/api/branches/{branchId}/menu/{id}/price` | O, M | Đặt / bỏ giá riêng chi nhánh |
 | PUT | `/api/branches/{branchId}/menu/{id}/hidden` | O, M, K | Ẩn / hiện món tại chi nhánh |
 | PUT | `/api/branches/{branchId}/menu/{id}/sold-out` | O, M, K | Báo hết món trong ngày (phát `menuItem:soldOut`) |
@@ -37,6 +39,8 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 - **BR3-9 [E]:** WHEN khách đặt món, THE hệ thống SHALL chụp lại tên, giá hiệu lực và thuế suất vào món trong đơn (INV-3).
 - **BR3-10 [U]:** THE báo cáo món bán chạy SHALL xếp theo số lượng giảm dần và bỏ qua món đã huỷ.
 - **BR3-11 [X]:** IF khoảng ngày báo cáo sai định dạng hoặc ngày bắt đầu sau ngày kết thúc, THEN THE hệ thống SHALL trả 400.
+- **BR3-12 [U]:** THE món gốc SHALL chỉ xuất hiện trong menu của khách tại một chi nhánh khi món đã được gán cho chi nhánh đó; tạo món gốc không tự động áp dụng món cho các chi nhánh.
+- **BR3-13 [E]:** WHEN Owner hoặc Manager gán món gốc đang bán cho chi nhánh, THE hệ thống SHALL tạo cấu hình món chi nhánh với giá được xác nhận và món SHALL xuất hiện trong danh sách thực đơn chi nhánh; menu khách SHALL tuân theo BR3-2 và BR3-7.
 
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
 
@@ -45,6 +49,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC3-1** (BR3-1): **Given** món gốc 50.000đ và giá riêng chi nhánh 45.000đ, **When** khách xem menu chi nhánh đó, **Then** thấy 45.000đ.
 - **AC3-2** (BR3-6, BR3-8): **Given** khách đang mở menu, **When** KDS báo hết món X, **Then** màn khách cập nhật không cần F5, và thêm X vào giỏ nhận `MENU_ITEM_SOLD_OUT`.
 - **AC3-3** (BR3-10): **Given** món A bán 5 (huỷ 2), món B bán 4, **When** xem món bán chạy, **Then** B đứng trên A (A tính 3).
+- **AC3-4** (BR3-12, BR3-13): **Given** món gốc chưa được áp dụng tại chi nhánh và danh mục đang bật, **When** Owner hoặc Manager mở “Gán món vào chi nhánh”, chọn món và xác nhận giá, **Then** món xuất hiện trong danh sách thực đơn chi nhánh và menu khách của đúng chi nhánh đó nếu món không bị ẩn.
 
 ## 3. Truy vết (yêu cầu → test)
 
@@ -60,6 +65,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR3-7, BR3-8 | `menu/SoldOutOrderBlockingTest` (5 test: giữ món hết trên menu khách, chặn thêm giỏ hàng, chặn đặt đơn và kiểm `checkOrderableItem` trả `MENU_ITEM_SOLD_OUT`) |
 | BR3-9 | `order/OrderRulesTest#orderTotalSkipsCancelledItemsAndAddsTax` (tính từ ảnh chụp giá) |
 | BR3-10, BR3-11 | `menu/MenuAnalyticsServiceTest` (3 test) |
+| BR3-12, BR3-13 | `menu/Wf3MenuApiIntegrationTest#branchMenuListsUnassignedItemsAndAssignsWithAValidPrice`, kiểm tra tay AC3-4 trên admin-fe và customer-fe |
 
 ## 4. Lịch sử
 

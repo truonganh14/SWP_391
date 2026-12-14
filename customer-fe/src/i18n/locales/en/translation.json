@@ -28,25 +28,8 @@
     "orders": "Orders",
     "cart": "Cart"
   },
-  "categories": {
-    "all": "All",
-    "starters": "Starters",
-    "steaks": "Steaks",
-    "pasta": "Pasta",
-    "cocktails": "Cocktails",
-    "drinks": "Drinks",
-    "mainDish": "Main dish",
-    "dessert": "Dessert",
-    "desserts": "Desserts",
-    "healthy": "Healthy",
-    "signature": "Signature",
-    "dryAged": "Dry-aged",
-    "seafood": "Seafood",
-    "starter": "Starter",
-    "slowCooked": "Slow Cooked",
-    "house": "House"
-  },
   "filters": {
+    "all": "All",
     "title": "Filters",
     "subtitle": "Find dishes faster",
     "reset": "Reset filters",

@@ -72,6 +72,15 @@
   border-radius: 10px;
 }
 
+.branch-menu-selection-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
 .branch-menu-option {
   display: grid;
   grid-template-columns: auto 1fr auto;
@@ -307,8 +316,9 @@
 .branch-menu-category-group .branch-menu-filter-button { flex: 0 0 auto; }
 
 @media (max-width: 700px) {
-  .branch-menu-filter-groups { align-items: center; }
-  .branch-menu-filter-group { flex: 0 0 auto; max-width: 48%; overflow-x: auto; }
+  .branch-menu-filter-groups { align-items: center; flex-wrap: wrap; }
+  .branch-menu-filter-group { flex: 0 0 auto; max-width: 100%; overflow-x: auto; }
+  .branch-menu-category-group { flex: 1 1 100%; }
   .branch-menu-filter-button { min-height: 40px; padding-inline: 12px; }
 }
 
