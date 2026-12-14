@@ -13,7 +13,6 @@ export interface MenuItem {
   ingredients: string[];
   taxRate?: number;
   order?: number;
-  isFeatured?: boolean;
   /** Hết hàng hôm nay — vẫn hiện trên menu, không cho đặt. */
   isSoldOut?: boolean;
 }

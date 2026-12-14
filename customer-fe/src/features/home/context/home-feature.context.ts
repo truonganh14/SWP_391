@@ -18,7 +18,6 @@ export interface MenuState {
   items: MenuItem[];
   loading: boolean;
   filterLoading: boolean;
-  featuredItem?: MenuItem;
   categories: MenuCategory[];
   selectedCategory: string;
   filteredItems: MenuItem[];

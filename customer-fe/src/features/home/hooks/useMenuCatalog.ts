@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { getMenu } from "../services/menu.service";
 import type { MenuFilters, MenuItem } from "../types/menu.type";
-import { getFeaturedItem, getFilteredMenuItems, getMenuCategories, sortMenuItems } from "../utils/menu.utils";
+import { getFilteredMenuItems, getMenuCategories, sortMenuItems } from "../utils/menu.utils";
 
 export const DEFAULT_MENU_FILTERS: MenuFilters = {
   search: "",
@@ -67,7 +67,6 @@ export const useMenuCatalog = (restaurantId: string, branchId: string, enabled =
 
   const activeItems = enabled ? items : EMPTY_MENU_ITEMS;
   const activeFilteredItems = enabled ? filteredItems : EMPTY_MENU_ITEMS;
-  const featuredItem = useMemo(() => getFeaturedItem(activeItems), [activeItems]);
   const categories = useMemo(() => getMenuCategories(activeItems), [activeItems]);
   const selectedCategory = enabled ? filters.categoryId || "All" : "All";
 
@@ -93,7 +92,6 @@ export const useMenuCatalog = (restaurantId: string, branchId: string, enabled =
     items: activeItems,
     loading: enabled ? loading : false,
     filterLoading: enabled ? filterLoading : false,
-    featuredItem,
     categories,
     selectedCategory,
     filteredItems: enabled ? getFilteredMenuItems(activeFilteredItems, "All") : [],

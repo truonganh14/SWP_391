@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { io } from "socket.io-client";
 import { MenuApiError, menuService, menuSocketUrl } from "../menuService";
-import type { BranchMenuFilter, BranchMenuItemView, MenuCategory } from "../menuService";
+import type { BranchMenuFilter, BranchMenuItemView, DefaultMenuItem, MenuCategory } from "../menuService";
 
 interface UseBranchMenuParams {
   token: string;
@@ -13,13 +13,19 @@ interface UseBranchMenuParams {
 export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranchMenuParams) {
   const [categories, setCategories] = useState<MenuCategory[]>([]);
   const [items, setItems] = useState<BranchMenuItemView[]>([]);
+  const [unassignedItems, setUnassignedItems] = useState<DefaultMenuItem[]>([]);
   const [filter, setFilter] = useState<BranchMenuFilter>({ search: "", categoryId: "", isVegetarian: "" });
   const [loading, setLoading] = useState(true);
+  const [unassignedLoading, setUnassignedLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
 
   const handleError = useCallback((err: unknown) => {
     if (err instanceof DOMException && err.name === "AbortError") return;
+    if (err instanceof DOMException && err.name === "TimeoutError") {
+      setError("Yêu cầu menu quá thời gian chờ. Vui lòng thử lại.");
+      return;
+    }
     if (err instanceof MenuApiError && err.status === 401) {
       onExpired?.();
       return;
@@ -48,6 +54,19 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
       if (!signal?.aborted) setLoading(false);
     }
   }, [branchId, filter, handleError, token]);
+
+  const loadUnassignedItems = useCallback(async () => {
+    if (!branchId) return;
+    setUnassignedLoading(true);
+    setError("");
+    try {
+      setUnassignedItems(await menuService.listUnassignedBranchMenu(token, branchId));
+    } catch (err) {
+      handleError(err);
+    } finally {
+      setUnassignedLoading(false);
+    }
+  }, [branchId, handleError, token]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -92,6 +111,16 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
       "Đã cập nhật giá riêng cho chi nhánh.",
     );
 
+  const assignItem = async (menuItemId: string, customPrice: number) => {
+    const ok = await runMutation(
+      menuItemId,
+      () => menuService.assignBranchMenuItem(token, branchId, menuItemId, customPrice),
+      "Đã thêm món vào menu chi nhánh.",
+    );
+    if (ok) await loadUnassignedItems();
+    return ok;
+  };
+
   const resetPrice = (menuItemId: string) =>
     runMutation(
       menuItemId,
@@ -116,13 +145,17 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
   return {
     categories,
     items,
+    unassignedItems,
     filter,
     setFilter,
     loading,
+    unassignedLoading,
     busyId,
     error,
     clearError: () => setError(""),
     refresh: () => void loadData(),
+    loadUnassignedItems,
+    assignItem,
     updatePrice,
     resetPrice,
     toggleHidden,

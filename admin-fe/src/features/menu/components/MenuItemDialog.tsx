@@ -135,7 +135,7 @@ export default function MenuItemDialog({
               className="menu-input"
               type="number"
               min="1"
-              step="1000"
+              step="1"
               value={basePrice}
               onChange={(e) => setBasePrice(e.target.value)}
               placeholder="55000"
