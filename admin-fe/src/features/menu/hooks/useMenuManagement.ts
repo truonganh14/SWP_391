@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { saveDishThenUploadImages } from "../cloudinaryService";
 import { MenuApiError, menuService } from "../menuService";
 import type {
   DefaultMenuFilter,
@@ -29,15 +30,17 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const onExpiredRef = useRef(onExpired);
+  onExpiredRef.current = onExpired;
 
   const handleError = useCallback((err: unknown) => {
     if (err instanceof DOMException && err.name === "AbortError") return;
     if (err instanceof MenuApiError && err.status === 401) {
-      onExpired();
+      onExpiredRef.current();
       return;
     }
     setError(err instanceof Error ? err.message : "Không thể tải dữ liệu thực đơn.");
-  }, [onExpired]);
+  }, []);
 
   const loadCategories = useCallback(async (signal?: AbortSignal) => {
     const list = await menuService.listCategories(token, signal);
@@ -127,18 +130,73 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
       }
     }, "Đã xóa danh mục.", true);
 
-  const createMenuItem = (payload: DefaultMenuPayload) =>
-    runAction(async () => {
-      await menuService.createDefaultMenuItem(token, payload);
-    }, "Đã thêm món ăn mới.");
-
-  const updateMenuItem = (id: string, payload: DefaultMenuPayload) =>
-    runAction(async () => {
-      await menuService.updateDefaultMenuItem(token, id, {
-        ...payload,
-        clearCustomTaxRate: payload.customTaxRate === null,
+  const createMenuItem = async (payload: DefaultMenuPayload, pendingFiles: File[] = []) => {
+    setBusy(true);
+    setError("");
+    try {
+      const outcome = await saveDishThenUploadImages({
+        existingUrls: payload.images,
+        pendingFiles,
+        saveDish: () => menuService.createDefaultMenuItem(token, payload),
+        attachImages: (dishId, finalUrls) =>
+          menuService.updateDefaultMenuItem(token, dishId, { images: finalUrls }),
       });
-    }, "Đã cập nhật thông tin món ăn.");
+      await loadItems(filter);
+      if (outcome.uploadError) {
+        setError(
+          `Đã tạo món "${outcome.dish.name}", nhưng tải ảnh lên Cloudinary thất bại: ${outcome.uploadError}. Bạn có thể bấm Sửa để tải lại ảnh.`,
+        );
+      } else {
+        onNotice(
+          outcome.uploadedCount > 0
+            ? `Đã thêm món ăn mới và tải ${outcome.uploadedCount} ảnh lên Cloudinary.`
+            : "Đã thêm món ăn mới.",
+        );
+      }
+      return true;
+    } catch (err) {
+      handleError(err);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updateMenuItem = async (id: string, payload: DefaultMenuPayload, pendingFiles: File[] = []) => {
+    setBusy(true);
+    setError("");
+    try {
+      const outcome = await saveDishThenUploadImages({
+        existingUrls: payload.images,
+        pendingFiles,
+        saveDish: () =>
+          menuService.updateDefaultMenuItem(token, id, {
+            ...payload,
+            clearCustomTaxRate: payload.customTaxRate === null,
+          }),
+        attachImages: (dishId, finalUrls) =>
+          menuService.updateDefaultMenuItem(token, dishId, { images: finalUrls }),
+      });
+      await loadItems(filter);
+      if (outcome.uploadError) {
+        setError(
+          `Đã cập nhật món "${outcome.dish.name}", nhưng tải ảnh mới lên Cloudinary thất bại: ${outcome.uploadError}.`,
+        );
+      } else {
+        onNotice(
+          outcome.uploadedCount > 0
+            ? `Đã cập nhật món ăn và tải ${outcome.uploadedCount} ảnh lên Cloudinary.`
+            : "Đã cập nhật thông tin món ăn.",
+        );
+      }
+      return true;
+    } catch (err) {
+      handleError(err);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const toggleMenuItemActive = (item: DefaultMenuItem) =>
     runAction(async () => {

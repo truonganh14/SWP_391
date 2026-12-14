@@ -284,3 +284,60 @@ test("cloudinaryService rejects missing config and propagates Cloudinary error m
     /Upload preset not found/,
   );
 });
+
+test("saveDishThenUploadImages skips Cloudinary when dish creation fails and uploads only after success", async () => {
+  const { saveDishThenUploadImages } = await loadCloudinaryService();
+  const sampleFile = new File([new Uint8Array([1, 2, 3])], "pho.jpg", { type: "image/jpeg" });
+
+  // Case 1: Dish creation fails -> Cloudinary upload MUST NOT run
+  let uploadCalls = 0;
+  let attachCalls = 0;
+  await assert.rejects(
+    () => saveDishThenUploadImages({
+      existingUrls: [],
+      pendingFiles: [sampleFile],
+      saveDish: async () => {
+        throw new Error("Duplicate dish name.");
+      },
+      uploadFile: async () => {
+        uploadCalls++;
+        return { secureUrl: "https://res.cloudinary.com/mduv7xkx/image/upload/v1/pho.jpg", publicId: "pho" };
+      },
+      attachImages: async () => {
+        attachCalls++;
+      },
+    }),
+    /Duplicate dish name/,
+  );
+  assert.equal(uploadCalls, 0);
+  assert.equal(attachCalls, 0);
+
+  // Case 2: Dish creation succeeds -> uploads to Cloudinary then attaches URLs to the created dish
+  const order = [];
+  let attachedPayload = null;
+  const result = await saveDishThenUploadImages({
+    existingUrls: ["https://res.cloudinary.com/mduv7xkx/image/upload/v1/old.jpg"],
+    pendingFiles: [sampleFile],
+    saveDish: async () => {
+      order.push("saveDish");
+      return { _id: "dish-123", name: "Phở bò" };
+    },
+    uploadFile: async () => {
+      order.push("uploadFile");
+      return { secureUrl: "https://res.cloudinary.com/mduv7xkx/image/upload/v1/new.jpg", publicId: "new" };
+    },
+    attachImages: async (dishId, finalUrls) => {
+      order.push("attachImages");
+      attachedPayload = { dishId, finalUrls };
+    },
+  });
+
+  assert.deepEqual(order, ["saveDish", "uploadFile", "attachImages"]);
+  assert.equal(result.uploadedCount, 1);
+  assert.equal(result.uploadError, undefined);
+  assert.equal(attachedPayload.dishId, "dish-123");
+  assert.deepEqual(Array.from(attachedPayload.finalUrls), [
+    "https://res.cloudinary.com/mduv7xkx/image/upload/v1/old.jpg",
+    "https://res.cloudinary.com/mduv7xkx/image/upload/v1/new.jpg",
+  ]);
+});

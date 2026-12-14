@@ -75,6 +75,12 @@ export interface DefaultMenuPayload {
   customTaxRate: number | null;
 }
 
+export interface PendingMenuImage {
+  id: string;
+  file: File;
+  previewUrl: string;
+}
+
 export interface TopMenuItem {
   itemId: string;
   menuItemId: string;

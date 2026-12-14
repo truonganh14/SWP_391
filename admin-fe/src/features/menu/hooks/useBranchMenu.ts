@@ -17,15 +17,17 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const onExpiredRef = useRef(onExpired);
+  onExpiredRef.current = onExpired;
 
   const handleError = useCallback((err: unknown) => {
     if (err instanceof DOMException && err.name === "AbortError") return;
     if (err instanceof MenuApiError && err.status === 401) {
-      onExpired?.();
+      onExpiredRef.current?.();
       return;
     }
     setError(err instanceof Error ? err.message : "Không thể tải thực đơn chi nhánh.");
-  }, [onExpired]);
+  }, []);
 
   const loadCategories = useCallback(async (signal?: AbortSignal) => {
     try {
