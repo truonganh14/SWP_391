@@ -6,6 +6,7 @@ import type { Branch, BranchManager } from "./branch";
 import { branchDetailPath } from "./branchDetail";
 import { filterBranches } from "./branchForm";
 import type { BranchFilter } from "./branchForm";
+import { BranchStaffApiError, branchStaffService } from "@/features/branch-staff/branchStaffService";
 import BranchDialog from "@/shared/BranchDialog";
 import BranchForm from "./components/BranchForm";
 import type { BranchRecovery } from "./components/BranchForm";
@@ -23,20 +24,27 @@ function StatusBadge({ active }: { active: boolean | null }) {
   return <span className={`branch-badge ${active ? "branch-active" : ""}`}>{active ? "Hoạt động" : "Vô hiệu hóa"}</span>;
 }
 
-function Summary({ items }: { items: Branch<BranchManager>[] }) {
+function Summary({ items, staffTotal, kdsTotal, summaryError }: {
+  items: Branch<BranchManager>[];
+  staffTotal?: number;
+  kdsTotal?: number;
+  summaryError?: string;
+}) {
   const active = items.filter((branch) => branch.isActive === true).length;
   const cards = [
     { label: "Chi nhánh hoạt động", icon: Building2, value: active },
     { label: "Vô hiệu hóa", icon: CircleOff, value: items.length - active },
-    { label: "Tổng nhân viên", icon: UsersRound },
-    { label: "Màn hình KDS", icon: Monitor },
+    { label: "Tổng nhân viên", icon: UsersRound, value: staffTotal,
+      note: staffTotal === undefined ? summaryError || "Chưa có dữ liệu" : "Nhân viên và quản lý đang phân công" },
+    { label: "Màn hình KDS", icon: Monitor, value: kdsTotal,
+      note: kdsTotal === undefined ? summaryError || "Chưa có dữ liệu" : "Tài khoản KDS đang phân công" },
   ];
   return <div className="branch-summary">
-    {cards.map(({ label, icon: Icon, value }) => <section className="surface branch-stat" key={label}>
+    {cards.map(({ label, icon: Icon, value, note }) => <section className="surface branch-stat" key={label}>
       <span className="branch-symbol"><Icon size={19} aria-hidden="true" /></span>
       <h2>{label}</h2>
       <strong>{value ?? "—"}</strong>
-      {value === undefined && <small>Chưa có dữ liệu</small>}
+      {note && <small>{note}</small>}
     </section>)}
   </div>;
 }
@@ -56,6 +64,8 @@ export default function BranchManagementPage({ token, profile, dashboardPath, re
 }) {
   const owner = Boolean(profile);
   const [list, setList] = useState<ListState>();
+  const [staffSummary, setStaffSummary] = useState<{ staff: number; kds: number }>();
+  const [staffSummaryError, setStaffSummaryError] = useState("");
   const [listAttempt, setListAttempt] = useState(0);
   const [quota, setQuota] = useState(profile);
   const [quotaError, setQuotaError] = useState("");
@@ -80,31 +90,44 @@ export default function BranchManagementPage({ token, profile, dashboardPath, re
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    void (async () => {
-      try {
-        const result = await branchService.list(token, signal);
-        if (signal.aborted) return;
-        if (!Array.isArray(result)) throw new BranchApiError(502);
-        setList({ items: result });
-      } catch (failure) {
-        if (signal.aborted) return;
-        if (failure instanceof BranchApiError && failure.status === 401) { expire(); return; }
-        setList({ error: failure });
-      }
-
-      if (!owner) return;
-      try {
-        const result = await getOwnedRestaurant(token, signal);
+    setStaffSummary(undefined);
+    setStaffSummaryError("");
+    if (owner) {
+      void getOwnedRestaurant(token, signal).then((result) => {
         if (signal.aborted) return;
         setQuota(result ?? undefined);
         setQuotaError(result ? "" : "Hồ sơ nhà hàng hiện không khả dụng.");
-      } catch (failure) {
+      }).catch((failure: unknown) => {
         if (signal.aborted) return;
         if (failure instanceof RestaurantApiError && failure.status === 401) expire();
         else {
           setQuota(undefined);
           setQuotaError(branchErrorMessage(failure));
         }
+      });
+    }
+    void (async () => {
+      try {
+        const result = await branchService.list(token, signal);
+        if (signal.aborted) return;
+        if (!Array.isArray(result)) throw new BranchApiError(502);
+        setList({ items: result });
+        const stats = await Promise.all(result.map((branch) =>
+          branchStaffService.loadBranchStats(token, signal, branch.id)));
+        if (signal.aborted) return;
+        const managerIds = new Set(stats.flatMap((branchStats) => branchStats.managers.map((manager) => manager.userId)));
+        setStaffSummary({
+          staff: stats.reduce((total, branchStats) => total + branchStats.staffTotal, managerIds.size),
+          kds: stats.reduce((total, branchStats) => total + branchStats.kdsTotal, 0),
+        });
+      } catch (failure) {
+        if (signal.aborted) return;
+        if ((failure instanceof BranchApiError || failure instanceof BranchStaffApiError) && failure.status === 401) {
+          expire();
+          return;
+        }
+        if (failure instanceof BranchApiError) setList({ error: failure });
+        else setStaffSummaryError("Không tải được thống kê nhân sự và KDS.");
       }
     })();
     return () => controller.abort();
@@ -156,7 +179,9 @@ export default function BranchManagementPage({ token, profile, dashboardPath, re
 
   const expiry = quota?.subscriptionExpireTime ? new Date(quota.subscriptionExpireTime) : undefined;
   const expired = expiry && expiry.getTime() <= Date.now();
-  const createBlocked = Boolean(expired || quota?.status === "inactive"
+  const branchLimitReached = quota?.branchLimit != null && quota.numberOfBranches != null
+    && quota.numberOfBranches >= quota.branchLimit;
+  const createBlocked = Boolean(expired || quota?.status === "inactive" || branchLimitReached
     || (listError instanceof BranchApiError && (listError.status === 403 || listError.code?.startsWith("SUBSCRIPTION_"))));
 
   return <section className="branch-page">
@@ -166,11 +191,12 @@ export default function BranchManagementPage({ token, profile, dashboardPath, re
     <header className="branch-page-header">
       <div><p className="branch-eyebrow">Hệ thống</p><h1>Quản Lý Chi Nhánh</h1>
         <p>Tổng quan trạng thái, nhân sự và thiết bị của toàn hệ thống chi nhánh.</p></div>
-      {owner && <button type="button" className="button primary" disabled={createBlocked} onClick={openCreate}>
+      {owner && <button type="button" className="button primary" disabled={createBlocked}
+        title={branchLimitReached ? "Đã đạt hạn mức chi nhánh của gói dịch vụ." : undefined} onClick={openCreate}>
         <Plus size={18} /> Thêm Chi Nhánh
       </button>}
     </header>
-    {items && <Summary items={items} />}
+    {items && <Summary items={items} staffTotal={staffSummary?.staff} kdsTotal={staffSummary?.kds} summaryError={staffSummaryError} />}
     {!list && <div className="branch-summary" role="status" aria-label="Đang tải danh sách chi nhánh">
       {filters.map(([key]) => <div key={key} className="surface branch-skeleton" aria-hidden="true" />)}
       <div className="surface branch-skeleton" aria-hidden="true" />
@@ -181,7 +207,10 @@ export default function BranchManagementPage({ token, profile, dashboardPath, re
         {quota ? <>
           <p>{quota.numberOfBranches === undefined ? "Chưa có số suất đã dùng" : <><strong>{quota.numberOfBranches}</strong> suất chi nhánh đã dùng</>}</p>
           {quota.subscriptionId === starterPlanId && <p>DineAura Starter Trial</p>}
-          <small>{expiry && Number.isFinite(expiry.getTime()) && `Hết hạn ${date.format(expiry)} · `}Chưa có dữ liệu hạn mức</small>
+          <small>
+            {expiry && Number.isFinite(expiry.getTime()) && `Hết hạn ${date.format(expiry)} · `}
+            {quota.branchLimit == null ? "Chưa có dữ liệu hạn mức" : `Hạn mức ${quota.numberOfBranches ?? "—"}/${quota.branchLimit} chi nhánh`}
+          </small>
         </> : <p>{quotaError || "Đang tải thông tin gói…"}</p>}
         {expired && <p className="branch-issue">Gói dịch vụ đã hết hạn (SUBSCRIPTION_EXPIRED).</p>}
       </div>
@@ -190,7 +219,7 @@ export default function BranchManagementPage({ token, profile, dashboardPath, re
     <div className="branch-toolbar">
       <div className="branch-search">
         <Search size={18} aria-hidden="true" />
-        <input type="search" aria-label="Tìm chi nhánh" placeholder="Tìm theo tên, địa chỉ hoặc mã..."
+        <input type="search" aria-label="Tìm chi nhánh" placeholder="Tìm theo tên hoặc địa chỉ..."
           value={query} onChange={(event) => setQuery(event.target.value)} />
         {query && <button className="branch-icon-button" type="button" aria-label="Xóa tìm kiếm" onClick={() => setQuery("")}><X size={16} /></button>}
       </div>
