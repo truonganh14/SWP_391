@@ -22,6 +22,7 @@ import AdminPlansPage from "@/features/admin/AdminPlansPage";
 import CreateRestaurantPage from "@/features/restaurant/CreateRestaurantPage";
 import BranchManagementPage from "@/features/branches/BranchManagementPage";
 import BranchMenuPage from "@/features/menu/BranchMenuPage";
+import SubscriptionPage from "@/features/subscription/SubscriptionPage";
 import MenuManagementPage from "@/features/menu/MenuManagementPage";
 import BranchRoomTablePage from "@/features/tables/BranchRoomTablePage";
 import BranchStaffPage from "@/features/branch-staff/BranchStaffPage";
@@ -309,6 +310,13 @@ export default function App() {
     );
   }
 
+  function ownerSubscriptions() {
+    if (!token) return session ? forbidden : toLogin;
+    if (lookup.status !== "complete") return ownerStatus;
+    if (!restaurant) return <Navigate to="/create-restaurant" replace />;
+    return <SubscriptionPage key={restaurant.id} token={token} restaurant={restaurant} onExpired={expired} />;
+  }
+
   function settings() {
     if (!token || !session) return session ? forbidden : toLogin;
     if (lookup.status !== "complete") return <SettingsLoading error={lookup.error} onRetry={retry} />;
@@ -539,10 +547,11 @@ export default function App() {
           <Route path="/kds" element={orderPage(KitchenPage, "/kds")} />
           <Route path="/order-history" element={orderPage(OrderHistoryPage, "/order-history")} />
           <Route path="/menu" element={ownerMenu()} />
+          <Route path="/subscriptions" element={ownerSubscriptions()} />
           <Route path="/rooms-tables" element={<Navigate to={tablesDiagramPath(dashboardPath)} replace />} />
           <Route path="/dashboard/staff" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
           <Route path="/dashboard/workers" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
-          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/reports", "/change-password", "/orders", "/payments", "/kds", "/order-history", "/menu"].includes(path)).map(({ path, label }) => (
+          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/reports", "/change-password", "/orders", "/payments", "/kds", "/order-history", "/menu", "/subscriptions"].includes(path)).map(({ path, label }) => (
             <Route key={path} path={path} element={session && !canAccessPage(path, session.profile.role)
               ? <StatusPage title="Không có quyền truy cập" dashboardPath={dashboardPath}
                 message="Vai trò của tài khoản này không được dùng tính năng này." />

@@ -30,6 +30,29 @@ public class PlanService {
         return plans.stream().map(p -> view(p, restaurantsUsing(p.getId()))).toList();
     }
 
+    /**
+     * Danh muc cho OWNER: cac goi dang ban, cong them goi nha hang dang dung (du da ngung ban) de hien ten goi.
+     * Khong tra restaurantCount (so lieu noi bo cua ADMIN).
+     */
+    public List<Map<String, Object>> catalog(String restaurantId) {
+        String currentId = null;
+        if (restaurantId != null && ObjectId.isValid(restaurantId)) {
+            Restaurant r = mongo.findById(restaurantId, Restaurant.class);
+            if (r != null) currentId = r.getSubscriptionId();
+        }
+        final String current = currentId;
+        List<Plan> all = mongo.find(query(new Criteria()).with(Sort.by("order", "createdAt")), Plan.class);
+        return all.stream()
+                .filter(p -> !Boolean.FALSE.equals(p.getIsActive()) || p.getId().equals(current))
+                .map(p -> {
+                    Map<String, Object> m = view(p, 0);
+                    m.remove("restaurantCount");
+                    m.remove("_id");
+                    m.put("isCurrent", p.getId().equals(current));
+                    return m;
+                }).toList();
+    }
+
     public Plan require(String id) {
         Plan plan = ObjectId.isValid(id) ? mongo.findById(id, Plan.class) : null;
         if (plan == null) throw ApiException.notFound("PLAN_NOT_FOUND", "Khong tim thay goi dich vu.");

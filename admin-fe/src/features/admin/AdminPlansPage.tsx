@@ -14,7 +14,7 @@ export interface Plan {
 type Props = { token: string; onExpired: () => void; onNotice: (message: string) => void };
 
 /** Ten co dau cho cac quyen; quyen moi chua co o day thi dung ten server tra ve. */
-const rightNames: Record<string, string> = {
+export const rightNames: Record<string, string> = {
   manage_branch: "Quản lý chi nhánh", manage_room: "Quản lý phòng", manage_table: "Quản lý bàn, mã QR",
   manage_menu: "Quản lý thực đơn", manage_order: "Gọi món, màn hình bếp", manage_payment: "Thanh toán VietQR",
   view_report: "Báo cáo doanh thu",
