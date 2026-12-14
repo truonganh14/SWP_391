@@ -2,8 +2,8 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.1.0** |
-| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf1-auth/v1.1.0` |
+| Phiên bản | **1.1.1** |
+| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf1-auth/v1.1.1` |
 | Phụ trách | (chưa ghi) |
 | Căn cứ | Code `main` commit `282d662` (sau PR #13) |
 | Phần chung | [`system-arch.md`](../../global/system-arch.md): vai trò, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, mã lỗi. [`constitution.md`](../../global/constitution.md): luật bất biến |
@@ -69,10 +69,19 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 |---|---|
 | BR1-1 | `user/UserServiceTest#createOperationalAccountRequiresValidPasswordAndHashesWithBcrypt` |
 | BR1-2, BR1-6 | `restaurant/RestaurantIntegrationTest#signupLoginAndCreateWithDefaultsAndTrustedOwner` (luồng thành công) |
-| BR1-3, BR1-4, BR1-5 | **CHƯA CÓ TEST** |
-| BR1-7, BR1-8, BR1-9 | **CHƯA CÓ TEST** |
+| BR1-3 | `auth/otp/OtpServiceTest#issueSendsSixDigitCodeStoresOnlyItsHashAndExpiresAfterTenMinutes`, `#expiredCodeIsRejectedWithOtpExpiredAndDeleted` |
+| BR1-4 | `auth/otp/OtpServiceTest#fifthWrongAttemptCancelsTheCodeAndTheCorrectCodeAfterwardsIsStillRejected` (AC1-3), `#correctCodeOnTheFifthAttemptIsStillAccepted`, `#correctCodeBeyondTheAttemptLimitIsRejected`, `#wrongCodeBelowTheLimitIsInvalidOtpAndKeepsTheCode` |
+| BR1-5 | `auth/otp/OtpServiceTest#throttleAllowsOneSendPerSixtySecondsAndFivePerHour`, `#secondRequestWithinSixtySecondsGets429` |
+| BR1-7 | `auth/AuthServiceTest#accountBannedByAdminCannotLogIn`, `#bannedAccountCannotRefreshItsToken`; `security/JwtAuthFilterTest#accountBannedAfterTheTokenWasIssuedIsRejectedWith403`; `admin/AdminUserServiceTest#banningAnAccountStoresStatusBannedAndRevokesItsTokens` |
+| BR1-8 | `auth/AuthServiceTest#fifthWrongPasswordLocksTheAccountForFifteenMinutes` (AC1-2), `#loginAfterTheLockExpiresSucceedsAndClearsTheCounter`, `#lockedAccountDoesNotCountFurtherFailures` |
+| BR1-9 | `admin/AdminUserServiceTest#unlockClearsTheTemporaryLockImmediately`, `#unlockOfAnAdminAccountOrAnUnknownIdIsRefused` |
+| BR1-11 | `auth/AuthServiceTest#changingThePasswordRevokesOldTokensAndReturnsNewOnes`, `#resetPasswordConsumesTheOtpRevokesTokensAndUnlocksTheAccount`, `#tokensIssuedBeforeAPasswordChangeCanNoLongerBeRefreshed`, `#logoutStyleRevocationStampsTokensValidAfter`; `security/JwtAuthFilterTest#tokenIssuedBeforeTokensValidAfterGets401TokenRevoked` (AC1-4) |
+| BR1-12 | `auth/AuthServiceTest#signupWithAnEmailAlreadyVerifiedIsRejectedWithEmailExists`, `#signupLosingTheRaceOnTheUniqueIndexAlsoReportsEmailExists`, `#signupOnAnUnverifiedEmailResendsTheCodeAndNeverOverwritesThePassword` |
+| BR1-13 | `auth/AuthServiceTest#forgotPasswordForAnUnknownEmailSucceedsSilentlyWithoutSendingAnything` (AC1-5), `#forgotPasswordForABannedAccountAlsoSendsNothing`, `#resendVerificationNeverRevealsWhetherTheEmailExists` |
+| BR1-14 | `mail/EmailServiceTest#smtpFailureIsReportedAs503EmailSendFailed`, `auth/AuthServiceTest#whenTheEmailCannotBeSentTheNewAccountIsRemoved`, `auth/otp/OtpServiceTest#emailFailureKeepsThePreviousCodeUntouched` |
+| BR1-15 | `mail/EmailServiceTest#withoutMailHostOnlyLogsAndNeverTouchesSmtp` |
+| AC1-1 | `auth/AuthServiceTest#unverifiedAccountCannotLogInEvenWithTheRightPassword` |
 | BR1-10 | `branch/BranchStaffIntegrationTest#createManagerStaffKdsValidationsAndWf1Login` |
-| BR1-11, BR1-12, BR1-13, BR1-14 | **CHƯA CÓ TEST** |
 
 ## 4. Lịch sử
 
