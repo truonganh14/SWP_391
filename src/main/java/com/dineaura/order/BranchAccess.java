@@ -11,7 +11,8 @@ import org.springframework.stereotype.Component;
 /**
  * Kiem tra nguoi dang nhap co duoc thao tac tren chi nhanh nay khong.
  * - OWNER: chi nhanh phai thuoc nha hang cua minh.
- * - MANAGER / STAFF / KDS: chi nhanh phai la chi nhanh duoc gan cho minh.
+ * - MANAGER: nam trong Branch.managerIds cua chi nhanh (MANAGER khong co User.branchId).
+ * - STAFF / KDS: chi nhanh phai la chi nhanh duoc gan cho minh (User.branchId).
  */
 @Component
 @RequiredArgsConstructor
@@ -23,9 +24,13 @@ public class BranchAccess {
                 .filter(b -> !Boolean.TRUE.equals(b.getIsDeleted()))
                 .orElseThrow(() -> ApiException.notFound("BRANCH_NOT_FOUND", "Branch not found"));
 
-        boolean allowed = me.role() == Role.OWNER
-                ? branch.getRestaurantId().equals(me.restaurantId())
-                : branchId.equals(me.branchId());
+        boolean sameRestaurant = branch.getRestaurantId() != null && branch.getRestaurantId().equals(me.restaurantId());
+        boolean allowed = switch (me.role()) {
+            case OWNER -> sameRestaurant;
+            case MANAGER -> sameRestaurant && branch.getManagerIds() != null && branch.getManagerIds().contains(me.id());
+            case STAFF, KDS -> branchId.equals(me.branchId());
+            default -> false;
+        };
         if (!allowed) {
             throw ApiException.forbidden("Ban khong thuoc chi nhanh nay.");
         }

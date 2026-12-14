@@ -22,6 +22,7 @@ import AdminPlansPage from "@/features/admin/AdminPlansPage";
 import CreateRestaurantPage from "@/features/restaurant/CreateRestaurantPage";
 import BranchManagementPage from "@/features/branches/BranchManagementPage";
 import BranchMenuPage from "@/features/menu/BranchMenuPage";
+import AdminPlanRequestsPage from "@/features/admin/AdminPlanRequestsPage";
 import SubscriptionPage from "@/features/subscription/SubscriptionPage";
 import MenuManagementPage from "@/features/menu/MenuManagementPage";
 import BranchRoomTablePage from "@/features/tables/BranchRoomTablePage";
@@ -314,7 +315,7 @@ export default function App() {
     if (!token) return session ? forbidden : toLogin;
     if (lookup.status !== "complete") return ownerStatus;
     if (!restaurant) return <Navigate to="/create-restaurant" replace />;
-    return <SubscriptionPage key={restaurant.id} token={token} restaurant={restaurant} onExpired={expired} />;
+    return <SubscriptionPage key={restaurant.id} token={token} restaurant={restaurant} onExpired={expired} onNotice={setNotice} />;
   }
 
   function settings() {
@@ -524,6 +525,7 @@ export default function App() {
           <Route path="/admin/users" element={adminOnly((t) =>
             <AdminUsersPage token={t} currentUserId={session!.profile.id} onExpired={expired} onNotice={setNotice} />)} />
           <Route path="/admin/plans" element={adminOnly((t) => <AdminPlansPage token={t} onExpired={expired} onNotice={setNotice} />)} />
+          <Route path="/admin/plan-requests" element={adminOnly((t) => <AdminPlanRequestsPage token={t} onExpired={expired} onNotice={setNotice} />)} />
           <Route path="/change-password" element={changePassword()} />
           <Route path="/dashboard" element={ownerDashboard(false)} />
           <Route path="/:slug/dashboard" element={ownerDashboard(true)} />

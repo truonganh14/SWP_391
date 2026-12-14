@@ -53,6 +53,7 @@ public class SecurityConfig {
                         // Socket.IO (long-polling + websocket): tu xac thuc bang auth.token trong SocketServer.
                         .requestMatchers("/socket.io/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/owner/**").hasRole("OWNER")
                         .requestMatchers("/api/restaurants/bank-account").hasRole("OWNER")
                         .requestMatchers(HttpMethod.POST, "/api/restaurants/").hasRole("OWNER")
                         .requestMatchers(HttpMethod.PUT, "/api/restaurants/").hasRole("OWNER")

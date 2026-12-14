@@ -30,6 +30,14 @@ public class CustomerGuard {
         return branch;
     }
 
+    /** Phien khach dang ngoi ban: nha hang bi khoa thi moi API cua phien deu bi chan (nha hang con ton tai moi kiem tra). */
+    public void requireRestaurantActive(String restaurantId) {
+        Restaurant restaurant = restaurantId == null ? null : restaurantRepository.findById(restaurantId).orElse(null);
+        if (restaurant != null && !restaurant.active()) {
+            throw ApiException.badRequest("RESTAURANT_NOT_ACTIVE", "Restaurant is not active!");
+        }
+    }
+
     /** Nhu activeBranch, them dieu kien chi nhanh thuoc dung nha hang tren URL. */
     public Branch activeBranchOf(String restaurantId, String branchId) {
         Branch branch = activeBranch(branchId);

@@ -1,6 +1,7 @@
 package com.dineaura.admin;
 
 import com.dineaura.common.ApiResponse;
+import com.dineaura.security.AuthUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -12,6 +13,7 @@ import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -74,9 +76,10 @@ public class AdminController {
 
     @Operation(summary = "Kich hoat / gia han goi cho nha hang (thu cong)")
     @PostMapping("/restaurants/{id}/plan")
-    public ResponseEntity<Map<String, Object>> activatePlan(@PathVariable String id,
+    public ResponseEntity<Map<String, Object>> activatePlan(@AuthenticationPrincipal AuthUser me,
+                                                            @PathVariable String id,
                                                             @Valid @RequestBody ActivatePlanRequest req) {
-        return ApiResponse.ok(restaurants.activatePlan(id, req.planId(), req.numberOfMonths()),
+        return ApiResponse.ok(restaurants.activatePlan(id, req.planId(), req.numberOfMonths(), me.id()),
                 "Da kich hoat goi dich vu.");
     }
 

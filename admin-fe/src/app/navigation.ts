@@ -48,6 +48,7 @@ export const adminNavigationGroups = [
       { path: "/admin/restaurants", label: "Nhà Hàng", icon: Store },
       { path: "/admin/users", label: "Tài Khoản", icon: UsersRound },
       { path: "/admin/plans", label: "Gói Dịch Vụ", icon: ScrollText },
+      { path: "/admin/plan-requests", label: "Yêu Cầu Gói", icon: ClipboardList },
     ],
   },
   {
