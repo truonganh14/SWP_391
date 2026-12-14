@@ -13,10 +13,30 @@ import type {
 } from "./branchDetail";
 import { branchDraft, prepareBranch } from "./branchForm";
 import type { BranchDraft } from "./branchForm";
+import { listProvinceWards, listVietnamBanks, listVietnamProvinces } from "./branchCatalog";
+import type { AdminProvince, AdminWard, VietnamBank } from "./branchCatalog";
 import BranchDialog, { BusyLabel } from "@/shared/BranchDialog";
 import { useBranchDetail } from "./useBranchDetail";
 
 type ConfirmModal = "status" | "delete" | "clearBank";
+
+function normalizeAddressPart(value: string) {
+  return value.normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d").toLocaleLowerCase("vi").trim();
+}
+
+function resolveProvince(draft: BranchDraft, provinces: AdminProvince[]): BranchDraft {
+  if (draft.provinceCode || !draft.provinceName) return draft;
+  const target = normalizeAddressPart(draft.provinceName);
+  const province = provinces.find((item) => normalizeAddressPart(item.name) === target);
+  return province ? { ...draft, provinceCode: String(province.code), provinceName: province.name } : draft;
+}
+
+function resolveWard(draft: BranchDraft, wards: AdminWard[]): BranchDraft {
+  if (draft.wardCode || !draft.wardName) return draft;
+  const target = normalizeAddressPart(draft.wardName);
+  const ward = wards.find((item) => normalizeAddressPart(item.name) === target);
+  return ward ? { ...draft, wardCode: String(ward.code), wardName: ward.name } : draft;
+}
 
 function BankSummaryDetails({ account, emptyText }: { account: MaskedBankAccountSummary | null; emptyText: string }) {
   if (!account) return <p className="restaurant-muted">{emptyText}</p>;
@@ -47,11 +67,57 @@ export default function BranchSettingsPage() {
   const [savingInfo, setSavingInfo] = useState(false);
   const [infoError, setInfoError] = useState("");
   const infoRequest = useRef<AbortController>(null);
+  const [provinces, setProvinces] = useState<AdminProvince[]>([]);
+  const [wards, setWards] = useState<AdminWard[]>([]);
+  const [provinceLoading, setProvinceLoading] = useState(true);
+  const [wardLoading, setWardLoading] = useState(false);
+  const [addressCatalogError, setAddressCatalogError] = useState("");
 
   // Sync saved snapshot when branch refreshes from server (only if not dirty)
   const savedBranchKey = `${branch.id}:${branch.updatedAt ?? ""}:${branch.name}:${branch.address ?? ""}:${branch.phone ?? ""}`;
   const lastBranchKey = useRef(savedBranchKey);
   const { changes, errors, dirty } = prepareBranch({ ...draft, useBank: false }, { ...saved, useBank: false });
+
+  useEffect(() => {
+    let active = true;
+    setProvinceLoading(true);
+    setAddressCatalogError("");
+    void listVietnamProvinces().then((result) => {
+      if (active) setProvinces(result);
+    }).catch(() => {
+      if (active) setAddressCatalogError("Không tải được danh sách tỉnh/thành phố. Vui lòng thử tải lại trang.");
+    }).finally(() => {
+      if (active) setProvinceLoading(false);
+    });
+    return () => { active = false; };
+  }, [branch.id]);
+
+  useEffect(() => {
+    if (!provinces.length) return;
+    setDraft((current) => resolveProvince(current, provinces));
+    setSaved((current) => resolveProvince(current, provinces));
+  }, [provinces]);
+
+  useEffect(() => {
+    let active = true;
+    if (!draft.provinceCode) {
+      setWards([]);
+      setWardLoading(false);
+      return () => { active = false; };
+    }
+    setWardLoading(true);
+    void listProvinceWards(Number(draft.provinceCode)).then((result) => {
+      if (!active) return;
+      setWards(result);
+      setDraft((current) => resolveWard(current, result));
+      setSaved((current) => resolveWard(current, result));
+    }).catch(() => {
+      if (active) setAddressCatalogError("Không tải được danh sách xã/phường. Vui lòng chọn lại tỉnh/thành phố.");
+    }).finally(() => {
+      if (active) setWardLoading(false);
+    });
+    return () => { active = false; };
+  }, [draft.provinceCode]);
 
   useEffect(() => {
     if (lastBranchKey.current === savedBranchKey) return;
@@ -78,6 +144,10 @@ export default function BranchSettingsPage() {
   const [bankAttempted, setBankAttempted] = useState(false);
   const [savingBank, setSavingBank] = useState(false);
   const [bankActionError, setBankActionError] = useState("");
+  const [banks, setBanks] = useState<VietnamBank[]>([]);
+  const [bankCatalogLoading, setBankCatalogLoading] = useState(false);
+  const [bankCatalogError, setBankCatalogError] = useState("");
+  const [bankCatalogAttempt, setBankCatalogAttempt] = useState(0);
   const bankRequest = useRef<AbortController>(null);
 
   // Section 3: Status & delete dialogs (ID 6)
@@ -159,9 +229,28 @@ export default function BranchSettingsPage() {
 
   const bankPrepared = prepareBranchBankAccount(bankDraft);
 
+  useEffect(() => {
+    if (!editingBank) return;
+    let active = true;
+    setBankCatalogLoading(true);
+    setBankCatalogError("");
+    void listVietnamBanks().then((result) => {
+      if (active) setBanks(result);
+    }).catch(() => {
+      if (active) setBankCatalogError("Không tải được danh sách ngân hàng. Vui lòng thử lại.");
+    }).finally(() => {
+      if (active) setBankCatalogLoading(false);
+    });
+    return () => { active = false; };
+  }, [editingBank, bankCatalogAttempt, branch.id]);
+
   async function saveBankAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBankAttempted(true);
+    if (!banks.some((bank) => bank.name === bankDraft.bankName)) {
+      setBankActionError("Chọn ngân hàng trong danh sách ngân hàng Việt Nam.");
+      return;
+    }
     if (!isOwner || savingBank || !bankPrepared.valid || bankRequest.current) return;
     const controller = new AbortController();
     bankRequest.current = controller;
@@ -238,7 +327,7 @@ export default function BranchSettingsPage() {
     setModalError("");
   }
 
-  function textField(key: "name" | "phone" | "address", label: string, type = "text") {
+  function textField(key: "name" | "phone", label: string, type = "text") {
     const issue = attempted && errors[key];
     return (
       <label className="branch-field" key={key}>
@@ -257,7 +346,7 @@ export default function BranchSettingsPage() {
   }
 
   function bankField(
-    key: keyof BranchBankAccountDraft, label: string, type = "text", placeholder?: string,
+    key: Exclude<keyof BranchBankAccountDraft, "bankName">, label: string, type = "text", placeholder?: string,
   ) {
     const issue = bankAttempted && bankPrepared.errors[key];
     return (
@@ -270,7 +359,10 @@ export default function BranchSettingsPage() {
           autoComplete="off"
           aria-invalid={Boolean(issue)}
           aria-describedby={issue ? `bd-bank-err-${key}` : undefined}
-          onChange={(event) => setBankDraft({ ...bankDraft, [key]: event.target.value })}
+          onChange={(event) => {
+            setBankDraft({ ...bankDraft, [key]: event.target.value });
+            setBankActionError("");
+          }}
         />
         {issue && <small id={`bd-bank-err-${key}`} className="branch-issue">{issue}</small>}
       </label>
@@ -311,8 +403,44 @@ export default function BranchSettingsPage() {
           <div className="branch-fields">
             {textField("name", "Tên chi nhánh *")}
             {textField("phone", "Số điện thoại *", "tel")}
-            {textField("address", "Địa chỉ *")}
+            <label className="branch-field">
+              <span>Tỉnh/thành phố *</span>
+              <select value={draft.provinceCode} disabled={provinceLoading || !provinces.length}
+                aria-invalid={Boolean(attempted && errors.provinceCode)}
+                aria-describedby={attempted && errors.provinceCode ? "bd-settings-err-province" : undefined}
+                onChange={(event) => {
+                  const selected = provinces.find((province) => String(province.code) === event.target.value);
+                  setDraft({ ...draft, provinceCode: selected ? String(selected.code) : "", provinceName: selected?.name ?? "", wardCode: "", wardName: "" });
+                }}>
+                <option value="">{provinceLoading ? "Đang tải tỉnh/thành phố..." : "Chọn tỉnh/thành phố"}</option>
+                {provinces.map((province) => <option value={province.code} key={province.code}>{province.name}</option>)}
+              </select>
+              {attempted && errors.provinceCode && <small id="bd-settings-err-province" className="branch-issue">{errors.provinceCode}</small>}
+            </label>
+            <label className="branch-field">
+              <span>Xã/phường *</span>
+              <select value={draft.wardCode} disabled={!draft.provinceCode || wardLoading || !wards.length}
+                aria-invalid={Boolean(attempted && errors.wardCode)}
+                aria-describedby={attempted && errors.wardCode ? "bd-settings-err-ward" : undefined}
+                onChange={(event) => {
+                  const selected = wards.find((ward) => String(ward.code) === event.target.value);
+                  setDraft({ ...draft, wardCode: selected ? String(selected.code) : "", wardName: selected?.name ?? "" });
+                }}>
+                <option value="">{wardLoading ? "Đang tải xã/phường..." : "Chọn xã/phường"}</option>
+                {wards.map((ward) => <option value={ward.code} key={ward.code}>{ward.name}</option>)}
+              </select>
+              {attempted && errors.wardCode && <small id="bd-settings-err-ward" className="branch-issue">{errors.wardCode}</small>}
+            </label>
+            <label className="branch-field branch-address-detail">
+              <span>Địa chỉ chi tiết *</span>
+              <input type="text" value={draft.addressDetail} placeholder="Số nhà, tên đường, tòa nhà..."
+                aria-invalid={Boolean(attempted && errors.addressDetail)}
+                aria-describedby={attempted && errors.addressDetail ? "bd-settings-err-address-detail" : undefined}
+                onChange={(event) => setDraft({ ...draft, addressDetail: event.target.value })} />
+              {attempted && errors.addressDetail && <small id="bd-settings-err-address-detail" className="branch-issue">{errors.addressDetail}</small>}
+            </label>
           </div>
+          {addressCatalogError && <p className="branch-issue" role="status">{addressCatalogError}</p>}
 
           <section className="branch-form-section">
             <h3><Clock3 size={17} aria-hidden="true" /> Giờ mở cửa</h3>
@@ -402,7 +530,7 @@ export default function BranchSettingsPage() {
           <>
             <div className="bd-bank-cards">
               <div className="bd-bank-box">
-                <h3>Tài khoản hiệu lực của chi nhánh</h3>
+                <h3>Tài khoản đang áp dụng tại chi nhánh</h3>
                 <BankSummaryDetails
                   account={bankConfig.effectiveAccount}
                   emptyText="Chi nhánh và nhà hàng đều chưa cấu hình tài khoản ngân hàng."
@@ -423,13 +551,36 @@ export default function BranchSettingsPage() {
                   <h3>{bankConfig.hasCustomBankAccount ? "Cập nhật tài khoản riêng" : "Thiết lập tài khoản riêng"}</h3>
                   <fieldset disabled={savingBank} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
                     <div className="branch-fields">
-                      {bankField("bankName", "Tên ngân hàng *")}
+                      <label className="branch-field">
+                        <span>Tên ngân hàng *</span>
+                        <select value={bankDraft.bankName} disabled={bankCatalogLoading || !banks.length}
+                          aria-invalid={Boolean(bankAttempted && bankPrepared.errors.bankName)}
+                          aria-describedby={bankAttempted && bankPrepared.errors.bankName ? "bd-bank-err-bankName" : undefined}
+                          onChange={(event) => {
+                            setBankDraft({ ...bankDraft, bankName: event.target.value });
+                            setBankActionError("");
+                          }}>
+                          <option value="">{bankCatalogLoading ? "Đang tải ngân hàng..." : "Chọn ngân hàng"}</option>
+                          {bankDraft.bankName && !banks.some((bank) => bank.name === bankDraft.bankName)
+                            && <option value={bankDraft.bankName} disabled>{bankDraft.bankName} (không còn trong danh sách)</option>}
+                          {banks.map((bank) => <option value={bank.name} key={`${bank.name}-${bank.shortName ?? ""}`}>
+                            {bank.shortName || bank.name}
+                          </option>)}
+                        </select>
+                        {bankAttempted && bankPrepared.errors.bankName && <small id="bd-bank-err-bankName" className="branch-issue">{bankPrepared.errors.bankName}</small>}
+                      </label>
                       {bankField("accountName", "Tên chủ tài khoản *")}
                       {bankField("accountNumber", "Số tài khoản (6–20 chữ số) *", "text", "Nhập lại đầy đủ số tài khoản")}
                       {bankField("bankPin", "Mã BIN VietQR (6 chữ số, tùy chọn)", "text", "Để trống để giữ nguyên")}
                       {bankField("cassoSecretToken", "Token Casso chi nhánh (tùy chọn)", "password", "Để trống để giữ nguyên")}
                     </div>
                   </fieldset>
+                  {bankCatalogError && <p className="branch-issue" role="alert">
+                    {bankCatalogError}{" "}
+                    <button type="button" className="button button-small" onClick={() => setBankCatalogAttempt((value) => value + 1)}>
+                      Thử tải lại
+                    </button>
+                  </p>}
                   {bankActionError && <p className="branch-issue" role="alert">{bankActionError}</p>}
                   <div className="bd-settings-actions">
                     <span className="bd-save-state">
@@ -478,13 +629,6 @@ export default function BranchSettingsPage() {
           </>
         )}
 
-        <div className="bd-note">
-          <Info size={17} aria-hidden="true" />
-          <span>
-            Cấu hình cấp nhà hàng (tài khoản ngân hàng mặc định, gói dịch vụ, thuế VAT, múi giờ và quyền sở hữu)
-            không chỉnh sửa tại đây. Các tùy chọn BM08 mở rộng (nếu bổ sung sau) sẽ được kết nối khi Backend hỗ trợ.
-          </span>
-        </div>
       </section>
 
       {/* Section 3: Branch Activity Status & Lifecycle (ID 6, Owner only) */}

@@ -19,15 +19,26 @@ export interface BranchDraft {
 
 const normalizeTime = (time: string) => time.padStart(5, "0");
 
+function parseAddress(address: string) {
+  const parts = address.split(",").map((part) => part.trim()).filter(Boolean);
+  if (parts.length < 3) return { detail: address, wardName: "", provinceName: "" };
+  return {
+    detail: parts.slice(0, -2).join(", "),
+    wardName: parts.at(-2) ?? "",
+    provinceName: parts.at(-1) ?? "",
+  };
+}
+
 export function branchDraft(branch?: Branch): BranchDraft {
+  const parsedAddress = parseAddress(branch?.address ?? "");
   return {
     name: branch?.name ?? "",
     address: branch?.address ?? "",
-    addressDetail: branch?.address ?? "",
+    addressDetail: parsedAddress.detail,
     provinceCode: "",
-    provinceName: "",
+    provinceName: parsedAddress.provinceName,
     wardCode: "",
-    wardName: "",
+    wardName: parsedAddress.wardName,
     phone: branch?.phone ?? "",
     hours: days.map(([dayOfWeek]) => {
       const hour = branch?.openningHours?.find((entry) => entry.dayOfWeek === dayOfWeek);
@@ -52,7 +63,7 @@ function enabledHours(draft: BranchDraft) {
 export function prepareBranch(draft: BranchDraft, saved?: BranchDraft) {
   const changes: BranchChanges = {};
   const errors: Partial<Record<keyof BranchDraft, string>> = {};
-  const labels = { name: "tên chi nhánh", address: "địa chỉ", phone: "số điện thoại" };
+  const labels = { name: "tên chi nhánh", phone: "số điện thoại" };
   for (const key of ["name", "phone"] as const) {
     const value = draft[key].trim();
     if (saved && saved[key].trim() === value) continue;
@@ -63,12 +74,11 @@ export function prepareBranch(draft: BranchDraft, saved?: BranchDraft) {
     changes[key] = value;
   }
 
-  if (saved) {
-    if (saved.address.trim() !== draft.address.trim()) {
-      if (!draft.address.trim()) errors.address = `Vui lòng nhập ${labels.address}.`;
-      else changes.address = draft.address.trim();
-    }
-  } else {
+  const addressChanged = !saved
+    || draft.addressDetail.trim() !== saved.addressDetail.trim()
+    || draft.provinceName !== saved.provinceName
+    || draft.wardName !== saved.wardName;
+  if (addressChanged) {
     if (!draft.provinceCode) errors.provinceCode = "Vui lòng chọn tỉnh/thành phố.";
     if (!draft.wardCode) errors.wardCode = "Vui lòng chọn xã/phường.";
     if (!draft.addressDetail.trim()) errors.addressDetail = "Vui lòng nhập địa chỉ chi tiết.";

@@ -101,6 +101,15 @@
   white-space: nowrap;
 }
 
+.act-demo-badge {
+  color: #77520c;
+  background: #fff7dc;
+  border: 1px solid #eedb9e;
+}
+
+.act-spin { animation: act-spin 1s linear infinite; }
+@keyframes act-spin { to { transform: rotate(360deg); } }
+
 /* Filters Card */
 .act-filter-card {
   display: grid;
@@ -163,6 +172,14 @@
   padding-inline-start: 34px;
   padding-inline-end: 32px;
 }
+
+.act-search-input::-webkit-search-cancel-button,
+.act-search-input::-webkit-search-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.act-search-input::-ms-clear { display: none; }
 
 .act-input:focus,
 .act-select:focus {
@@ -298,6 +315,9 @@
   background: #faf7f2;
   border-bottom: 1px solid #eee5dc;
   white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 1;
 }
 
 .act-table td {

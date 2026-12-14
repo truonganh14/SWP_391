@@ -1,4 +1,4 @@
-import { History, Info, Lock, Shield } from "lucide-react";
+import { History, Lock, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBranchDetail } from "@/features/branches/useBranchDetail";
 import AuditLogDetailSheet from "./components/AuditLogDetailSheet";
@@ -9,7 +9,6 @@ import {
   ActivityApiError,
   activityErrorMessage,
   activityService,
-  AUDIT_LOG_API_ENABLED,
   canAccessBranchActivity,
   computeActivityDateRange,
   DEFAULT_ACTIVITY_PAGE_SIZE,
@@ -98,19 +97,9 @@ export default function BranchActivityPage() {
     || timePreset !== "all",
   );
 
-  // Fetch server-side paginated audit logs when Backend Audit Log API is enabled
+  // Load server-side filtered and paginated audit logs for the selected branch.
   useEffect(() => {
     if (!canAccessBranchActivity(role)) return;
-    if (!AUDIT_LOG_API_ENABLED) {
-      setItems([]);
-      setPagination({ page: 1, limit, total: 0, totalPages: 1 });
-      setTotalUnfiltered(0);
-      setSupportedCategories([]);
-      setSupportedRoles([]);
-      setErrorMessage("");
-      setLoading(false);
-      return;
-    }
     if (!dateState.valid) return;
 
     const controller = new AbortController();
@@ -176,7 +165,7 @@ export default function BranchActivityPage() {
   const handleSelectItem = useCallback(
     (item: AuditLogItem) => {
       setSelectedItem(item);
-      if (!AUDIT_LOG_API_ENABLED || !detailSupported) return;
+      if (!detailSupported) return;
 
       const controller = new AbortController();
       setLoadingDetail(true);
@@ -235,20 +224,18 @@ export default function BranchActivityPage() {
             <div className="act-header-title-row">
               <h2 id="act-page-title">Lịch sử hoạt động</h2>
             </div>
-            <p>
-              Audit Trail tại chi nhánh <strong>{branch.name}</strong> — Theo dõi toàn bộ thay đổi
-              vận hành theo thời gian thực.
-            </p>
+            <p>Tra cứu thay đổi quản lý theo thời gian, người thực hiện và danh mục tại {branch.name}.</p>
           </div>
         </div>
 
         <div className="act-header-badges">
-          <span className="act-shield-badge">
-            <Shield size={14} aria-hidden="true" /> Audit Trail
-          </span>
           <span className="act-readonly-badge">
             <Lock size={13} aria-hidden="true" /> Chỉ đọc
           </span>
+          <button type="button" className="button button-small" disabled={loading}
+            onClick={() => setReloadTick((tick) => tick + 1)}>
+            <RefreshCw size={14} aria-hidden="true" className={loading ? "act-spin" : undefined} /> Làm mới
+          </button>
         </div>
       </header>
 
@@ -295,24 +282,13 @@ export default function BranchActivityPage() {
         onResetFilters={handleResetFilters}
       />
 
-      {!AUDIT_LOG_API_ENABLED && (
-        <div className="act-backend-notice" role="status">
-          <Info size={17} style={{ flexShrink: 0, marginTop: 2 }} aria-hidden="true" />
-          <span>
-            Backend hiện chưa triển khai API Audit Log (<code>GET /api/branches/{branchId}/audit-logs</code>{" "}
-            và <code>GET /api/branches/{branchId}/audit-logs/&#123;logId&#125;</code>). Giao diện giữ
-            trạng thái rỗng minh bạch và không tạo dữ liệu giả.
-          </span>
-        </div>
-      )}
-
       <div className="act-table-card">
         <AuditTrailTable
           items={items}
           loading={loading}
           errorMessage={errorMessage || undefined}
           hasActiveFilters={hasActiveFilters}
-          backendAvailable={AUDIT_LOG_API_ENABLED}
+          backendAvailable
           detailSupported={detailSupported}
           timezone={timezone}
           onRetry={() => setReloadTick((tick) => tick + 1)}
