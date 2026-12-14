@@ -273,7 +273,7 @@ Chỉ liệt kê trường có ý nghĩa nghiệp vụ. Mọi document có thêm
 | `guests` | `sessionId`, `name` | |
 | `sessioncarts` (giỏ chung) | `version`, `items[]` (`menuItemId`, `quantity`, `addedBy`), `updatedBy` | Một giỏ mỗi phiên; `version` chống ghi đè |
 | `orders` | `restaurantId`, `branchId`, `tableId`, `guestSessionId`, `isPaid`, `subtotal`, `taxAmount`, `total`, `note`, `staffId` | |
-| `orderitems` | `orderId`, `menuItemId`, `nameSnapshot`, `priceSnapshot`, `taxRateSnapshot`, `quantity`, `note`, `status`, `createdBy`, `updatedBy` | Giá và thuế là **ảnh chụp** lúc đặt |
+| `orderitems` | `orderId`, `menuItemId`, `nameSnapshot`, `priceSnapshot`, `taxRateSnapshot`, `quantity`, `note`, `status`, `createdBy`, `updatedBy`, `receivedAt` | Giá và thuế là **ảnh chụp** lúc đặt; `receivedAt` là lúc khách bấm "Đã nhận" (BR4-21) |
 | `payments` | `paymentType`, `restaurantId`, `branchId`, `sessionId`, `method`, `paymentSuccess`, `amount`, `paidAt`, `staffId`, `onlineBankingDescription`, `invoice`, `cashReceived`, `change`, `receivingAccount`, `lastFailure`, `settlementKey`, `transactionKey`, `gatewayKey` | `settlementKey`, `transactionKey`, `gatewayKey` **duy nhất** (chặn thanh toán trùng) |
 | `tasknotifs` | `restaurantId`, `branchId`, `title`, `description`, `isTaken`, `takenById`, `link` | Thông báo gọi nhân viên |
 
@@ -477,6 +477,7 @@ Mỗi WF ký thêm ở mục 5 trong spec của mình.
 | `MENU_ITEM_SOLD_OUT` | 400 | 3/4 | Món đã hết trong ngày |
 | `CART_CONFLICT` | 409 | 4 | Giỏ đang được người khác cập nhật, thử lại |
 | `NOT_ALLOW_UPDATE` | 400 | 4 | Món đã vào bếp hoặc phiên đã thanh toán |
+| `ITEM_NOT_SERVED` | 400 | 4 | Khách xác nhận đã nhận món chưa được mang ra |
 | `ORDER_PAID` | 400 | 4 | Đơn đã thanh toán, không sửa được |
 | `BILL_NOT_READY` | 409 | 5 | Còn món chưa xong |
 | `BILL_CHANGED` | 409 | 5 | Hoá đơn đã thay đổi, tải lại |

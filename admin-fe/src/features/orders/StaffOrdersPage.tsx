@@ -3,6 +3,7 @@
 // Nut "-" / "+"    -> orderService.updateItem -> PUT /api/branches/{branchId}/orders/items/{itemId}
 // Nut "Huy mon"    -> orderService.cancelItem -> PUT /api/branches/{branchId}/orders/items/{itemId}/cancel
 // Nut "Da mang ra" -> orderService.moveStatus -> PUT /api/branches/{branchId}/kitchen/items/{itemId}/status
+// O loc "Ban" + "Chi don cho duyet": loc tren danh sach da tai, khong goi API (BR4-23)
 import { useCallback, useEffect, useState } from "react";
 import type { AdminSession } from "@/shared/auth";
 import { BranchPicker, useWorkingBranch } from "./components/BranchPicker";
@@ -16,6 +17,8 @@ export default function StaffOrdersPage({ session }: { session: AdminSession }) 
   const token = session.accessToken;
   const { branchId, setBranchId, branches } = useWorkingBranch(session);
   const [orders, setOrders] = useState<OrderCard[]>([]);
+  const [tableFilter, setTableFilter] = useState("");
+  const [pendingOnly, setPendingOnly] = useState(false);
   const [error, setError] = useState("");
 
   // 1. Tai cac don chua thanh toan cua chi nhanh.
@@ -47,9 +50,14 @@ export default function StaffOrdersPage({ session }: { session: AdminSession }) 
     }
   };
 
-  // Gom don theo ban de nhan vien nhin theo tung ban.
+  // Loc theo ban / chi don con mon cho duyet, roi gom theo ban de nhan vien nhin theo tung ban.
+  const tableNames = [...new Set(orders.map((o) => o.tableName || "?"))]
+    .sort((a, b) => a.localeCompare(b, "vi", { numeric: true }));
+  const visible = orders.filter((order) =>
+    (!tableFilter || (order.tableName || "?") === tableFilter)
+    && (!pendingOnly || order.items.some((i) => i.status === "pending")));
   const tables = new Map<string, OrderCard[]>();
-  for (const order of orders) {
+  for (const order of visible) {
     const name = order.tableName || "?";
     tables.set(name, [...(tables.get(name) ?? []), order]);
   }
@@ -61,11 +69,25 @@ export default function StaffOrdersPage({ session }: { session: AdminSession }) 
           <h1>Đơn theo bàn</h1>
           <p>Đơn chưa thanh toán, tự cập nhật khi khách đặt món hoặc bếp làm xong.</p>
         </div>
-        <BranchPicker branchId={branchId} branches={branches} onChange={setBranchId} />
+        <div className="orders-filters">
+          <BranchPicker branchId={branchId} branches={branches} onChange={setBranchId} />
+          <label className="order-branch-picker">
+            Bàn
+            <select value={tableFilter} onChange={(e) => setTableFilter(e.target.value)}>
+              <option value="">Tất cả bàn</option>
+              {tableNames.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+          </label>
+          <label className="orders-check">
+            <input type="checkbox" checked={pendingOnly} onChange={(e) => setPendingOnly(e.target.checked)} />
+            Chỉ đơn chờ duyệt
+          </label>
+        </div>
       </header>
       {error && <p className="orders-error" role="alert">{error}</p>}
       {!branchId && <p className="orders-empty">Tài khoản chưa được gán chi nhánh.</p>}
       {branchId && orders.length === 0 && <p className="orders-empty">Chưa có đơn nào đang mở.</p>}
+      {orders.length > 0 && visible.length === 0 && <p className="orders-empty">Không có đơn khớp bộ lọc.</p>}
 
       <div className="orders-table-grid">
         {[...tables.entries()].map(([tableName, tableOrders]) => (
@@ -89,7 +111,9 @@ export default function StaffOrdersPage({ session }: { session: AdminSession }) 
                         <strong>{item.nameSnapshot}</strong> × {item.quantity}
                         {item.note && <small> · {item.note}</small>}
                       </div>
-                      <span className={`order-badge status-${item.status}`}>{statusLabels[item.status]}</span>
+                      <span className={`order-badge status-${item.status}`}>
+                        {item.receivedAt ? "Khách đã nhận" : statusLabels[item.status]}
+                      </span>
                       <div className="orders-actions">
                         {editable(item) && <>
                           <button type="button" className="button button-small" disabled={item.quantity <= 1}

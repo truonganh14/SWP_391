@@ -10,6 +10,7 @@ import com.dineaura.order.OrderRepository;
 import com.dineaura.payment.PaymentRepository;
 import com.dineaura.realtime.SocketEvents;
 import com.dineaura.table.TableRepository;
+import com.dineaura.table.TableStatusService;
 import com.dineaura.tasknotif.TaskNotifService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -35,7 +36,8 @@ class CustomerOrderCancelTest {
     private final CustomerOrderService service = new CustomerOrderService(
             mock(CustomerGuard.class), mock(CustomerService.class), mock(CustomerMenuService.class),
             mock(GuestSessionRepository.class), guests, orders, items, mock(TableRepository.class),
-            mock(TaskNotifService.class), events, new ObjectMapper(), mock(SessionCartService.class), payments);
+            mock(TaskNotifService.class), events, new ObjectMapper(), mock(SessionCartService.class), payments,
+            mock(TableStatusService.class));
 
     private final GuestPrincipal guest = new GuestPrincipal("g1", "An", "s1", false);
 
