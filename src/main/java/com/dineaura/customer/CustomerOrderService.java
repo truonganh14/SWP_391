@@ -24,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -203,6 +204,28 @@ public class CustomerOrderService {
         return saved;
     }
 
+    /**
+     * BR4-21: khach bam "Da nhan" o mon da mang ra. Chi ghi receivedAt (bam lai giu gio cu),
+     * khong doi trang thai mon nen khong cham may trang thai BR4-6.
+     */
+    public OrderItem markReceived(GuestPrincipal guest, String orderItemId) {
+        OrderItem item = orderItemRepository.findById(orderItemId)
+                .orElseThrow(() -> ApiException.notFound("NOT_FOUND", "Order item not found"));
+        Order order = orderRepository.findById(item.getOrderId())
+                .orElseThrow(() -> ApiException.notFound("NOT_FOUND", "Order not found"));
+        if (!guest.sessionId().equals(order.getGuestSessionId())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "NOT_ALLOW_UPDATE", "Order is not in your table");
+        }
+        if (!OrderItemStatus.SERVED.equals(item.getStatus())) {
+            throw ApiException.badRequest("ITEM_NOT_SERVED", "Mon '" + item.getNameSnapshot() + "' chua duoc mang ra.");
+        }
+        if (item.getReceivedAt() != null) return item;
+        item.setReceivedAt(Instant.now());
+        item.setUpdatedBy(guest.guestName());
+        OrderItem saved = orderItemRepository.save(item);
+        events.send(SocketEvents.ORDER_UPDATE, order, saved.getId(), saved.getStatus());
+        return saved;
+    }
 
     /** Ten nguoi dat/sua phai la khach dang ngoi trong phien; moi ten chi kiem tra 1 lan. */
     private String requireGuestName(String sessionId, String name, Set<String> checked) {

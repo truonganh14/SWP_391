@@ -53,4 +53,20 @@
 .orders-history th { color: var(--muted); font-weight: 650; }
 .orders-pager { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 13px; }
 
+/* Bo loc, chi tiet don (BR4-20, BR4-23) */
+.orders-check { display: flex; align-items: center; gap: 6px; align-self: end; padding: 7px 0; font-size: 13px; }
+.button.orders-clear { align-self: end; }
+.orders-muted { color: var(--muted); }
+.orders-history-row { cursor: pointer; }
+.orders-history-row:is(:hover, :focus-visible) { background: var(--soft-orange); outline: none; }
+.kitchen-group { border-color: var(--primary); }
+.order-badge.status-served { background: #eceff1; color: #455a64; }
+.orders-dialog-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: 16px; background: rgba(20, 14, 10, .45); }
+.orders-dialog { width: min(960px, 100%); max-height: 90vh; overflow: auto; padding: 18px; display: grid; gap: 12px; background: var(--surface, white); }
+.orders-dialog-head { display: flex; justify-content: space-between; gap: 12px; }
+.orders-dialog-head h2 { font-size: 18px; }
+.orders-dialog-head p { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.orders-dialog-total { display: grid; grid-template-columns: auto auto; justify-content: end; gap: 4px 18px; font-size: 14px; }
+.orders-dialog-total dd { text-align: right; }
+
 @media (max-width: 900px) { .kitchen-columns { grid-template-columns: 1fr; } }
