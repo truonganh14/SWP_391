@@ -8,14 +8,17 @@ import com.dineaura.menu.dto.TopMenuItemResponse;
 import com.dineaura.menu.dto.TopMenuItemsReportResponse;
 import com.dineaura.menu.repository.MenuAnalyticsRepository;
 import com.dineaura.menu.service.MenuAnalyticsService;
+import com.dineaura.menu.service.MenuBusinessDay;
 import com.dineaura.order.OrderItem;
 import com.dineaura.order.OrderItemRepository;
 import com.dineaura.order.OrderItemStatus;
 import com.dineaura.restaurant.Restaurant;
 import com.dineaura.restaurant.RestaurantRepository;
+import com.dineaura.user.Role;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.DateTimeException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -31,8 +34,6 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class MenuAnalyticsServiceImpl implements MenuAnalyticsService {
-    private static final ZoneId DEFAULT_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
-
     private final TenantService tenantService;
     private final RestaurantRepository restaurantRepository;
     private final MenuAnalyticsRepository menuAnalyticsRepository;
@@ -54,7 +55,7 @@ public class MenuAnalyticsServiceImpl implements MenuAnalyticsService {
         if (!Ids.blank(requestedBranchId)) {
             Branch branch = tenantService.requireBranch(Ids.require(requestedBranchId, "branchId"));
             scopedBranchId = branch.getId();
-        } else if (tenantService.getCurrentRole() != com.dineaura.user.Role.OWNER) {
+        } else if (tenantService.getCurrentRole() != Role.OWNER) {
             scopedBranchId = tenantService.getAccessibleBranchIds().stream().findFirst()
                     .orElseThrow(() -> ApiException.forbidden("Tai khoan chua duoc gan chi nhanh."));
         }
@@ -117,11 +118,11 @@ public class MenuAnalyticsServiceImpl implements MenuAnalyticsService {
         String tz = restaurant != null && restaurant.getSettings() != null
                 ? restaurant.getSettings().getTimezone()
                 : null;
-        if (tz == null || tz.isBlank()) return DEFAULT_ZONE;
+        if (tz == null || tz.isBlank()) return MenuBusinessDay.DEFAULT_ZONE;
         try {
             return ZoneId.of(tz.trim());
-        } catch (Exception e) {
-            return DEFAULT_ZONE;
+        } catch (DateTimeException e) {
+            return MenuBusinessDay.DEFAULT_ZONE;
         }
     }
 

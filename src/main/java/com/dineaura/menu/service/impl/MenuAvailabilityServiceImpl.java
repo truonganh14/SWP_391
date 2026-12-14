@@ -13,15 +13,13 @@ import com.dineaura.menu.DefaultMenuItemRepository;
 import com.dineaura.menu.dto.MenuFilter;
 import com.dineaura.menu.mapper.MenuItemMapper;
 import com.dineaura.menu.service.MenuAvailabilityService;
+import com.dineaura.menu.service.MenuBusinessDay;
 import com.dineaura.restaurant.Restaurant;
 import com.dineaura.restaurant.RestaurantRepository;
 import lombok.RequiredArgsConstructor;
 import org.bson.types.ObjectId;
 import org.springframework.stereotype.Service;
 
-import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -35,8 +33,6 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class MenuAvailabilityServiceImpl implements MenuAvailabilityService {
-    public static final ZoneId BUSINESS_ZONE = ZoneId.of("Asia/Ho_Chi_Minh");
-
     private final RestaurantRepository restaurantRepository;
     private final DefaultMenuItemRepository defaultMenuItemRepository;
     private final BranchMenuItemRepository branchMenuItemRepository;
@@ -83,11 +79,9 @@ public class MenuAvailabilityServiceImpl implements MenuAvailabilityService {
 
     @Override
     public Set<String> soldOutToday(String branchId) {
-        LocalDate today = LocalDate.now(BUSINESS_ZONE);
-        Instant from = today.atStartOfDay(BUSINESS_ZONE).toInstant();
-        Instant to = today.plusDays(1).atStartOfDay(BUSINESS_ZONE).toInstant();
+        MenuBusinessDay.Window todayWindow = MenuBusinessDay.today();
         return soldOutRepository
-                .findSoldOutBetween(new ObjectId(branchId), from, to)
+                .findSoldOutBetween(new ObjectId(branchId), todayWindow.start(), todayWindow.end())
                 .stream().map(BranchMenuItemSoldOut::getDefaultMenuItemId).collect(Collectors.toSet());
     }
 
