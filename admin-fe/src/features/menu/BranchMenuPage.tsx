@@ -36,30 +36,35 @@ export default function BranchMenuPage() {
   const [visibilityFilter, setVisibilityFilter] = useState<"all" | "visible" | "hidden">("all");
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [candidateSearch, setCandidateSearch] = useState("");
-  const [selectedCandidateId, setSelectedCandidateId] = useState("");
-  const [assignmentPrice, setAssignmentPrice] = useState("");
-  const [assignmentPriceError, setAssignmentPriceError] = useState("");
+  const [selectedCandidateIds, setSelectedCandidateIds] = useState<Set<string>>(new Set());
+
+  const getCandidateCategoryName = (item: (typeof unassignedItems)[number]) =>
+    item.category?.name
+      ?? categories.find((category) => category._id === item.categoryId || category.id === item.categoryId)?.name
+      ?? "Chưa phân loại";
 
   const openAddDialog = () => {
     setCandidateSearch("");
-    setSelectedCandidateId("");
-    setAssignmentPrice("");
-    setAssignmentPriceError("");
+    setSelectedCandidateIds(new Set());
     setAddDialogOpen(true);
     void loadUnassignedItems();
   };
 
   const submitAssignment = async () => {
-    const price = Number(assignmentPrice.trim());
-    if (!Number.isInteger(price) || price <= 0) {
-      setAssignmentPriceError("Giá bán phải là số nguyên lớn hơn 0.");
-      return;
+    const selectedCandidates = unassignedItems.filter((candidate) => selectedCandidateIds.has(candidate._id));
+    for (const candidate of selectedCandidates) {
+      if (!(await assignItem(candidate._id, candidate.basePrice))) return;
+      setSelectedCandidateIds((current) => {
+        const next = new Set(current);
+        next.delete(candidate._id);
+        return next;
+      });
     }
-    if (await assignItem(selectedCandidateId, price)) setAddDialogOpen(false);
+    setAddDialogOpen(false);
   };
 
   const availableCandidates = unassignedItems.filter((item) =>
-    `${item.name} ${item.category?.name ?? ""}`.toLocaleLowerCase("vi").includes(candidateSearch.trim().toLocaleLowerCase("vi")),
+    `${item.name} ${getCandidateCategoryName(item)}`.toLocaleLowerCase("vi").includes(candidateSearch.trim().toLocaleLowerCase("vi")),
   );
 
   const filteredItems = items.filter((item) => {
@@ -76,7 +81,7 @@ export default function BranchMenuPage() {
           <div>
             <h2 id="bd-menu-title">Thực đơn chi nhánh · {branch.name}</h2>
             <p>
-              Tùy chỉnh giá bán riêng, ẩn/hiện món hoặc báo hết hàng trong ngày cho chi nhánh này (R011, BM02).
+              Tùy chỉnh giá bán riêng, ẩn/hiện món hoặc báo hết hàng trong ngày cho chi nhánh này.
             </p>
           </div>
         </div>
@@ -120,7 +125,7 @@ export default function BranchMenuPage() {
                 <X size={16} />
               </button>
             </div>
-            <p>Chọn món chưa được gán cho chi nhánh và xác nhận giá bán.</p>
+            <p>Chọn món chưa được gán cho chi nhánh.</p>
             <div className="menu-search-wrap">
               <Search size={15} aria-hidden="true" />
               <input
@@ -138,47 +143,50 @@ export default function BranchMenuPage() {
             ) : availableCandidates.length === 0 ? (
               <p className="menu-empty">{unassignedItems.length === 0 ? "Tất cả món đang bán đã được gán cho chi nhánh." : "Không tìm thấy món phù hợp."}</p>
             ) : (
-              <div className="branch-menu-candidates" role="radiogroup" aria-label="Chọn món cần thêm">
-                {availableCandidates.map((candidate) => (
-                  <label className="branch-menu-option" key={candidate._id}>
-                    <input
-                      type="radio"
-                      name="branch-menu-candidate"
-                      value={candidate._id}
-                      checked={selectedCandidateId === candidate._id}
-                      onChange={() => {
-                        setSelectedCandidateId(candidate._id);
-                        setAssignmentPrice(String(candidate.basePrice));
-                        setAssignmentPriceError("");
-                      }}
-                    />
-                    <strong>{candidate.name}</strong>
-                    <span>{candidate.category?.name ?? "Chưa phân loại"} · {formatVnd(candidate.basePrice)}</span>
-                  </label>
-                ))}
-              </div>
+              <>
+                <div className="branch-menu-selection-actions">
+                  <span>Đã chọn {selectedCandidateIds.size}/{unassignedItems.length} món</span>
+                  <button
+                    type="button"
+                    className="button button-small"
+                    onClick={() => setSelectedCandidateIds((current) => {
+                      const next = new Set(current);
+                      if (availableCandidates.every((candidate) => current.has(candidate._id))) {
+                        availableCandidates.forEach((candidate) => next.delete(candidate._id));
+                      } else {
+                        availableCandidates.forEach((candidate) => next.add(candidate._id));
+                      }
+                      return next;
+                    })}
+                  >
+                    {availableCandidates.every((candidate) => selectedCandidateIds.has(candidate._id)) ? "Bỏ chọn tất cả" : "Chọn tất cả"}
+                  </button>
+                </div>
+                <div className="branch-menu-candidates" aria-label="Chọn món cần thêm">
+                  {availableCandidates.map((candidate) => (
+                    <label className="branch-menu-option" key={candidate._id}>
+                      <input
+                        type="checkbox"
+                        value={candidate._id}
+                        checked={selectedCandidateIds.has(candidate._id)}
+                        onChange={(event) => setSelectedCandidateIds((current) => {
+                          const next = new Set(current);
+                          if (event.target.checked) next.add(candidate._id);
+                          else next.delete(candidate._id);
+                          return next;
+                        })}
+                      />
+                      <strong>{candidate.name}</strong>
+                      <span>{getCandidateCategoryName(candidate)} · {formatVnd(candidate.basePrice)}</span>
+                    </label>
+                  ))}
+                </div>
+              </>
             )}
-            <div className="menu-field">
-              <label htmlFor="branch-menu-assignment-price">Giá bán tại chi nhánh (VNĐ) *</label>
-              <input
-                id="branch-menu-assignment-price"
-                className="menu-input"
-                type="number"
-                min="1"
-                step="1"
-                value={assignmentPrice}
-                onChange={(event) => {
-                  setAssignmentPrice(event.target.value);
-                  setAssignmentPriceError("");
-                }}
-                disabled={!selectedCandidateId || busyId !== null}
-              />
-              {assignmentPriceError && <span className="menu-field-error">{assignmentPriceError}</span>}
-            </div>
             <div className="menu-dialog-foot">
               <button type="button" className="button" disabled={busyId !== null} onClick={() => setAddDialogOpen(false)}>Hủy</button>
-              <button type="button" className="button menu-primary" disabled={!selectedCandidateId || busyId !== null || unassignedLoading} onClick={() => void submitAssignment()}>
-                {busyId !== null ? "Đang thêm..." : "Thêm vào chi nhánh"}
+              <button type="button" className="button menu-primary" disabled={!selectedCandidateIds.size || busyId !== null || unassignedLoading} onClick={() => void submitAssignment()}>
+                {busyId !== null ? "Đang thêm..." : `Thêm ${selectedCandidateIds.size} món vào chi nhánh`}
               </button>
             </div>
           </section>
