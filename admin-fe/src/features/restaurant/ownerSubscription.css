@@ -1,0 +1,58 @@
+.owner-subscription {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  max-width: 1040px;
+}
+
+.owner-subscription :is(h1, h2, p, dl, dd) { margin: 0; }
+.owner-subscription-heading h1 { font-size: clamp(26px, 3vw, 36px); line-height: 1.18; }
+.owner-subscription-heading p { color: var(--muted); margin-top: 6px; overflow-wrap: anywhere; }
+
+.owner-subscription-plan {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: clamp(18px, 4vw, 30px);
+  border-radius: 16px;
+  background: #4a291e;
+  color: #fff8f4;
+}
+
+.owner-subscription-plan-summary { display: flex; align-items: center; gap: 15px; min-width: 0; }
+.owner-subscription-plan-icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: #6e3e2d;
+  color: #ffe2d2;
+}
+.owner-subscription-plan h2 { font-size: 22px; }
+.owner-subscription .owner-subscription-code { margin-top: 4px; color: #f9dac9; overflow-wrap: anywhere; }
+.owner-subscription-status {
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: #fff1e4;
+  color: #613525;
+  font-size: 13px;
+  font-weight: 700;
+}
+.owner-subscription-status[data-tone="active"] { background: #e3f5e8; color: #23613b; }
+.owner-subscription-status[data-tone="expired"] { background: #ffe3df; color: #9b2e26; }
+
+.owner-subscription-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  gap: 12px;
+}
+.owner-subscription-metric { display: grid; gap: 12px; padding: 17px; min-width: 0; }
+.owner-subscription-metric dt { display: flex; gap: 8px; align-items: center; color: var(--muted); }
+.owner-subscription :is(dt, aside) > svg { color: var(--primary-dark); flex-shrink: 0; }
+.owner-subscription-metric dd { font-size: 17px; font-weight: 700; }
+.owner-subscription-support { display: flex; align-items: flex-start; gap: 12px; padding: 17px; }
+.owner-subscription-support h2 { font-size: 16px; }
+.owner-subscription-support p { color: var(--muted); margin-top: 4px; }

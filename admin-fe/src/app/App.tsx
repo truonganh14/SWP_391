@@ -36,6 +36,7 @@ import StaffOrdersPage from "@/features/orders/StaffOrdersPage";
 import KitchenPage from "@/features/orders/KitchenPage";
 import OrderHistoryPage from "@/features/orders/OrderHistoryPage";
 import PaymentsPage from "@/features/payments/PaymentsPage.js";
+import OwnerSubscriptionPage from "@/features/restaurant/OwnerSubscriptionPage";
 import { tablesDiagramPath } from "@/features/tables/tableStatus";
 import {
   branchDetailPath, defaultBranchModule, managerBranchDetailRoute,
@@ -196,7 +197,7 @@ export default function App() {
     if (!session) return <LoginPage onLogin={login}
       message={sessionExit === "expired" ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." : undefined} />;
     const returnToPage = from === "/change-password"
-      || (from === "/payments" && canAccessPage(from, session.profile.role))
+      || (["/payments", "/payment-settings", "/subscriptions"].includes(from) && canAccessPage(from, session.profile.role))
       || (isAdmin ? from.startsWith("/admin/")
       : token ? canReturn
       : session.profile.role === "MANAGER" ? canReturnAsManager
@@ -418,6 +419,15 @@ export default function App() {
     return <Page key={session.profile.id} session={session} />;
   }
 
+  function subscriptions() {
+    if (!session) return toLogin;
+    if (!canAccessPage("/subscriptions", session.profile.role)) return forbidden;
+    if (lookup.status !== "complete") return ownerStatus;
+    if (!restaurant) return <StatusPage title="Gói dịch vụ" dashboardPath={dashboardPath}
+      message="Hãy hoàn tất hồ sơ nhà hàng để xem gói dịch vụ." />;
+    return <OwnerSubscriptionPage profile={restaurant} />;
+  }
+
   function tableStatusDiagram(scoped: boolean) {
     if (!session) return toLogin;
     const role = session.profile.role;
@@ -535,14 +545,17 @@ export default function App() {
           <Route path="/reports" element={chainAnalytics(false)} />
           <Route path="/:slug/dashboard/analytics" element={chainAnalytics(true)} />
           <Route path="/orders" element={orderPage(StaffOrdersPage, "/orders")} />
-          <Route path="/payments" element={orderPage(PaymentsPage, "/payments")} />
+          <Route path="/payments" element={session?.profile.role === "OWNER"
+            ? <Navigate to="/payment-settings" replace /> : orderPage(PaymentsPage, "/payments")} />
+          <Route path="/payment-settings" element={orderPage(PaymentsPage, "/payment-settings")} />
+          <Route path="/subscriptions" element={subscriptions()} />
           <Route path="/kds" element={orderPage(KitchenPage, "/kds")} />
           <Route path="/order-history" element={orderPage(OrderHistoryPage, "/order-history")} />
           <Route path="/menu" element={ownerMenu()} />
           <Route path="/rooms-tables" element={<Navigate to={tablesDiagramPath(dashboardPath)} replace />} />
           <Route path="/dashboard/staff" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
           <Route path="/dashboard/workers" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
-          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/reports", "/change-password", "/orders", "/payments", "/kds", "/order-history", "/menu"].includes(path)).map(({ path, label }) => (
+          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/reports", "/change-password", "/orders", "/payments", "/payment-settings", "/subscriptions", "/kds", "/order-history", "/menu"].includes(path)).map(({ path, label }) => (
             <Route key={path} path={path} element={session && !canAccessPage(path, session.profile.role)
               ? <StatusPage title="Không có quyền truy cập" dashboardPath={dashboardPath}
                 message="Vai trò của tài khoản này không được dùng tính năng này." />
