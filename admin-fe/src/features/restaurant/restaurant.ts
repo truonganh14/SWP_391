@@ -7,6 +7,7 @@ export interface RestaurantProfile {
   logoLink: string | null;
   visibleBranchCount?: number;
   numberOfBranches?: number;
+  branchLimit?: number | null;
   status?: "active" | "inactive";
   usedTrial?: boolean;
   subscriptionId?: string | null;
