@@ -32,7 +32,7 @@ function BankForm({ account, busy, onSave }) {
     defaultValue: account?.accountName });
   const number = h(Field, { label: "Số tài khoản", name: "accountNumber", required: true,
     pattern: "[0-9]{6,20}", inputMode: "numeric" });
-  const secret = h(Field, { label: "Khóa ký Casso", name: "cassoSecretToken", type: "password",
+  const secret = h(Field, { label: "Khóa ký Casso (tùy chọn)", name: "cassoSecretToken", type: "password",
     maxLength: 4096, autoComplete: "new-password" });
   const submit = h(Button, { type: "submit", disabled: busy }, "Lưu tài khoản");
   return h("form", { onSubmit: onSave }, bin, bank, name, number, secret, submit);
@@ -49,7 +49,7 @@ export function DefaultBankSettings({ token }) {
     : "Chưa có tài khoản mặc định.";
   const form = data && h(BankForm, { account, busy, onSave: submitAccount.bind(null, run, token, setAccount) });
   return h("section", { className: "wf5-card" }, h("h2", null, "Tài khoản mặc định"), h("p", null, summary),
-    h("p", null, "Tài khoản riêng được quản lý trong cài đặt từng chi nhánh."),
+    h("p", null, "Để trống khóa ký Casso nếu muốn giữ khóa hiện tại."),
     data?.saved && h("p", { role: "status" }, "Đã lưu tài khoản."),
     h(ErrorMessage, { message: error }), form);
 }

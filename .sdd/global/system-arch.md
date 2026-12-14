@@ -78,7 +78,6 @@ Ký hiệu cột Quyền trong các spec WF: O = OWNER, M = MANAGER, S = STAFF, 
 | Đăng nhập bằng Google/Facebook, 2FA | Ngoài yêu cầu đồ án |
 | Khách có tài khoản, tích điểm, đặt bàn trước | Khách chỉ cần nhập tên |
 | Chạy nhiều instance backend | Khoá chống trùng thanh toán là khoá trong tiến trình, cộng index duy nhất ở DB |
-| Trang "Cấu Hình Thanh Toán" (`/payment-settings`) | Đang là trang giữ chỗ; ngân hàng khai báo ở màn **Thanh Toán** |
 
 ### 2.3 Ranh giới không được tự quyết (người hoặc AI)
 
