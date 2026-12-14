@@ -6,7 +6,7 @@ import type {
   DefaultMenuPayload,
   MenuCategory,
   MenuPagination,
-} from "../menuService";
+} from "../types";
 
 interface UseMenuManagementParams {
   token: string;
@@ -50,6 +50,24 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
     setPagination(result.pagination);
   }, [token]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadCategories(controller.signal).catch(handleError);
+    return () => controller.abort();
+  }, [handleError, loadCategories]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    void loadItems(filter, controller.signal)
+      .catch(handleError)
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [filter, handleError, loadItems]);
+
   const refreshAll = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setError("");
@@ -62,18 +80,20 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
     }
   }, [filter, handleError, loadCategories, loadItems]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void refreshAll(controller.signal);
-    return () => controller.abort();
-  }, [refreshAll]);
-
-  const runAction = async (action: () => Promise<void>, successMessage: string) => {
+  const runAction = async (
+    action: () => Promise<void>,
+    successMessage: string,
+    reloadCategories = false,
+  ) => {
     setBusy(true);
     setError("");
     try {
       await action();
-      await Promise.all([loadCategories(), loadItems(filter)]);
+      if (reloadCategories) {
+        await Promise.all([loadCategories(), loadItems(filter)]);
+      } else {
+        await loadItems(filter);
+      }
       onNotice(successMessage);
       return true;
     } catch (err) {
@@ -87,17 +107,17 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
   const createCategory = (name: string) =>
     runAction(async () => {
       await menuService.createCategory(token, { name: name.trim(), isActive: true });
-    }, "Đã thêm danh mục mới.");
+    }, "Đã thêm danh mục mới.", true);
 
   const updateCategory = (id: string, name: string) =>
     runAction(async () => {
       await menuService.updateCategory(token, id, { name: name.trim() });
-    }, "Đã cập nhật tên danh mục.");
+    }, "Đã cập nhật tên danh mục.", true);
 
   const toggleCategoryActive = (cat: MenuCategory) =>
     runAction(async () => {
       await menuService.setCategoryActive(token, cat._id, !cat.isActive);
-    }, cat.isActive ? "Đã tạm ẩn danh mục." : "Đã kích hoạt danh mục.");
+    }, cat.isActive ? "Đã tạm ẩn danh mục." : "Đã kích hoạt danh mục.", true);
 
   const deleteCategory = (id: string) =>
     runAction(async () => {
@@ -105,7 +125,7 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
       if (filter.categoryId === id) {
         setFilter((prev) => ({ ...prev, categoryId: "", page: 1 }));
       }
-    }, "Đã xóa danh mục.");
+    }, "Đã xóa danh mục.", true);
 
   const createMenuItem = (payload: DefaultMenuPayload) =>
     runAction(async () => {

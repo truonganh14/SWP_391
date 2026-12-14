@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { MenuApiError, menuService, menuSocketUrl } from "../menuService";
-import type { BranchMenuFilter, BranchMenuItemView, MenuCategory } from "../menuService";
+import type { BranchMenuFilter, BranchMenuItemView, MenuCategory } from "../types";
 
 interface UseBranchMenuParams {
   token: string;
@@ -27,7 +27,16 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
     setError(err instanceof Error ? err.message : "Không thể tải thực đơn chi nhánh.");
   }, [onExpired]);
 
-  const loadData = useCallback(async (signal?: AbortSignal) => {
+  const loadCategories = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const cats = await menuService.listCategories(token, signal);
+      setCategories(cats);
+    } catch (err) {
+      handleError(err);
+    }
+  }, [handleError, token]);
+
+  const loadItems = useCallback(async (signal?: AbortSignal) => {
     if (!branchId) {
       setItems([]);
       setLoading(false);
@@ -36,11 +45,7 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
     setLoading(true);
     setError("");
     try {
-      const [cats, branchItems] = await Promise.all([
-        menuService.listCategories(token, signal),
-        menuService.listBranchMenu(token, branchId, filter, signal),
-      ]);
-      setCategories(cats);
+      const branchItems = await menuService.listBranchMenu(token, branchId, filter, signal);
       setItems(branchItems);
     } catch (err) {
       handleError(err);
@@ -49,32 +54,41 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
     }
   }, [branchId, filter, handleError, token]);
 
+  const loadItemsRef = useRef(loadItems);
+  loadItemsRef.current = loadItems;
+
   useEffect(() => {
     const controller = new AbortController();
-    void loadData(controller.signal);
+    void loadCategories(controller.signal);
     return () => controller.abort();
-  }, [loadData]);
+  }, [loadCategories]);
 
-  // Realtime KDS / Branch sold-out synchronization (khop SocketEvents.MENU_ITEM_SOLD_OUT)
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadItems(controller.signal);
+    return () => controller.abort();
+  }, [loadItems]);
+
+  // Realtime KDS / Branch sold-out synchronization (stable socket per token + branchId)
   useEffect(() => {
     if (!token || !branchId) return;
     const socket = io(menuSocketUrl, { auth: { token } });
     socket.on("menuItem:soldOut", (payload?: { branchId?: string }) => {
       if (!payload?.branchId || payload.branchId === branchId) {
-        void loadData();
+        void loadItemsRef.current();
       }
     });
     return () => {
       socket.disconnect();
     };
-  }, [branchId, loadData, token]);
+  }, [branchId, token]);
 
   const runMutation = async (menuItemId: string, action: () => Promise<void>, successMessage: string) => {
     setBusyId(menuItemId);
     setError("");
     try {
       await action();
-      await loadData();
+      await loadItems();
       onNotice?.(successMessage);
       return true;
     } catch (err) {
@@ -113,6 +127,10 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
       item.isSoldOut ? `Đã mở bán lại "${item.name}".` : `Đã báo hết món "${item.name}" trong ngày.`,
     );
 
+  const refresh = () => {
+    void Promise.all([loadCategories(), loadItems()]);
+  };
+
   return {
     categories,
     items,
@@ -122,7 +140,7 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
     busyId,
     error,
     clearError: () => setError(""),
-    refresh: () => void loadData(),
+    refresh,
     updatePrice,
     resetPrice,
     toggleHidden,

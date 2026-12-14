@@ -4,7 +4,7 @@ import CategorySidebar from "./components/CategorySidebar";
 import MenuItemDialog from "./components/MenuItemDialog";
 import MenuItemTable from "./components/MenuItemTable";
 import { useMenuManagement } from "./hooks/useMenuManagement";
-import type { DefaultMenuItem, DefaultMenuPayload } from "./menuService";
+import type { DefaultMenuItem, DefaultMenuPayload } from "./types";
 import "./menu.css";
 
 interface MenuManagementPageProps {
