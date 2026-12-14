@@ -1,6 +1,7 @@
 package com.dineaura.menu.service.impl;
 
 import com.dineaura.branch.Branch;
+import com.dineaura.branch.BranchMutationLock;
 import com.dineaura.common.ApiException;
 import com.dineaura.common.Ids;
 import com.dineaura.common.tenant.TenantService;
@@ -11,7 +12,9 @@ import com.dineaura.menu.BranchMenuItemSoldOut;
 import com.dineaura.menu.BranchMenuItemSoldOutRepository;
 import com.dineaura.menu.DefaultMenuItem;
 import com.dineaura.menu.DefaultMenuItemRepository;
+import com.dineaura.menu.dto.DefaultMenuItemResponse;
 import com.dineaura.menu.dto.MenuFilter;
+import com.dineaura.menu.mapper.MenuItemMapper;
 import com.dineaura.menu.service.BranchMenuItemService;
 import com.dineaura.menu.service.MenuAvailabilityService;
 import com.dineaura.menu.service.MenuBusinessDay;
@@ -22,9 +25,11 @@ import org.bson.types.ObjectId;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
- * WF3-8 & WF3-10: Implements branch menu pricing, hide/show toggle, and realtime KDS sold-out state.
+ * WF3-8 & WF3-10: Implements branch menu assignment, pricing, hide/show toggle, and realtime KDS sold-out state.
  * Tenant isolation is enforced through shared TenantService.requireBranch(branchId).
  */
 @Service
@@ -36,6 +41,7 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
     private final BranchMenuItemSoldOutRepository soldOutRepository;
     private final TenantService tenantService;
     private final MenuRealtimePublisher realtimePublisher;
+    private final BranchMutationLock mutations;
 
     @Override
     public List<MenuItemView> listBranchMenu(String branchId, MenuFilter filter) {
@@ -45,16 +51,51 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
     }
 
     @Override
-    public BranchMenuItem updateCustomPrice(String branchId, String defaultMenuItemId, Double customPrice) {
-        if (customPrice == null || customPrice <= 0) {
-            throw ApiException.badRequest("INVALID_FIELDS", "Gia mon tai chi nhanh phai lon hon 0.");
+    public List<DefaultMenuItemResponse> listUnassigned(String branchId) {
+        Branch branch = tenantService.requireBranch(Ids.require(branchId, "branchId"));
+        var assignedIds = branchMenuItemRepository.findByBranchId(branch.getId()).stream()
+                .map(BranchMenuItem::getDefaultMenuItemId).collect(Collectors.toSet());
+        return defaultMenuItemRepository
+                .findByRestaurantIdAndIsActiveTrueAndIsDeletedNot(branch.getRestaurantId(), true).stream()
+                .filter(item -> !assignedIds.contains(item.getId()))
+                .map(item -> MenuItemMapper.toResponse(item, null))
+                .toList();
+    }
+
+    @Override
+    public BranchMenuItem assignItem(String branchId, String defaultMenuItemId, Double customPrice) {
+        requireValidPrice(customPrice);
+        Branch branch = tenantService.requireBranch(Ids.require(branchId, "branchId"));
+        BranchMenuItem saved;
+        DefaultMenuItem item;
+        try (var lease = mutations.acquire(branch.getRestaurantId())) {
+            branch = tenantService.requireBranch(branch.getId());
+            item = requireOwnedItem(defaultMenuItemId, branch.getRestaurantId());
+            if (!Boolean.TRUE.equals(item.getIsActive())) {
+                throw ApiException.badRequest("MENU_ITEM_INACTIVE", "Món này đã ngừng bán trong menu gốc.");
+            }
+            if (findBranchItem(branch, item).isPresent()) {
+                throw ApiException.conflict("MENU_ITEM_ALREADY_ASSIGNED", "Món này đã được gán cho chi nhánh.");
+            }
+            BranchMenuItem assignment = new BranchMenuItem();
+            assignment.setRestaurantId(branch.getRestaurantId());
+            assignment.setBranchId(branch.getId());
+            assignment.setDefaultMenuItemId(item.getId());
+            assignment.setCustomPrice(customPrice);
+            lease.checkpoint();
+            saved = branchMenuItemRepository.insert(assignment);
         }
+        realtimePublisher.publishMenuStatusChange(branch.getRestaurantId(), branch.getId(), item, null, false);
+        return saved;
+    }
+
+    @Override
+    public BranchMenuItem updateCustomPrice(String branchId, String defaultMenuItemId, Double customPrice) {
+        requireValidPrice(customPrice);
         Branch branch = tenantService.requireBranch(Ids.require(branchId, "branchId"));
         DefaultMenuItem defaultItem = requireOwnedItem(defaultMenuItemId, branch.getRestaurantId());
 
-        BranchMenuItem branchItem = getOrCreateBranchItem(branch, defaultItem);
-        branchItem.setCustomPrice(customPrice);
-        return branchMenuItemRepository.save(branchItem);
+        return setPrice(branch, defaultItem, customPrice);
     }
 
     @Override
@@ -62,9 +103,19 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
         Branch branch = tenantService.requireBranch(Ids.require(branchId, "branchId"));
         DefaultMenuItem defaultItem = requireOwnedItem(defaultMenuItemId, branch.getRestaurantId());
 
-        BranchMenuItem branchItem = getOrCreateBranchItem(branch, defaultItem);
-        branchItem.setCustomPrice(null);
-        return branchMenuItemRepository.save(branchItem);
+        return setPrice(branch, defaultItem, null);
+    }
+
+    private BranchMenuItem setPrice(Branch branch, DefaultMenuItem item, Double price) {
+        BranchMenuItem saved;
+        try (var lease = mutations.acquire(branch.getRestaurantId())) {
+            BranchMenuItem branchItem = requireAssignedItem(branch, item);
+            branchItem.setCustomPrice(price);
+            lease.checkpoint();
+            saved = branchMenuItemRepository.save(branchItem);
+        }
+        realtimePublisher.publishMenuStatusChange(branch.getRestaurantId(), branch.getId(), item, null, null);
+        return saved;
     }
 
     @Override
@@ -72,9 +123,13 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
         Branch branch = requireBranchWithKitchen(branchId);
         DefaultMenuItem defaultItem = requireOwnedItem(defaultMenuItemId, branch.getRestaurantId());
 
-        BranchMenuItem branchItem = getOrCreateBranchItem(branch, defaultItem);
-        branchItem.setHidden(hidden);
-        branchItem = branchMenuItemRepository.save(branchItem);
+        BranchMenuItem branchItem;
+        try (var lease = mutations.acquire(branch.getRestaurantId())) {
+            branchItem = requireAssignedItem(branch, defaultItem);
+            branchItem.setHidden(hidden);
+            lease.checkpoint();
+            branchItem = branchMenuItemRepository.save(branchItem);
+        }
 
         realtimePublisher.publishMenuStatusChange(branch.getRestaurantId(), branch.getId(), defaultItem, null, hidden);
         return branchItem;
@@ -85,22 +140,26 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
         Branch branch = requireBranchWithKitchen(branchId);
         DefaultMenuItem defaultItem = requireOwnedItem(defaultMenuItemId, branch.getRestaurantId());
 
-        MenuBusinessDay.Window todayWindow = MenuBusinessDay.today();
-
-        List<BranchMenuItemSoldOut> existing = soldOutRepository.findAllForDay(
-                new ObjectId(branch.getId()), new ObjectId(defaultItem.getId()),
-                todayWindow.start(), todayWindow.end());
         BranchMenuItemSoldOut record;
-        if (existing.isEmpty()) {
-            BranchMenuItemSoldOut created = new BranchMenuItemSoldOut();
-            created.setBranchId(branch.getId());
-            created.setDefaultMenuItemId(defaultItem.getId());
-            created.setBusinessDay(todayWindow.start());
-            created.setIsSoldOut(isSoldOut);
-            record = soldOutRepository.save(created);
-        } else {
-            existing.forEach(item -> item.setIsSoldOut(isSoldOut));
-            record = soldOutRepository.saveAll(existing).get(0);
+        try (var lease = mutations.acquire(branch.getRestaurantId())) {
+            requireAssignedItem(branch, defaultItem);
+            MenuBusinessDay.Window todayWindow = MenuBusinessDay.today();
+            List<BranchMenuItemSoldOut> existing = soldOutRepository.findAllForDay(
+                    new ObjectId(branch.getId()), new ObjectId(defaultItem.getId()),
+                    todayWindow.start(), todayWindow.end());
+
+            lease.checkpoint();
+            if (existing.isEmpty()) {
+                BranchMenuItemSoldOut created = new BranchMenuItemSoldOut();
+                created.setBranchId(branch.getId());
+                created.setDefaultMenuItemId(defaultItem.getId());
+                created.setBusinessDay(todayWindow.start());
+                created.setIsSoldOut(isSoldOut);
+                record = soldOutRepository.save(created);
+            } else {
+                existing.forEach(item -> item.setIsSoldOut(isSoldOut));
+                record = soldOutRepository.saveAll(existing).get(0);
+            }
         }
 
         realtimePublisher.publishMenuStatusChange(branch.getRestaurantId(), branch.getId(), defaultItem, isSoldOut, null);
@@ -112,18 +171,21 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
         return tenantService.requireBranchForUser(CurrentUser.require(), Ids.require(branchId, "branchId"));
     }
 
-    private BranchMenuItem getOrCreateBranchItem(Branch branch, DefaultMenuItem defaultItem) {
+    private Optional<BranchMenuItem> findBranchItem(Branch branch, DefaultMenuItem defaultItem) {
         return branchMenuItemRepository
                 .findByRestaurantIdAndBranchIdAndDefaultMenuItemId(
-                        branch.getRestaurantId(), branch.getId(), defaultItem.getId())
-                .orElseGet(() -> {
-                    BranchMenuItem created = new BranchMenuItem();
-                    created.setRestaurantId(branch.getRestaurantId());
-                    created.setBranchId(branch.getId());
-                    created.setDefaultMenuItemId(defaultItem.getId());
-                    created.setHidden(false);
-                    return created;
-                });
+                        branch.getRestaurantId(), branch.getId(), defaultItem.getId());
+    }
+
+    private BranchMenuItem requireAssignedItem(Branch branch, DefaultMenuItem item) {
+        return findBranchItem(branch, item)
+                .orElseThrow(() -> ApiException.notFound("MENU_ITEM_NOT_ASSIGNED", "Món chưa được gán cho chi nhánh."));
+    }
+
+    private void requireValidPrice(Double price) {
+        if (price == null || !Double.isFinite(price) || price <= 0) {
+            throw ApiException.badRequest("INVALID_FIELDS", "Giá món tại chi nhánh phải lớn hơn 0.");
+        }
     }
 
     private DefaultMenuItem requireOwnedItem(String defaultMenuItemId, String restaurantId) {

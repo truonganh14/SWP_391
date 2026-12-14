@@ -41,6 +41,7 @@ public final class MenuItemMapper {
                 item.getCustomTaxRate() != null ? item.getCustomTaxRate() : defaultTaxRate,
                 category == null ? null : new MenuItemView.CategoryRef(category.getId(), category.getName()),
                 branchItem == null ? null : branchItem.getId(),
+                branchItem != null && branchItem.getCustomPrice() != null,
                 hidden,
                 isSoldOut,
                 item.getCreatedAt(),

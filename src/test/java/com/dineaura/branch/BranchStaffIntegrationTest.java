@@ -462,6 +462,71 @@ class BranchStaffIntegrationTest {
     }
 
     @Test
+    void managerRoutesPreserveTenantPermissionsAndCompeteForOneAssignment() throws Exception {
+        Fixture tenant = fixture("ManagerRoutes");
+        Fixture foreignTenant = fixture("ForeignManager");
+        Branch branch = branch(tenant, "Shared manager target");
+        User manager = rawUser(tenant.id(), null, "shared.manager@test.vn", "Pass1234",
+                "Shared Manager", Role.MANAGER, User.STATUS_ACTIVE);
+        User foreign = rawUser(foreignTenant.id(), null, "foreign.shared.manager@test.vn", "Pass1234",
+                "Foreign Manager", Role.MANAGER, User.STATUS_ACTIVE);
+        String legacyPath = "/api/branches/managers";
+        String modernPath = "/api/branches/" + branch.getId() + "/manager";
+        String target = "{\"managerId\":\"" + manager.getId() + "\"}";
+        String legacyTarget = "{\"branchId\":\"" + branch.getId() + "\",\"managerId\":\"" + manager.getId() + "\"}";
+        error(send("POST", legacyPath, tenant.owner(), legacyTarget.replace(manager.getId(), foreign.getId())),
+                403, "FORBIDDEN");
+        error(send("PUT", modernPath, tenant.owner(), target.replace(manager.getId(), foreign.getId())),
+                404, "USER_NOT_FOUND");
+
+        var results = runConcurrently(
+                () -> send("POST", legacyPath, tenant.owner(), legacyTarget),
+                () -> send("PUT", modernPath, tenant.owner(), target));
+        assertThat(results).extracting(HttpResponse::statusCode).containsExactlyInAnyOrder(200, 409);
+        if (results.get(0).statusCode() == 200) {
+            assertThat(ok(results.get(0), 200).isNull()).isTrue();
+            error(results.get(1), 409, "USER_ALREADY_ASSIGNED");
+        } else {
+            error(results.get(0), 409, "MANAGER_ALREADY_ASSIGNED");
+            assertThat(ok(results.get(1), 200).path("assignmentStatus").asText()).isEqualTo("ACTIVE");
+        }
+        assertThat(mongo.findById(branch.getId(), Branch.class).getManagerIds()).containsExactly(manager.getId());
+        var assignments = mongo.find(query(where("restaurantId").is(tenant.id())
+                .and("branchId").is(branch.getId()).and("userId").is(manager.getId())), BranchStaffAssignment.class);
+        assertThat(assignments).hasSize(results.get(1).statusCode() == 200 ? 1 : 0);
+        error(send("POST", legacyPath, manager, legacyTarget), 403, "FORBIDDEN");
+        error(send("PUT", modernPath, manager, target), 403, "FORBIDDEN");
+    }
+
+    @Test
+    void rollsBackManagerAttachmentIfMongoRejectsAssignmentMetadata() throws Exception {
+        Fixture tenant = fixture("ManagerCompensation");
+        Branch existing = branch(tenant, "Existing assignment");
+        Branch target = branch(tenant, "Compensation target");
+        User manager = rawUser(tenant.id(), null, "compensated.manager@test.vn", "Pass1234",
+                "Compensated Manager", Role.MANAGER, User.STATUS_ACTIVE);
+        String body = "{\"managerId\":\"" + manager.getId() + "\"}";
+        ok(send("PUT", "/api/branches/" + existing.getId() + "/manager", tenant.owner(), body), 200);
+
+        String targetPath = "/api/branches/" + target.getId() + "/manager";
+        String collection = mongo.getCollectionName(BranchStaffAssignment.class);
+        // Reject metadata for the target branch only, after its managerIds update succeeds.
+        mongo.executeCommand(new Document("collMod", collection)
+                .append("validator", new Document("branchId", new Document("$ne", new ObjectId(target.getId())))));
+        try {
+            error(send("PUT", targetPath, tenant.owner(), body), 500, "INTERNAL_SERVER_ERROR");
+            assertThat(mongo.findById(target.getId(), Branch.class).getManagerIds()).isEmpty();
+            assertThat(mongo.findById(existing.getId(), Branch.class).getManagerIds()).containsExactly(manager.getId());
+            assertThat(mongo.count(query(where("branchId").is(target.getId())), BranchStaffAssignment.class)).isZero();
+        } finally {
+            mongo.executeCommand(new Document("collMod", collection).append("validator", new Document()));
+        }
+        assertThat(ok(send("PUT", targetPath, tenant.owner(), body), 200).path("userId").asText())
+                .isEqualTo(manager.getId());
+        assertThat(mongo.findById(manager.getId(), User.class).getBranchId()).isNull();
+    }
+
+    @Test
     void concurrencyDuplicateEmailAssignAndRemoveVsUpdate() throws Exception {
         // TEST 39 - TEST 42
         Fixture tenant = fixture("Conc");

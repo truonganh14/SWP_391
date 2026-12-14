@@ -25,6 +25,74 @@ export const apiBase = (import.meta.env.VITE_API_BASE_URL || "http://localhost:3
   .replace(/\/+$/, "");
 const sessionKey = "dineaura.admin.accessToken";
 
+type HttpRequestOptions = Omit<RequestInit, "headers"> & { json?: unknown };
+type ApiErrorBody = { errorCode?: string; message?: string };
+
+export interface ApiPayload<T> {
+  data: T;
+  pagination?: unknown;
+  total?: unknown;
+  message?: string;
+}
+
+function withTimeout(milliseconds: number, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(milliseconds);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
+}
+
+function httpRequest(path: string, token?: string, { json, ...options }: HttpRequestOptions = {}) {
+  const headers: Record<string, string> = {};
+  if (token !== undefined) headers.Authorization = `Bearer ${token}`;
+  if (json !== undefined) {
+    options.body = JSON.stringify(json);
+    headers["Content-Type"] = "application/json";
+  } else if (options.body) {
+    headers["Content-Type"] = "application/json";
+  }
+  return fetch(`${apiBase}${path}`, { ...options, headers });
+}
+
+export function authenticatedRequest(path: string, accessToken: string, options: HttpRequestOptions = {}) {
+  return httpRequest(path, accessToken, options);
+}
+
+async function readOptionalJson<T>(response: Response, signal?: AbortSignal): Promise<T | null> {
+  try {
+    return await response.json();
+  } catch {
+    signal?.throwIfAborted();
+    return null;
+  }
+}
+
+export async function requestPayload<T>(
+  path: string, token: string, signal: AbortSignal,
+  ErrorType: new (status: number, code?: string, message?: string) => Error,
+  method: string, body?: unknown,
+): Promise<ApiPayload<T>> {
+  const requestSignal = withTimeout(12_000, signal);
+  const response = await authenticatedRequest(path, token, { method, signal: requestSignal, json: body });
+  const payload = await readOptionalJson<ApiErrorBody & {
+    success?: boolean; data: T; pagination?: unknown; total?: unknown;
+  }>(response, requestSignal);
+  if (!response.ok || payload?.success !== true || !Object.hasOwn(payload, "data")) {
+    throw new ErrorType(
+      response.ok ? 502 : response.status,
+      payload?.errorCode,
+      typeof payload?.message === "string" ? payload.message : undefined,
+    );
+  }
+  return payload;
+}
+
+export async function requestEnvelope<T>(
+  path: string, token: string, signal: AbortSignal,
+  ErrorType: new (status: number, code?: string, message?: string) => Error,
+  method: string, body?: unknown,
+): Promise<T> {
+  return (await requestPayload<T>(path, token, signal, ErrorType, method, body)).data;
+}
+
 export class InvalidAdminSessionError extends Error {}
 
 /** Loi tu API: errorCode cua backend + thong bao tieng Viet co dau de hien thi. */
@@ -72,28 +140,18 @@ export function authErrorMessage(code: string | undefined, serverMessage = "", f
 
 /** Doc body loi {errorCode, message} (neu co) thanh AuthError. */
 export async function toAuthError(response: Response, fallback: string) {
-  let code: string | undefined;
-  let message = "";
-  try {
-    const body = await response.json();
-    code = typeof body?.errorCode === "string" ? body.errorCode : undefined;
-    message = typeof body?.message === "string" ? body.message : "";
-  } catch {
-    // Body rong / khong phai JSON: dung thong bao mac dinh.
-  }
+  const body = await readOptionalJson<ApiErrorBody>(response);
+  const code = typeof body?.errorCode === "string" ? body.errorCode : undefined;
+  const message = typeof body?.message === "string" ? body.message : "";
   return new AuthError(authErrorMessage(code, message, fallback), code, response.status);
 }
 
 /** Goi API JSON. token rong = API cong khai (/auth/...). Tra ve body; loi thi nem AuthError. */
 export async function apiJson<T = unknown>(path: string, token?: string, options: { method?: string; body?: unknown; signal?: AbortSignal } = {}): Promise<T> {
-  const headers: Record<string, string> = {};
-  if (token) headers.Authorization = `Bearer ${token}`;
-  if (options.body !== undefined) headers["Content-Type"] = "application/json";
-  const response = await fetch(`${apiBase}${path}`, {
+  const response = await httpRequest(path, token || undefined, {
     method: options.method ?? (options.body === undefined ? "GET" : "POST"),
-    headers,
-    body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    signal: options.signal ?? AbortSignal.timeout(15_000),
+    json: options.body,
+    signal: options.signal ?? withTimeout(15_000),
   });
   if (!response.ok) throw await toAuthError(response, "Máy chủ chưa xử lý được yêu cầu. Vui lòng thử lại.");
   return (response.status === 204 ? null : await response.json()) as T;
@@ -116,19 +174,12 @@ export function storeAccessToken(accessToken?: string) {
   }
 }
 
-export function authenticatedRequest(path: string, accessToken: string, options: Omit<RequestInit, "headers"> = {}) {
-  const headers: Record<string, string> = { Authorization: `Bearer ${accessToken}` };
-  if (options.body) headers["Content-Type"] = "application/json";
-  return fetch(`${apiBase}${path}`, { ...options, headers });
-}
-
 export async function signIn(email: string, password: string, signal: AbortSignal): Promise<AdminSession> {
   signal.throwIfAborted();
-  const login = await fetch(`${apiBase}/auth/login`, {
+  const login = await httpRequest("/auth/login", undefined, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+    json: { email, password },
+    signal: withTimeout(12_000, signal),
   });
   if (!login.ok) {
     throw await toAuthError(login, [400, 401, 403, 404].includes(login.status)
@@ -147,7 +198,7 @@ export async function signIn(email: string, password: string, signal: AbortSigna
 export async function verifyAdminSession(accessToken: string, signal: AbortSignal): Promise<AdminSession> {
   signal.throwIfAborted();
   const response = await authenticatedRequest("/api/users/me", accessToken, {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+    signal: withTimeout(12_000, signal),
   });
   if ([401, 403, 404].includes(response.status)) throw new InvalidAdminSessionError();
   if (!response.ok) throw new Error("Không thể xác minh hồ sơ tài khoản.");
@@ -164,6 +215,6 @@ export async function signOut(accessToken: string) {
   // Spring Boot uses stateless JWTs. The caller clears the in-memory session.
   await authenticatedRequest("/auth/logout", accessToken, {
     method: "POST",
-    signal: AbortSignal.timeout(5_000),
+    signal: withTimeout(5_000),
   });
 }

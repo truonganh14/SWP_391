@@ -24,6 +24,7 @@ import com.dineaura.realtime.RealtimeNotifier;
 import com.dineaura.restaurant.Restaurant;
 import com.dineaura.restaurant.RestaurantRepository;
 import com.dineaura.table.TableRepository;
+import com.dineaura.table.TableStatusService;
 import com.dineaura.tasknotif.TaskNotifService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.bson.types.ObjectId;
@@ -65,6 +66,7 @@ class SoldOutOrderBlockingTest {
     @Mock OrderRepository orderRepository;
     @Mock OrderItemRepository orderItemRepository;
     @Mock TableRepository tableRepository;
+    @Mock TableStatusService tableStatusService;
     @Mock TaskNotifService taskNotifService;
     @Mock OrderEvents orderEvents;
     @Mock PaymentRepository paymentRepository;
@@ -95,7 +97,7 @@ class SoldOutOrderBlockingTest {
         customerOrderService = new CustomerOrderService(
                 customerGuard, customerService, customerMenuService, sessionRepository, guestRepository,
                 orderRepository, orderItemRepository, tableRepository, taskNotifService, orderEvents,
-                new ObjectMapper(), sessionCartService, paymentRepository);
+                new ObjectMapper(), sessionCartService, paymentRepository, tableStatusService);
 
         guest = new GuestPrincipal("guest-1", "Minh", SESSION_ID, false);
         openSession = new GuestSession();
@@ -131,10 +133,23 @@ class SoldOutOrderBlockingTest {
         soldOutToday.setDefaultMenuItemId(SOLD_OUT_ITEM_ID);
         soldOutToday.setIsSoldOut(true);
 
+        BranchMenuItem assignedSoldOut = new BranchMenuItem();
+        assignedSoldOut.setRestaurantId(REST_ID);
+        assignedSoldOut.setBranchId(BRANCH_ID);
+        assignedSoldOut.setDefaultMenuItemId(SOLD_OUT_ITEM_ID);
+        assignedSoldOut.setHidden(false);
+
+        BranchMenuItem assignedAvailable = new BranchMenuItem();
+        assignedAvailable.setRestaurantId(REST_ID);
+        assignedAvailable.setBranchId(BRANCH_ID);
+        assignedAvailable.setDefaultMenuItemId(AVAILABLE_ITEM_ID);
+        assignedAvailable.setHidden(false);
+
         lenient().when(restaurantRepository.findById(REST_ID)).thenReturn(Optional.of(restaurant));
         lenient().when(defaultMenuItemRepository.findByRestaurantIdAndIsActiveTrueAndIsDeletedNot(REST_ID, true))
                 .thenReturn(List.of(soldOutDish, availableDish));
-        lenient().when(branchMenuItemRepository.findByBranchId(BRANCH_ID)).thenReturn(List.of());
+        lenient().when(branchMenuItemRepository.findByBranchId(BRANCH_ID))
+                .thenReturn(List.of(assignedSoldOut, assignedAvailable));
         lenient().when(soldOutRepository.findSoldOutBetween(any(ObjectId.class), any(), any()))
                 .thenReturn(List.of(soldOutToday));
         lenient().when(categoryRepository.findAllById(any())).thenReturn(List.of(activeCategory));

@@ -148,6 +148,30 @@ class RestaurantModelMappingTest {
     }
 
     @Test
+    void readsLegacyRoomTypeMarkerAndDefaultsWithoutRewritingBson() {
+        var roomId = new ObjectId();
+        var restaurantId = new ObjectId();
+        var branchId = new ObjectId();
+        var rooms = mongo.getCollection("rooms");
+        var raw = new Document("_id", roomId).append("restaurantId", restaurantId).append("branchId", branchId)
+                .append("name", "Legacy room").append("_class", "com.dineaura.table.Room");
+        rooms.insertOne(raw);
+
+        Room restored = mongo.findById(roomId.toHexString(), Room.class);
+        assertThat(restored).isNotNull();
+        assertThat(restored.getRestaurantId()).isEqualTo(restaurantId.toHexString());
+        assertThat(restored.getBranchId()).isEqualTo(branchId.toHexString());
+        assertThat(restored.getNumberOfTable()).isZero();
+        assertThat(restored.getIsActive()).isTrue();
+        assertThat(restored.getIsSeed()).isNull();
+        JsonNode roomJson = json.valueToTree(restored);
+        assertThat(roomJson.path("id").asText()).isEqualTo(roomId.toHexString());
+        assertThat(roomJson.path("_id").asText()).isEqualTo(roomId.toHexString());
+        assertThat(roomJson.has("_class")).isFalse();
+        assertThat(rooms.find(eq("_id", roomId)).first()).isEqualTo(raw);
+    }
+
+    @Test
     void tableRoundTripsCapacityAndIndependentAvailability() {
         var table = table(id(), id(), id());
         Document raw = insertAndRead(table, "tables");

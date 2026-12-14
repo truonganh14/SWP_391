@@ -166,14 +166,16 @@ public class BranchService {
         String managerId = new ObjectId(Ids.require(request.managerId(), "managerId")).toHexString();
         subscriptions.requireEntitlement(tenants.requireRestaurant(tenant.restaurantId()));
         tenants.validateManagerAssignment(branch.getId(), managerId);
-        var filter = branchQuery(tenant, branch.getId());
-        filter.addCriteria(where("managerIds").ne(managerId));
-        var result = mongo.updateFirst(filter, new Update().addToSet("managerIds", managerId)
-                .currentDate("updatedAt"), Branch.class);
-        if (result.getMatchedCount() == 0) {
+        if (!addManagerIfAbsent(mongo, tenant, branch.getId(), managerId)) {
             requireBranch(branch.getId());
             throw ApiException.conflict("MANAGER_ALREADY_ASSIGNED", "The manager is already assigned to this branch.");
         }
+    }
+
+    static boolean addManagerIfAbsent(MongoTemplate mongo, TenantContext owner, String branchId, String managerId) {
+        var filter = branchQuery(owner, branchId).addCriteria(where("managerIds").ne(managerId));
+        return mongo.updateFirst(filter, new Update().addToSet("managerIds", managerId)
+                .currentDate("updatedAt"), Branch.class).getMatchedCount() != 0;
     }
 
     public void delete(String id) {

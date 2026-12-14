@@ -9,7 +9,6 @@
 .rt-tabs [aria-disabled] { color: #74665d; }
 .rt-stat-total .branch-symbol { background: #523427; color: #fff; }
 .rt-stat-occupied .branch-symbol { background: #fbe9e6; color: #9f281a; }
-.rt-stat-reserved .branch-symbol { background: #fbedce; color: #83551c; }
 .rt-stat-free .branch-symbol { background: #e8f5ec; color: #246344; }
 .rt-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; }
 .rt-toolbar .branch-search { min-width: min(210px, 100%); }
