@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.6.0** |
+| Phiên bản | **1.7.0** |
 | Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf2-restaurant/v1.2.0` |
 | Phụ trách | Đức |
 | Căn cứ | Code `main` commit `282d662` (sau PR #13) |
@@ -53,6 +53,7 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 - **BR2-16 [U]:** THE trang Quản lý phòng bàn SHALL cho phép tải danh sách bàn từ file .xlsx hoặc .csv vào khu vực đang chọn; file có cột Tên bàn và Số người, được xem trước và kiểm tra trước khi tạo, tối đa 100 bàn mỗi lần.
 - **BR2-17 [U]:** THE hệ thống SHALL từ chối tạo, đổi tên hoặc chuyển bàn nếu trong cùng khu vực đã có bàn trùng tên (không phân biệt chữ hoa/thường); quy tắc áp dụng cho nhập thủ công, nhập file, chỉnh sửa và chuyển bàn.
 - **BR2-18 [E]:** WHEN OWNER hoặc MANAGER cập nhật giờ phục vụ của chi nhánh thành công, THE hệ thống SHALL ghi nhật ký hoạt động thuộc chi nhánh đó, gồm người thực hiện và giờ trước/sau cho từng ngày đã thay đổi; nếu giờ không đổi thì SHALL NOT tạo nhật ký.
+- **BR2-19 [U]:** THE hệ thống SHALL từ chối tạo hoặc đổi tên khu vực nếu chi nhánh đã có khu vực trùng tên, không phân biệt chữ hoa/thường; kiểm tra SHALL áp dụng cho nhập thủ công, sửa tên và nhập file.
 - **BR2-19 [E]:** WHEN OWNER hoặc MANAGER thay đổi thành công thông tin chi nhánh, tài khoản ngân hàng riêng, nhân sự, phòng hoặc bàn, THE hệ thống SHALL ghi nhật ký hoạt động vào đúng chi nhánh, gồm người thực hiện và dữ liệu trước/sau đã thay đổi; thao tác không làm đổi dữ liệu SHALL NOT tạo nhật ký. Số tài khoản trong nhật ký SHALL được che, mã PIN và thông tin xác thực Casso SHALL NOT được ghi.
 
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
@@ -69,6 +70,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC2-8** (BR2-16): **Given** khu vực đang chọn và file Excel có tên bàn cùng số người, **When** người dùng xem trước rồi xác nhận, **Then** các bàn được thêm vào khu vực đó; file sai định dạng hoặc có dữ liệu không hợp lệ sẽ được báo lỗi trước khi gửi.
 - **AC2-9** (BR2-17): **Given** một khu vực đã có bàn, **When** người dùng tạo, đổi tên hoặc chuyển bàn vào khu vực với tên trùng (không phân biệt chữ hoa/thường), **Then** hệ thống từ chối và hiển thị lỗi; tên trùng trong danh sách nhập mới cũng bị từ chối trước khi gửi.
 - **AC2-10** (BR2-18): **Given** giờ phục vụ hiện tại của chi nhánh, **When** OWNER/MANAGER lưu khung giờ mới khác dữ liệu hiện tại, **Then** lịch sử hoạt động có bản ghi cấu hình với người thực hiện và giờ trước/sau của các ngày thay đổi; lưu lại cùng giờ không tạo bản ghi.
+- **AC2-11** (BR2-19): **Given** chi nhánh đã có khu vực, **When** người dùng tạo, đổi tên hoặc nhập khu vực có tên trùng (không phân biệt chữ hoa/thường), **Then** hệ thống từ chối thao tác và dữ liệu hiện có không bị thay đổi.
 - **AC2-11** (BR2-19): **Given** OWNER/MANAGER thay đổi thông tin nhân sự, phòng/bàn hoặc cài đặt chi nhánh, **When** thao tác lưu thành công, **Then** trang lịch sử hoạt động của chi nhánh tương ứng có mô tả và dữ liệu trước/sau; dữ liệu tài khoản ngân hàng nhạy cảm không xuất hiện đầy đủ.
 
 ## 3. Truy vết (yêu cầu → test)
@@ -92,11 +94,13 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR2-16 | CHƯA CÓ TEST |
 | BR2-17 | CHƯA CÓ TEST |
 | BR2-18 | CHƯA CÓ TEST |
+| BR2-19 | CHƯA CÓ TEST |
 
 ## 4. Lịch sử
 
 | 1.5.0 | 2026-12-16 | Codex | Ngăn tạo hoặc đổi tên bàn trùng trong cùng khu vực |
 | 1.6.0 | 2026-12-16 | Codex | Ghi lịch sử khi thay đổi giờ phục vụ chi nhánh |
+| 1.7.0 | 2026-12-16 | Codex | Ngăn tạo hoặc đổi tên khu vực trùng tên trong cùng chi nhánh |
 | 1.7.0 | 2026-12-16 | Codex | Ghi nhật ký cho thay đổi thông tin chi nhánh, tài khoản ngân hàng, nhân sự, phòng và bàn |
 
 Xem [`CHANGELOG.md`](CHANGELOG.md).

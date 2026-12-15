@@ -45,6 +45,12 @@ public class RoomImportService {
             if (!Boolean.TRUE.equals(branch.getIsActive())) {
                 throw ApiException.conflict("BRANCH_INACTIVE", "The branch is inactive.");
             }
+            Set<String> existingRoomNames = mongo.find(query(where("restaurantId").is(branch.getRestaurantId())
+                            .and("branchId").is(branch.getId())), Room.class).stream()
+                    .map(room -> normalize(room.getName())).collect(java.util.stream.Collectors.toSet());
+            if (prepared.stream().anyMatch(area -> existingRoomNames.contains(normalize(area.name())))) {
+                throw ApiException.badRequest("VALIDATION_ERROR", "A room with this name already exists in the branch.");
+            }
 
             List<Room> rooms = new ArrayList<>(prepared.size());
             List<Table> tables = new ArrayList<>();

@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
@@ -43,10 +44,12 @@ public class RoomService {
             if (!Boolean.TRUE.equals(branch.getIsActive())) {
                 throw ApiException.conflict("BRANCH_INACTIVE", "The branch is inactive.");
             }
+            String name = request.name().strip();
+            requireUniqueName(tenant, branch.getId(), name, null);
             Room room = new Room();
             room.setRestaurantId(branch.getRestaurantId());
             room.setBranchId(branch.getId());
-            room.setName(request.name().strip());
+            room.setName(name);
             room.setIsSeed(false);
             lease.checkpoint();
             Room created = rooms.insert(room);
@@ -57,7 +60,7 @@ public class RoomService {
     }
 
     public RoomResponse rename(String id, RoomRequest.Rename request) {
-        return change(id, Update.update("name", request.name().strip()));
+        return change(id, Update.update("name", request.name().strip()), request.name().strip());
     }
 
     public RoomResponse status(String id, boolean active) {
@@ -117,10 +120,13 @@ public class RoomService {
         }
     }
 
-    private RoomResponse change(String id, Update update) {
+    private RoomResponse change(String id, Update update, String renamedTo) {
         TenantContext tenant = access.context(RIGHT);
         try (var lease = mutations.acquire(tenant.restaurantId())) {
             Room existing = access.room(id);
+            if (!existing.getName().equals(renamedTo)) {
+                requireUniqueName(tenant, existing.getBranchId(), renamedTo, existing.getId());
+            }
             lease.checkpoint();
             Room room = rooms.update(existing, update);
             if (room == null) {
@@ -134,6 +140,20 @@ public class RoomService {
             }
             return responses(tenant, List.of(room.getBranchId()), List.of(room)).get(0);
         }
+    }
+
+    private void requireUniqueName(TenantContext tenant, String branchId, String name, String excludedRoomId) {
+        String normalized = normalizeName(name);
+        boolean duplicate = rooms.list(tenant, List.of(branchId)).stream()
+                .anyMatch(room -> !room.getId().equals(excludedRoomId)
+                        && normalizeName(room.getName()).equals(normalized));
+        if (duplicate) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "A room with this name already exists in the branch.");
+        }
+    }
+
+    private static String normalizeName(String name) {
+        return name.strip().toLowerCase(Locale.ROOT);
     }
 
     private List<RoomResponse> responses(TenantContext tenant, Collection<String> branches, List<Room> found) {

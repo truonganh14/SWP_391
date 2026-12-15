@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import BranchDialog, { BusyLabel } from "@/shared/BranchDialog";
 import type { RoomWithTables, Table, roomTableService } from "../roomTable";
-import { hasDuplicateRoomTableNames, moveDestinations, PartialTableBatchCreationError, validateCapacity, validateRoomTableName } from "../roomTable";
+import { hasDuplicateRoomNames, hasDuplicateRoomTableNames, moveDestinations, PartialTableBatchCreationError, validateCapacity, validateRoomTableName } from "../roomTable";
 import { downloadRoomImportTemplate, downloadTableImportTemplate, parseRoomExcelFile, parseTableExcelFile } from "../roomExcelImport";
 import type { RoomImportArea } from "../roomExcelImport";
 
@@ -81,6 +81,10 @@ export default function RoomTableDialog({ action, rooms, branchId, busy, error, 
     action.kind === "tableCreate" || action.kind === "tableEdit" ? action.room.tables
       : action.kind === "move" ? rooms.find((item) => item.id === destination?.id)?.tables ?? [] : [],
     action.kind === "tableEdit" ? action.table.id : undefined);
+  const proposedRoomNames = action.kind === "roomEdit" ? [name]
+    : creatingRoom ? (importMode ? importAreas.map((area) => area.name) : [name]) : [];
+  const duplicateRoomNames = hasDuplicateRoomNames(proposedRoomNames, rooms,
+    action.kind === "roomEdit" ? action.room.id : undefined);
   const roomStatus = room?.isActive === true ? "Ẩn khu vực" : "Kích hoạt khu vực";
   const tableStatus = table?.isActive === true ? "Vô hiệu hóa bàn" : "Kích hoạt bàn";
   const availability = table?.isAvailable === true ? "Giữ bàn" : "Giải phóng bàn";
@@ -106,7 +110,7 @@ export default function RoomTableDialog({ action, rooms, branchId, busy, error, 
     if (busy || uncertain || importLoading || invalidImport
       || (!(creatingTables && importMode) && (nameIssue || capacityIssue)) || (creatingTables && !importMode
       && (tableCountIssue || tableRows.some((item) => validateRoomTableName(item.name) || validateCapacity(item.capacity))))
-      || duplicateTableNames) return;
+      || duplicateTableNames || duplicateRoomNames) return;
     const trimmed = name.trim();
     if (action.kind === "roomCreate" && importMode) {
       onSubmit((api) => api.importRooms(branchId, importAreas),
@@ -191,6 +195,7 @@ export default function RoomTableDialog({ action, rooms, branchId, busy, error, 
             </label>
             {importLoading && <p role="status">Đang đọc file...</p>}
             {importErrors.length > 0 && <ul className="branch-issue" role="alert">{importErrors.map((item, index) => <li key={index}>{item}</li>)}</ul>}
+            {creatingRoom && importMode && duplicateRoomNames && <p className="branch-issue" role="alert">Tên khu vực trong file đã tồn tại ở chi nhánh này. Hãy đổi tên trước khi nhập.</p>}
             {creatingRoom && importAreas.length > 0 && importErrors.length === 0 && <>
               <p role="status">Đã đọc {importAreas.length} khu vực và {importTableCount} bàn. Kiểm tra dữ liệu trước khi nhập.</p>
               <div className="rt-bulk-editor rt-import-preview">
@@ -223,6 +228,7 @@ export default function RoomTableDialog({ action, rooms, branchId, busy, error, 
               onChange={(event) => setName(event.target.value)} required aria-invalid={attempted && Boolean(nameIssue)}
               aria-describedby={attempted && nameIssue ? "rt-name-error" : undefined} />
             {attempted && nameIssue && <small className="branch-issue" id="rt-name-error">{nameIssue}</small>}
+            {attempted && duplicateRoomNames && <small className="branch-issue" role="alert">Tên khu vực đã tồn tại trong chi nhánh này.</small>}
           </label>}
           {creatingTables && !importMode && <>
             {action.kind === "tableCreate" && <p>Khu vực · <strong>{action.room.name}</strong></p>}

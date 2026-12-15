@@ -164,6 +164,21 @@ export function hasDuplicateRoomTableNames(
   return false;
 }
 
+export function hasDuplicateRoomNames(
+  names: string[],
+  existing: Pick<Room, "id" | "name">[],
+  excludedId?: string,
+) {
+  const seen = new Set(existing.filter((room) => room.id !== excludedId)
+    .map((room) => room.name.trim().toLowerCase()));
+  for (const name of names) {
+    const normalized = name.trim().toLowerCase();
+    if (normalized && seen.has(normalized)) return true;
+    if (normalized) seen.add(normalized);
+  }
+  return false;
+}
+
 export function validateCapacity(value: string) {
   const capacity = Number(value);
   return /^\d+$/.test(value.trim()) && Number.isInteger(capacity) && capacity > 0 && capacity <= 2_147_483_647
