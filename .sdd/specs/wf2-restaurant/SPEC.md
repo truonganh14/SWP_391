@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.3.0** |
+| Phiên bản | **1.5.0** |
 | Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf2-restaurant/v1.2.0` |
 | Phụ trách | Đức |
 | Căn cứ | Code `main` commit `282d662` (sau PR #13) |
@@ -50,6 +50,8 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 - **BR2-13 [U]:** THE trang Quản lý phòng bàn SHALL cho phép OWNER/MANAGER tải mẫu, chọn file .xlsx hoặc .csv, xem trước và kiểm tra tên khu vực, tên bàn, sức chứa trước khi gửi nhập.
 - **BR2-14 [X]:** IF yêu cầu nhập khu vực/bàn sai phạm vi chi nhánh, trùng tên trong file, vượt 50 khu vực hoặc 500 bàn, hoặc có sức chứa không phải số nguyên dương, THEN THE API SHALL từ chối toàn bộ payload trước khi tạo bản ghi.
 - **BR2-15 [U]:** THE API POST /api/rooms/import SHALL tạo các khu vực và bàn đã xác thực trong một yêu cầu; mỗi khu vực có tối đa 100 bàn và mọi dữ liệu SHALL gắn với chi nhánh đã được xác minh từ DB.
+- **BR2-16 [U]:** THE trang Quản lý phòng bàn SHALL cho phép tải danh sách bàn từ file .xlsx hoặc .csv vào khu vực đang chọn; file có cột Tên bàn và Số người, được xem trước và kiểm tra trước khi tạo, tối đa 100 bàn mỗi lần.
+- **BR2-17 [U]:** THE hệ thống SHALL từ chối tạo, đổi tên hoặc chuyển bàn nếu trong cùng khu vực đã có bàn trùng tên (không phân biệt chữ hoa/thường); quy tắc áp dụng cho nhập thủ công, nhập file, chỉnh sửa và chuyển bàn.
 
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
 
@@ -62,6 +64,8 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC2-5** (BR2-11, BR2-12): **Given** nhật ký ở nhiều chi nhánh và vai trò, **When** OWNER/MANAGER lọc, tìm kiếm hoặc chuyển trang trong một chi nhánh được phép, **Then** chỉ nhận các bản ghi phù hợp trong đúng chi nhánh đó.
 - **AC2-6** (BR2-11): **Given** bản ghi audit thuộc chi nhánh khác, **When** người dùng đọc chi tiết qua branchId hiện tại, **Then** API trả 404.
 - **AC2-7** (BR2-13, BR2-14, BR2-15): **Given** file Excel có các cột Tên khu vực, Tên bàn, Số người, **When** người dùng xem trước rồi xác nhận dữ liệu hợp lệ, **Then** các khu vực và bàn được tạo trong chi nhánh đang chọn; nếu file có lỗi, **Then** giao diện chỉ ra dòng lỗi và API không tạo dữ liệu.
+- **AC2-8** (BR2-16): **Given** khu vực đang chọn và file Excel có tên bàn cùng số người, **When** người dùng xem trước rồi xác nhận, **Then** các bàn được thêm vào khu vực đó; file sai định dạng hoặc có dữ liệu không hợp lệ sẽ được báo lỗi trước khi gửi.
+- **AC2-9** (BR2-17): **Given** một khu vực đã có bàn, **When** người dùng tạo, đổi tên hoặc chuyển bàn vào khu vực với tên trùng (không phân biệt chữ hoa/thường), **Then** hệ thống từ chối và hiển thị lỗi; tên trùng trong danh sách nhập mới cũng bị từ chối trước khi gửi.
 
 ## 3. Truy vết (yêu cầu → test)
 
@@ -81,8 +85,12 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR2-10 | `table/TableStatusRealtimeIntegrationTest#concurrentQrScansCreateOnlyOneOpenGuestSessionAndEmitOneOccupiedEvent` |
 | BR2-11, BR2-12 | `activity/AuditLogServiceTest` |
 | BR2-13, BR2-14, BR2-15 | CHƯA CÓ TEST |
+| BR2-16 | CHƯA CÓ TEST |
+| BR2-17 | CHƯA CÓ TEST |
 
 ## 4. Lịch sử
+
+| 1.5.0 | 2026-12-16 | Codex | Ngăn tạo hoặc đổi tên bàn trùng trong cùng khu vực |
 
 Xem [`CHANGELOG.md`](CHANGELOG.md).
 

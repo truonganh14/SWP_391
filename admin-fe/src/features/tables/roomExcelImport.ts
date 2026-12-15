@@ -8,6 +8,11 @@ export type RoomExcelParseResult = {
   errors: string[];
 };
 
+export type TableExcelParseResult = {
+  tables: { name: string; capacity: number }[];
+  errors: string[];
+};
+
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
 const MAX_AREAS = 50;
 const MAX_TABLES = 500;
@@ -129,12 +134,75 @@ export async function parseRoomExcelFile(file: File): Promise<RoomExcelParseResu
   }
 }
 
+export async function parseTableExcelFile(file: File): Promise<TableExcelParseResult> {
+  if (file.size > MAX_FILE_SIZE) return { tables: [], errors: ["File không được vượt quá 5 MB."] };
+  const extension = file.name.toLocaleLowerCase("vi").split(".").pop();
+  try {
+    let rows: unknown[][];
+    if (extension === "csv") rows = parseCsv(await file.text());
+    else if (extension === "xlsx") {
+      const { readSheet } = await import("read-excel-file/browser");
+      rows = await readSheet(file) as unknown[][];
+    } else return { tables: [], errors: ["Chỉ hỗ trợ file .xlsx hoặc .csv được lưu từ Excel."] };
+
+    const headerIndex = rows.findIndex((row) => row.some((cell) => String(cell ?? "").trim()));
+    if (headerIndex < 0) return { tables: [], errors: ["File chưa có dữ liệu."] };
+    const headers = rows[headerIndex].map((cell) => normalize(String(cell ?? "")));
+    const tableColumn = headers.findIndex((header) => ["ten ban", "ban"].includes(header));
+    const capacityColumn = headers.findIndex((header) => ["so nguoi", "suc chua", "suc chua nguoi"].includes(header));
+    if (tableColumn < 0 || capacityColumn < 0) {
+      return { tables: [], errors: ["Cần có đủ cột: Tên bàn, Số người."] };
+    }
+
+    const tables: { name: string; capacity: number }[] = [];
+    const errors: string[] = [];
+    const names = new Set<string>();
+    for (let index = headerIndex + 1; index < rows.length; index += 1) {
+      const row = rows[index];
+      if (!row.some((cell) => String(cell ?? "").trim())) continue;
+      const rowNumber = index + 1;
+      const name = String(row[tableColumn] ?? "").trim();
+      const capacityValue = row[capacityColumn];
+      const capacityText = String(capacityValue ?? "").trim();
+      const capacity = typeof capacityValue === "number" ? capacityValue : Number(capacityText);
+      if (!name) errors.push("Dòng " + rowNumber + ": thiếu tên bàn.");
+      else if (name.length > 120) errors.push("Dòng " + rowNumber + ": tên bàn không được vượt quá 120 ký tự.");
+      if (!capacityText || !Number.isInteger(capacity) || capacity <= 0) {
+        errors.push("Dòng " + rowNumber + ": số người phải là số nguyên lớn hơn 0.");
+      }
+      if (!name || name.length > 120 || !capacityText || !Number.isInteger(capacity) || capacity <= 0) continue;
+      const normalizedName = normalize(name);
+      if (names.has(normalizedName)) {
+        errors.push("Dòng " + rowNumber + ": tên bàn “" + name + "” bị trùng trong file.");
+        continue;
+      }
+      names.add(normalizedName);
+      tables.push({ name, capacity });
+    }
+    if (!tables.length && !errors.length) errors.push("File chưa có bàn nào để nhập.");
+    if (tables.length > MAX_TABLES_PER_AREA) errors.push("Mỗi lần chỉ được nhập tối đa 100 bàn.");
+    return { tables, errors };
+  } catch {
+    return { tables: [], errors: ["Không đọc được file. Hãy kiểm tra định dạng .xlsx hoặc .csv rồi thử lại."] };
+  }
+}
+
 export function downloadRoomImportTemplate() {
   const csv = "\uFEFFTên khu vực,Tên bàn,Số người\r\nKhu vực trong nhà,Bàn 01,4\r\n,Bàn 02,2\r\nSân vườn,Bàn 01,6\r\n";
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
   link.download = "mau-nhap-khu-vuc-ban.csv";
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export function downloadTableImportTemplate() {
+  const csv = "\uFEFFTên bàn,Số người\r\nBàn 01,4\r\nBàn 02,2\r\n";
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "mau-nhap-ban.csv";
   link.click();
   URL.revokeObjectURL(url);
 }

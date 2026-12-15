@@ -6,3 +6,6 @@
 | 1.1.0 | 2026-12-10 | Trường Anh | Viết lại theo EARS, thêm nghiệm thu Given–When–Then và truy vết; tách ra `.sdd/specs/wf2-restaurant/` |
 | 1.2.0 | 2026-12-15 | Codex | Bổ sung API đọc nhật ký hoạt động có lọc, phân trang và chi tiết theo chi nhánh |
 | 1.3.0 | 2026-12-15 | Codex | Bổ sung nhập khu vực và bàn từ file Excel/CSV có xem trước, kiểm tra dữ liệu và API nhập hàng loạt |
+| 1.4.0 | 2026-12-16 | Codex | Bổ sung nhập danh sách bàn từ Excel/CSV vào khu vực đang chọn |
+| 1.5.0 | 2026-12-16 | Codex | Ngăn tạo, đổi tên hoặc chuyển bàn trùng tên trong cùng khu vực |
+| 1.4.0 | 2026-12-16 | Codex | Bổ sung nhập danh sách bàn từ Excel/CSV vào khu vực đang chọn |

@@ -12,6 +12,7 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -57,11 +58,13 @@ public class TableService {
             if (request.branchId() != null && !access.branch(request.branchId()).getId().equals(room.getBranchId())) {
                 throw ApiException.conflict("ROOM_BRANCH_MISMATCH", "The room belongs to a different branch.");
             }
+            String name = request.name().strip();
+            requireUniqueName(tenant, room.getBranchId(), room.getId(), name, null);
             Table table = new Table();
             table.setRestaurantId(room.getRestaurantId());
             table.setBranchId(room.getBranchId());
             table.setRoomId(room.getId());
-            table.setName(request.name().strip());
+            table.setName(name);
             table.setCapacity(request.capacity());
             table.setIsSeed(false);
             lease.checkpoint();
@@ -77,8 +80,10 @@ public class TableService {
         try (var lease = mutations.acquire(tenant.restaurantId())) {
             Table table = access.table(id);
             Update changes = new Update();
+            String updatedName = request.name() == null ? table.getName() : request.name().strip();
+            String updatedRoomId = table.getRoomId();
             if (request.name() != null && !request.name().strip().equals(table.getName())) {
-                changes.set("name", request.name().strip());
+                changes.set("name", updatedName);
             }
             if (request.capacity() != null && !request.capacity().equals(table.getCapacity())) {
                 changes.set("capacity", request.capacity());
@@ -91,9 +96,13 @@ public class TableService {
                 Room destination = activeRoom(request.roomId());
                 requireSameBranch(table, destination);
                 if (!destination.getId().equals(table.getRoomId())) {
+                    updatedRoomId = destination.getId();
                     changes.set("roomId", destination.getId());
                     roomChanged = true;
                 }
+            }
+            if (!updatedName.equals(table.getName()) || roomChanged) {
+                requireUniqueName(tenant, table.getBranchId(), updatedRoomId, updatedName, table.getId());
             }
             if (changes.getUpdateObject().isEmpty()) {
                 return TableResponse.from(table);
@@ -119,6 +128,13 @@ public class TableService {
             found.forEach(table -> requireSameBranch(table, destination));
             List<Table> actuallyMoving = found.stream()
                     .filter(table -> !destination.getId().equals(table.getRoomId())).toList();
+            var destinationNames = tables.list(tenant, List.of(destination.getBranchId()), List.of(destination.getId())).stream()
+                    .map(table -> normalizeName(table.getName())).collect(Collectors.toSet());
+            for (Table table : actuallyMoving) {
+                if (!destinationNames.add(normalizeName(table.getName()))) {
+                    throw ApiException.badRequest("VALIDATION_ERROR", "A table with this name already exists in the destination room.");
+                }
+            }
             Map<String, TableStatus> previous = tableStatus.captureTableStatuses(
                     destination.getRestaurantId(), destination.getBranchId(), actuallyMoving);
             lease.checkpoint();
@@ -235,6 +251,20 @@ public class TableService {
             throw ApiException.conflict("BRANCH_INACTIVE", "The branch is inactive.");
         }
         return room;
+    }
+
+    private void requireUniqueName(TenantContext tenant, String branchId, String roomId, String name, String excludedId) {
+        String normalizedName = normalizeName(name);
+        boolean exists = tables.list(tenant, List.of(branchId), List.of(roomId)).stream()
+                .anyMatch(candidate -> !candidate.getId().equals(excludedId)
+                        && normalizeName(candidate.getName()).equals(normalizedName));
+        if (exists) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "A table with this name already exists in the room.");
+        }
+    }
+
+    private static String normalizeName(String name) {
+        return name.strip().toLowerCase(Locale.ROOT);
     }
 
     private static void requireSameBranch(Table table, Room room) {

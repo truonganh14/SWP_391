@@ -149,6 +149,21 @@ export function validateRoomTableName(value: string) {
   return value.trim() ? "" : "Vui lòng nhập tên.";
 }
 
+export function hasDuplicateRoomTableNames(
+  names: string[],
+  existing: Pick<Table, "id" | "name">[],
+  excludedId?: string,
+) {
+  const seen = new Set(existing.filter((table) => table.id !== excludedId)
+    .map((table) => table.name.trim().toLowerCase()));
+  for (const name of names) {
+    const normalized = name.trim().toLowerCase();
+    if (normalized && seen.has(normalized)) return true;
+    if (normalized) seen.add(normalized);
+  }
+  return false;
+}
+
 export function validateCapacity(value: string) {
   const capacity = Number(value);
   return /^\d+$/.test(value.trim()) && Number.isInteger(capacity) && capacity > 0 && capacity <= 2_147_483_647
