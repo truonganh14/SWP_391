@@ -71,6 +71,8 @@ export interface DefaultMenuPayload {
   description?: string;
   images: string[];
   basePrice: number;
+  tags?: string[];
+  ingredients?: string[];
   isVegetarian: boolean;
   customTaxRate: number | null;
 }
