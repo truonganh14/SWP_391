@@ -1,5 +1,6 @@
 package com.dineaura.room;
 
+import com.dineaura.activity.AuditLogWriter;
 import com.dineaura.branch.BranchMutationLock;
 import com.dineaura.common.ApiException;
 import com.dineaura.common.BulkChange;
@@ -13,6 +14,7 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -26,6 +28,7 @@ public class RoomService {
     private final RoomRepository rooms;
     private final BranchMutationLock mutations;
     private final TableStatusService tableStatus;
+    private final AuditLogWriter auditLogs;
 
     public List<RoomResponse> list(String branchId) {
         TenantContext tenant = access.context(RIGHT);
@@ -46,7 +49,10 @@ public class RoomService {
             room.setName(request.name().strip());
             room.setIsSeed(false);
             lease.checkpoint();
-            return RoomResponse.from(rooms.insert(room), 0);
+            Room created = rooms.insert(room);
+            auditLogs.record(tenant, branch, "room", "ROOM_CREATED", "Tạo khu vực " + created.getName() + ".",
+                    "room", created.getId(), created.getName(), Map.of(), snapshot("Tên khu vực", created.getName()));
+            return RoomResponse.from(created, 0);
         }
     }
 
@@ -68,6 +74,11 @@ public class RoomService {
             if (room == null) {
                 throw ApiException.notFound("ROOM_NOT_FOUND", "Room not found in the accessible scope.");
             }
+            auditLogs.record(tenant, access.branch(room.getBranchId()), "room",
+                    active ? "ROOM_ACTIVATED" : "ROOM_DEACTIVATED",
+                    (active ? "Kích hoạt" : "Ngừng hoạt động") + " khu vực " + room.getName() + ".",
+                    "room", room.getId(), room.getName(), snapshot("Trạng thái", Boolean.TRUE.equals(existing.getIsActive()) ? "Đang hoạt động" : "Ngừng hoạt động"),
+                    snapshot("Trạng thái", active ? "Đang hoạt động" : "Ngừng hoạt động"));
             tableStatus.publishRoomTablesStatusChanged(tenant.restaurantId(), room.getBranchId(),
                     List.of(room.getId()), previous, TableStatusTrigger.ROOM_STATUS_CHANGED);
             return responses(tenant, List.of(room.getBranchId()), List.of(room)).get(0);
@@ -98,6 +109,9 @@ public class RoomService {
                         previousByBranch.getOrDefault(branchId, Map.of()),
                         TableStatusTrigger.ROOM_STATUS_CHANGED
                 ));
+                activeRoomsByBranch.forEach((branchId, roomIds) -> auditLogs.record(tenant, access.branch(branchId),
+                        "room", "ROOMS_DEACTIVATED", "Ngừng hoạt động " + roomIds.size() + " khu vực.",
+                        "room", null, "Nhiều khu vực", Map.of(), snapshot("Số khu vực", roomIds.size())));
             }
             return new BulkChange(ids.size(), result.modifiedCount());
         }
@@ -112,6 +126,12 @@ public class RoomService {
             if (room == null) {
                 throw ApiException.notFound("ROOM_NOT_FOUND", "Room not found in the accessible scope.");
             }
+            if (!existing.getName().equals(room.getName())) {
+                auditLogs.record(tenant, access.branch(room.getBranchId()), "room", "ROOM_RENAMED",
+                        "Đổi tên khu vực " + existing.getName() + " thành " + room.getName() + ".",
+                        "room", room.getId(), room.getName(), snapshot("Tên khu vực", existing.getName()),
+                        snapshot("Tên khu vực", room.getName()));
+            }
             return responses(tenant, List.of(room.getBranchId()), List.of(room)).get(0);
         }
     }
@@ -119,5 +139,11 @@ public class RoomService {
     private List<RoomResponse> responses(TenantContext tenant, Collection<String> branches, List<Room> found) {
         var counts = rooms.tableCounts(tenant, branches, found);
         return found.stream().map(room -> RoomResponse.from(room, counts.getOrDefault(room.getId(), 0))).toList();
+    }
+
+    private static Map<String, Object> snapshot(Object... pairs) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) result.put((String) pairs[i], pairs[i + 1]);
+        return result;
     }
 }

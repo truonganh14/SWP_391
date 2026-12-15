@@ -8,4 +8,6 @@
 | 1.3.0 | 2026-12-15 | Codex | Bổ sung nhập khu vực và bàn từ file Excel/CSV có xem trước, kiểm tra dữ liệu và API nhập hàng loạt |
 | 1.4.0 | 2026-12-16 | Codex | Bổ sung nhập danh sách bàn từ Excel/CSV vào khu vực đang chọn |
 | 1.5.0 | 2026-12-16 | Codex | Ngăn tạo, đổi tên hoặc chuyển bàn trùng tên trong cùng khu vực |
+| 1.6.0 | 2026-12-16 | Codex | Ghi lịch sử hoạt động khi giờ phục vụ chi nhánh thay đổi |
+| 1.7.0 | 2026-12-16 | Codex | Ghi lịch sử thay đổi thông tin chi nhánh, tài khoản ngân hàng, nhân sự, phòng và bàn |
 | 1.4.0 | 2026-12-16 | Codex | Bổ sung nhập danh sách bàn từ Excel/CSV vào khu vực đang chọn |

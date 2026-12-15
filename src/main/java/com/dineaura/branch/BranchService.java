@@ -1,5 +1,6 @@
 package com.dineaura.branch;
 
+import com.dineaura.activity.AuditLogWriter;
 import com.dineaura.common.ApiException;
 import com.dineaura.common.BankAccount;
 import com.dineaura.common.Ids;
@@ -25,6 +26,7 @@ import org.springframework.data.mongodb.core.query.UpdateDefinition;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -43,20 +45,22 @@ public class BranchService {
     private final BranchSubscription subscriptions;
     private final BranchMutationLock mutations;
     private final TableStatusService tableStatus;
+    private final AuditLogWriter auditLogs;
 
     @Autowired
     public BranchService(MongoTemplate mongo, TenantService tenants, BranchSubscription subscriptions,
-                         BranchMutationLock mutations, TableStatusService tableStatus) {
+                         BranchMutationLock mutations, TableStatusService tableStatus, AuditLogWriter auditLogs) {
         this.mongo = mongo;
         this.tenants = tenants;
         this.subscriptions = subscriptions;
         this.mutations = mutations;
         this.tableStatus = tableStatus;
+        this.auditLogs = auditLogs;
     }
 
     BranchService(MongoTemplate mongo, TenantService tenants, BranchSubscription subscriptions,
                   BranchMutationLock mutations) {
-        this(mongo, tenants, subscriptions, mutations, null);
+        this(mongo, tenants, subscriptions, mutations, null, new AuditLogWriter(null));
     }
 
     public List<BranchResponse<BranchResponse.Manager>> list() {
@@ -104,6 +108,8 @@ public class BranchService {
             branch.setIsSeed(false);
             lease.checkpoint();
             mongo.insert(branch);
+            auditLogs.record(tenant, branch, "branch", "BRANCH_CREATED", "Tạo chi nhánh " + branch.getName() + ".",
+                    "branch", branch.getId(), branch.getName(), Map.of(), Map.of("Tên chi nhánh", branch.getName(), "Địa chỉ", branch.getAddress()));
             syncCount(tenant, lease);
             return response(branch);
         }
@@ -135,7 +141,7 @@ public class BranchService {
         var update = AggregationUpdate.from(List.of(context -> new Document("$set", fields)));
         var scope = branchQuery(tenant, branch.getId());
         if (name == null) {
-            return response(change(scope, update));
+            return response(changeAndAuditHours(scope, update, tenant, branch, request));
         }
 
         try (var lease = mutations.acquire(tenant.restaurantId())) {
@@ -145,8 +151,83 @@ public class BranchService {
                 requireUniqueName(tenant.restaurantId(), name, current.getId());
             }
             lease.checkpoint();
-            return response(change(scope, update));
+            return response(changeAndAuditHours(scope, update, tenant, current, request));
         }
+    }
+
+    private Branch changeAndAuditHours(Query scope, UpdateDefinition update, TenantContext tenant,
+                                       Branch beforeBranch, BranchRequest request) {
+        List<Map<String, Object>> beforeHours = hoursSnapshot(beforeBranch.getOpenningHours());
+        List<Map<String, Object>> afterHours = request.openningHours() == null || request.openningHours().isEmpty()
+                ? beforeHours
+                : hoursSnapshot(request.openningHours().stream().map(BranchRequest.Hours::toModel).toList());
+        Branch updated = change(scope, update);
+        Map<String, Object> beforeProfile = new LinkedHashMap<>();
+        Map<String, Object> afterProfile = new LinkedHashMap<>();
+        addChange(beforeProfile, afterProfile, "Tên chi nhánh", beforeBranch.getName(), updated.getName());
+        addChange(beforeProfile, afterProfile, "Địa chỉ", beforeBranch.getAddress(), updated.getAddress());
+        addChange(beforeProfile, afterProfile, "Số điện thoại", beforeBranch.getPhone(), updated.getPhone());
+        if (!beforeProfile.isEmpty()) {
+            auditLogs.record(tenant, updated, "settings", "BRANCH_PROFILE_UPDATED", "Cập nhật thông tin chi nhánh.",
+                    "branch", updated.getId(), updated.getName(), beforeProfile, afterProfile);
+        }
+        if (!Objects.equals(beforeBranch.getCustomBankAccount(), updated.getCustomBankAccount())) {
+            auditLogs.record(tenant, updated, "settings", "BRANCH_BANK_ACCOUNT_UPDATED",
+                    "Cập nhật tài khoản ngân hàng của chi nhánh.", "branch_bank_account", updated.getId(), updated.getName(),
+                    BranchBankAccountService.bankSnapshot(beforeBranch.getCustomBankAccount()),
+                    BranchBankAccountService.bankSnapshot(updated.getCustomBankAccount()));
+        }
+        if (!beforeHours.equals(afterHours)) {
+            auditLogs.branchHoursUpdated(tenant, updated, beforeHours, afterHours,
+                    hourChanges(beforeHours, afterHours));
+        }
+        return updated;
+    }
+
+    private static void addChange(Map<String, Object> before, Map<String, Object> after,
+                                  String field, Object oldValue, Object newValue) {
+        if (!Objects.equals(oldValue, newValue)) {
+            before.put(field, oldValue);
+            after.put(field, newValue);
+        }
+    }
+
+    private static List<Map<String, Object>> hourChanges(List<Map<String, Object>> before,
+                                                          List<Map<String, Object>> after) {
+        Map<String, String> beforeByDay = hoursByDay(before);
+        Map<String, String> afterByDay = hoursByDay(after);
+        Map<String, String> dayLabels = Map.of(
+                "Monday", "Thứ hai", "Tuesday", "Thứ ba", "Wednesday", "Thứ tư",
+                "Thursday", "Thứ năm", "Friday", "Thứ sáu", "Saturday", "Thứ bảy", "Sunday", "Chủ nhật");
+        return java.util.Arrays.stream(DayOfWeek.values())
+                .filter(day -> !Objects.equals(beforeByDay.get(day.name()), afterByDay.get(day.name())))
+                .map(day -> Map.<String, Object>of(
+                        "field", "Giờ phục vụ · " + dayLabels.get(day.name()),
+                        "before", beforeByDay.getOrDefault(day.name(), "Không phục vụ"),
+                        "after", afterByDay.getOrDefault(day.name(), "Không phục vụ")))
+                .toList();
+    }
+
+    private static Map<String, String> hoursByDay(List<Map<String, Object>> hours) {
+        Map<String, String> byDay = new LinkedHashMap<>();
+        for (Map<String, Object> hour : hours) {
+            Object day = hour.get("dayOfWeek");
+            if (day != null) {
+                byDay.put(String.valueOf(day), String.valueOf(hour.get("openTime")) + "–" + hour.get("closeTime"));
+            }
+        }
+        return byDay;
+    }
+
+    private static List<Map<String, Object>> hoursSnapshot(List<OpeningHour> hours) {
+        if (hours == null) return List.of();
+        return hours.stream().map(hour -> {
+            Map<String, Object> value = new LinkedHashMap<>();
+            value.put("dayOfWeek", hour.getDayOfWeek() == null ? null : hour.getDayOfWeek().name());
+            value.put("openTime", hour.getOpenTime());
+            value.put("closeTime", hour.getCloseTime());
+            return value;
+        }).toList();
     }
 
     private void requireUniqueName(String restaurantId, String name, String excludedBranchId) {
@@ -170,6 +251,11 @@ public class BranchService {
             requireBranch(branch.getId());
             throw ApiException.conflict("MANAGER_ALREADY_ASSIGNED", "The manager is already assigned to this branch.");
         }
+        User manager = mongo.findOne(query(where("id").is(managerId).and("restaurantId").is(tenant.restaurantId())), User.class);
+        auditLogs.record(tenant, branch, "account", "MANAGER_ASSIGNED",
+                "Gán Manager " + (manager == null ? managerId : manager.getName()) + " cho chi nhánh.",
+                "account", managerId, manager == null ? managerId : manager.getName(), Map.of(),
+                Map.of("Vai trò", "MANAGER", "Phân công", "ACTIVE"));
     }
 
     static boolean addManagerIfAbsent(MongoTemplate mongo, TenantContext owner, String branchId, String managerId) {
@@ -191,6 +277,8 @@ public class BranchService {
             }
             lease.checkpoint();
             change(branchQuery(tenant, branch.getId()), Update.update("isDeleted", true).currentDate("updatedAt"));
+            auditLogs.record(tenant, branch, "branch", "BRANCH_DELETED", "Ngừng hoạt động chi nhánh " + branch.getName() + ".",
+                    "branch", branch.getId(), branch.getName(), Map.of("Đã xóa", false), Map.of("Đã xóa", true));
             syncCount(tenant, lease);
         }
     }
@@ -213,7 +301,11 @@ public class BranchService {
                     ? Map.of()
                     : tableStatus.captureBranchTableStatuses(tenant.restaurantId(), branch.getId());
             lease.checkpoint();
-            change(branchQuery(tenant, branch.getId()), Update.update("isActive", active).currentDate("updatedAt"));
+            Branch updated = change(branchQuery(tenant, branch.getId()), Update.update("isActive", active).currentDate("updatedAt"));
+            auditLogs.record(tenant, updated, "settings", active ? "BRANCH_ACTIVATED" : "BRANCH_DEACTIVATED",
+                    (active ? "Kích hoạt" : "Ngừng hoạt động") + " chi nhánh " + branch.getName() + ".",
+                    "branch", branch.getId(), branch.getName(), Map.of("Trạng thái", Boolean.TRUE.equals(branch.getIsActive()) ? "Đang hoạt động" : "Ngừng hoạt động"),
+                    Map.of("Trạng thái", active ? "Đang hoạt động" : "Ngừng hoạt động"));
             syncCount(tenant, lease);
             if (tableStatus != null) {
                 tableStatus.publishBranchTablesStatusChanged(tenant.restaurantId(), branch.getId(),
