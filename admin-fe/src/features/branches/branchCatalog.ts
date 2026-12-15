@@ -11,6 +11,7 @@ export interface AdminWard {
 }
 
 export interface VietnamBank {
+  bin?: string;
   name: string;
   shortName?: string;
 }

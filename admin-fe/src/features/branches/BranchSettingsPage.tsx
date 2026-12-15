@@ -235,7 +235,13 @@ export default function BranchSettingsPage() {
     setBankCatalogLoading(true);
     setBankCatalogError("");
     void listVietnamBanks().then((result) => {
-      if (active) setBanks(result);
+      if (active) {
+        setBanks(result);
+        setBankDraft((current) => {
+          const selectedBank = result.find((bank) => bank.name === current.bankName);
+          return { ...current, bankPin: selectedBank?.bin ?? "" };
+        });
+      }
     }).catch(() => {
       if (active) setBankCatalogError("Không tải được danh sách ngân hàng. Vui lòng thử lại.");
     }).finally(() => {
@@ -356,7 +362,8 @@ export default function BranchSettingsPage() {
           type={type}
           value={bankDraft[key]}
           placeholder={placeholder}
-          autoComplete="off"
+          autoComplete={key === "cassoSecretToken" ? "new-password" : "off"}
+          name={"branch-" + key}
           aria-invalid={Boolean(issue)}
           aria-describedby={issue ? `bd-bank-err-${key}` : undefined}
           onChange={(event) => {
@@ -557,7 +564,12 @@ export default function BranchSettingsPage() {
                           aria-invalid={Boolean(bankAttempted && bankPrepared.errors.bankName)}
                           aria-describedby={bankAttempted && bankPrepared.errors.bankName ? "bd-bank-err-bankName" : undefined}
                           onChange={(event) => {
-                            setBankDraft({ ...bankDraft, bankName: event.target.value });
+                            const selectedBank = banks.find((bank) => bank.name === event.target.value);
+                            setBankDraft({
+                              ...bankDraft,
+                              bankName: selectedBank?.name ?? "",
+                              bankPin: selectedBank?.bin ?? "",
+                            });
                             setBankActionError("");
                           }}>
                           <option value="">{bankCatalogLoading ? "Đang tải ngân hàng..." : "Chọn ngân hàng"}</option>
@@ -571,7 +583,11 @@ export default function BranchSettingsPage() {
                       </label>
                       {bankField("accountName", "Tên chủ tài khoản *")}
                       {bankField("accountNumber", "Số tài khoản (6–20 chữ số) *", "text", "Nhập lại đầy đủ số tài khoản")}
-                      {bankField("bankPin", "Mã BIN VietQR (6 chữ số, tùy chọn)", "text", "Để trống để giữ nguyên")}
+                      <label className="branch-field">
+                        <span>Mã BIN VietQR</span>
+                        <input type="text" value={bankDraft.bankPin} placeholder="Tự động theo ngân hàng đã chọn"
+                          name="vietqr-bank-bin" autoComplete="off" inputMode="numeric" readOnly />
+                      </label>
                       {bankField("cassoSecretToken", "Token Casso chi nhánh (tùy chọn)", "password", "Để trống để giữ nguyên")}
                     </div>
                   </fieldset>
