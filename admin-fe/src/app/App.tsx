@@ -237,7 +237,15 @@ export default function App() {
     message="Chỉ chủ nhà hàng mới có quyền quản lý hồ sơ." dashboardPath={dashboardPath} />;
   const notFound = <StatusPage title="Không tìm thấy trang"
     message="Đường dẫn này không có trong trang quản trị." dashboardPath={dashboardPath} />;
-  const dashboard = <DashboardPage name={session?.profile.name} />;
+  const dashboard = (
+    <DashboardPage
+      name={session?.profile.name}
+      token={token}
+      restaurant={restaurant ?? undefined}
+      dashboardPath={dashboardPath}
+      onExpired={expired}
+    />
+  );
   const retry = () => { if (token) void loadOwned(token); };
   const ownerStatus = (
     <section className="surface status-page">

@@ -279,3 +279,27 @@ test("computes financial KPI deltas, heatmap peak, payment mix, branch revenue s
   assert.match(csv, /Số hóa đơn đã thanh toán,3/);
   assert.match(csv, /75\.0%/);
 });
+
+test("ranks today branch revenue items for dashboard and filters deleted branches", async () => {
+  const { buildTodayBranchRevenueItems } = await load();
+  const branches = [
+    { id: "b1", _id: "b1", restaurantId: "r1", name: "No 2", isActive: true, isDeleted: false },
+    { id: "b2", _id: "b2", restaurantId: "r1", name: "No 3", isActive: true, isDeleted: false },
+    { id: "b3", _id: "b3", restaurantId: "r1", name: "No 4", isActive: false, isDeleted: false },
+    { id: "b4", _id: "b4", restaurantId: "r1", name: "Deleted", isActive: true, isDeleted: true },
+  ];
+  const ranked = buildTodayBranchRevenueItems(branches, [
+    { branchId: "b1", totals: { revenue: 150_000, payments: 2 } },
+    { branchId: "b2", totals: { revenue: 450_000, payments: 5 } },
+  ]);
+
+  assert.equal(ranked.length, 3);
+  assert.equal(ranked[0].branchId, "b2");
+  assert.equal(ranked[0].revenue, 450_000);
+  assert.equal(ranked[0].orders, 5);
+  assert.equal(ranked[0].sharePercent, 75);
+  assert.equal(ranked[1].branchId, "b1");
+  assert.equal(ranked[1].sharePercent, 25);
+  assert.equal(ranked[2].branchId, "b3");
+  assert.equal(ranked[2].revenue, 0);
+});

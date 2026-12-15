@@ -466,6 +466,50 @@ export function buildRevenueTrendData(
   };
 }
 
+export interface TodayBranchRevenueItem {
+  branchId: string;
+  branchName: string;
+  isActive: boolean;
+  revenue: number;
+  orders: number;
+  sharePercent: number;
+  color: string;
+}
+
+export function buildTodayBranchRevenueItems(
+  branches: readonly Branch<unknown>[],
+  todayBranches?: readonly { branchId: string; totals?: { revenue: number; payments: number } }[] | null,
+): TodayBranchRevenueItem[] {
+  const visible = branches.filter((branch) => branch.isDeleted !== true);
+  const revById = new Map<string, { revenue: number; orders: number }>();
+  for (const item of todayBranches ?? []) {
+    revById.set(item.branchId, {
+      revenue: item.totals?.revenue ?? 0,
+      orders: item.totals?.payments ?? 0,
+    });
+  }
+
+  const totalRevenue = visible.reduce((sum, branch) => sum + (revById.get(branch.id)?.revenue ?? 0), 0);
+
+  return visible
+    .map((branch, index) => {
+      const fin = revById.get(branch.id);
+      const revenue = fin?.revenue ?? 0;
+      const orders = fin?.orders ?? 0;
+      const sharePercent = totalRevenue > 0 ? Math.round((revenue / totalRevenue) * 1000) / 10 : 0;
+      return {
+        branchId: branch.id,
+        branchName: branch.name,
+        isActive: branch.isActive === true,
+        revenue,
+        orders,
+        sharePercent,
+        color: BRANCH_CHART_COLORS[index % BRANCH_CHART_COLORS.length],
+      };
+    })
+    .sort((a, b) => (b.revenue - a.revenue) || (Number(b.isActive) - Number(a.isActive)) || a.branchName.localeCompare(b.branchName, "vi"));
+}
+
 export function buildBranchComparisonItems(
   branches: readonly Branch<unknown>[],
   snapshotsByBranchId: ReadonlyMap<string, TableStatusSnapshot>,
