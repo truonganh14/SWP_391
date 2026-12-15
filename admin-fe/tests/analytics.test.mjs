@@ -211,3 +211,71 @@ test("isolates per-branch snapshot errors and builds safe operational CSV", asyn
   assert.match(csv, /Tổng chỗ ngồi,10/);
   assert.match(csv, /Chưa có API báo cáo WF4\/WF5/);
 });
+
+test("computes financial KPI deltas, heatmap peak, payment mix, branch revenue share, and financial CSV", async () => {
+  const {
+    computePercentChange,
+    buildHeatmapData,
+    buildPaymentMix,
+    buildRevenueTrendData,
+    buildBranchComparisonItems,
+    buildOperationalCsv,
+  } = await load();
+
+  assert.equal(computePercentChange(200_000, 100_000), 100);
+  assert.equal(computePercentChange(50_000, 100_000), -50);
+  assert.equal(computePercentChange(0, 0), 0);
+  assert.equal(computePercentChange(100_000, 0), null);
+
+  const heatmap = buildHeatmapData(
+    [
+      { dayIndex: 0, hour: 12, revenue: 120_000, orders: 2 },
+      { dayIndex: 4, hour: 19, revenue: 450_000, orders: 6 },
+    ],
+    "Asia/Ho_Chi_Minh",
+  );
+  assert.equal(heatmap.maxRevenue, 450_000);
+  assert.equal(heatmap.peakRevenue, 450_000);
+  assert.equal(heatmap.peakLabel, "T6 · 19:00–20:00");
+
+  const mix = buildPaymentMix({ revenue: 500_000, cash: 200_000, online: 300_000 });
+  assert.equal(mix.totalCollected, 500_000);
+  assert.equal(mix.cashPercent, 40);
+  assert.equal(mix.transferPercent, 60);
+
+  const trend = buildRevenueTrendData({
+    totals: { revenue: 300_000, payments: 3 },
+    previousTotals: { revenue: 200_000, payments: 2 },
+    points: [{ key: "2026-12-09", label: "09/12", revenue: 300_000, orders: 3 }],
+  });
+  assert.equal(trend.averageOrderValue, 100_000);
+  assert.equal(trend.changePercent, 50);
+
+  const branches = [
+    { id: "b1", _id: "b1", restaurantId: "r1", name: "Chi nhánh 1", isActive: true, isDeleted: false },
+    { id: "b2", _id: "b2", restaurantId: "r1", name: "Chi nhánh 2", isActive: true, isDeleted: false },
+  ];
+  const revMap = new Map([
+    ["b1", { revenue: 300_000, payments: 3 }],
+    ["b2", { revenue: 100_000, payments: 1 }],
+  ]);
+  const comparison = buildBranchComparisonItems(branches, new Map(), revMap);
+  assert.equal(comparison[0].revenue, 300_000);
+  assert.equal(comparison[0].orders, 3);
+  assert.equal(comparison[0].sharePercent, 75);
+  assert.equal(comparison[1].sharePercent, 25);
+
+  const csv = buildOperationalCsv({
+    scopeLabel: "Toàn chuỗi nhà hàng",
+    dateRange: { from: "2026-12-03", to: "2026-12-09" },
+    groupBy: "day",
+    timezone: "Asia/Ho_Chi_Minh",
+    currency: "VND",
+    revenueTrend: trend,
+    paymentMix: mix,
+    branchItems: comparison,
+  });
+  assert.match(csv, /DineAura - Báo cáo doanh thu & vận hành/);
+  assert.match(csv, /Số hóa đơn đã thanh toán,3/);
+  assert.match(csv, /75\.0%/);
+});

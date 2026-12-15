@@ -27,6 +27,10 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 | GET | `/api/payments/sessions/{sessionId}/transfers` | O, M, S | Các yêu cầu chuyển khoản của phiên |
 | POST | `/api/payments/{paymentId}/confirm` | O, M, S | Xác nhận chuyển khoản thủ công: `{ amount, bankReference }` |
 | GET | `/api/payments/reports?from=yyyy-MM-dd&to=yyyy-MM-dd&branchId=` | O, M | Báo cáo doanh thu (Manager: chỉ chi nhánh được gán) |
+| GET | `/api/payments/analytics?from=yyyy-MM-dd&to=yyyy-MM-dd&branchId=` | O, M | Thống kê toàn chuỗi / chi nhánh: KPI hôm nay & hôm qua, xu hướng kỳ hiện tại & kỳ trước, cơ cấu thanh toán, heatmap theo thứ/giờ, so sánh chi nhánh, vận hành bàn theo kỳ |
+| GET | `/api/payments/analytics/cell-payments?from=&to=&dayIndex=&hour=&branchId=` | O, M | Chi tiết hóa đơn đã thanh toán theo ô khung giờ trên heatmap (không lộ khoá Casso/STK) |
+| GET | `/api/payments/branches/{branchId}/analytics?period=7d\|30d\|this_month` | O, M | Thống kê nhanh theo chi nhánh (preset) |
+| GET | `/api/payments/branches/{branchId}/analytics/cell-payments?from=&to=&dayIndex=&hour=` | O, M | Chi tiết hóa đơn theo ô khung giờ của chi nhánh |
 | POST | `/api/payments/casso/webhook` | — (ký HMAC) | Casso báo giao dịch (chỉ khi `WF5_CASSO_ENABLED=true`) |
 
 - **BR5-1 [X]:** IF còn món chưa huỷ chưa ở `ready` hoặc `served`, THEN THE hệ thống SHALL từ chối thanh toán với `BILL_NOT_READY`.
@@ -45,6 +49,7 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 - **BR5-14 [U]:** THE báo cáo doanh thu SHALL chỉ tính payment thành công, tách tiền mặt / chuyển khoản; Manager chỉ thấy chi nhánh được gán.
 - **BR5-15 [U]:** THE màn Thanh Toán SHALL in được hoá đơn khổ **80 mm**, kể cả của phiên vừa đóng.
 - **BR5-16 [U]:** THE khoá Casso SHALL được lưu mã hoá AES-256 bằng `CASSO_MASTER_KEY` và không bao giờ trả về qua API.
+- **BR5-17 [U]:** THE báo cáo thống kê `/api/payments/analytics` và `/api/payments/analytics/cell-payments` SHALL áp dụng múi giờ nhà hàng, tách kỳ hiện tại / kỳ trước, chỉ tính payment thành công (loại trừ thanh toán gói subscription), và lọc phạm vi chi nhánh theo `TenantService` cho Manager.
 
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
 
@@ -77,6 +82,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR5-14 | `payment/PaymentRevenueServiceTest#scopesManagerToBranchAndTotalsPaidCashOnlineAndProducts` |
 | BR5-15 | ✋ in thử |
 | BR5-16 | `security/CassoTokenEncryptionServiceTest` (4 test), `customer/GuestTokenServiceTest#publicBankAccountKeepsAccountNumberButNotCassoToken` |
+| BR5-17 | `payment/PaymentAnalyticsServiceTest` (3 test), `payment/BranchAnalyticsServiceTest` (2 test) |
 
 ## 4. Lịch sử
 
