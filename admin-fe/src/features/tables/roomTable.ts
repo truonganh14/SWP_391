@@ -39,6 +39,11 @@ interface BulkChange {
   modifiedCount: number;
 }
 
+export type RoomImportArea = {
+  name: string;
+  tables: { name: string; capacity: number }[];
+};
+
 export const ownerRoomTableRoute = "/:slug/dashboard/branches/:branchId/rooms-tables";
 export const managerRoomTableRoute = "/branches/:branchId/rooms-tables";
 export const validBranchId = (id: string) => /^[a-f\d]{24}$/i.test(id);
@@ -53,6 +58,9 @@ const messages: Record<string, string> = {
   NOT_PAYMENT_YET: "Bàn còn món chưa được hủy. Chưa thể giải phóng bàn.",
   DUPLICATE_IDS: "Danh sách đã chọn chứa ID trùng.",
   INVALID_ID: "Mã tài nguyên không hợp lệ.",
+  ROOM_IMPORT_LIMIT_EXCEEDED: "File vượt quá số lượng khu vực hoặc bàn cho phép.",
+  DUPLICATE_ROOM_NAME_IN_IMPORT: "File có tên khu vực bị trùng.",
+  DUPLICATE_TABLE_NAME_IN_IMPORT: "Trong một khu vực có tên bàn bị trùng.",
 };
 
 export class RoomTableApiError extends BranchApiError {
@@ -77,8 +85,8 @@ export function mutationNeedsReload(error: unknown) {
   return !(error instanceof BranchApiError) || error.status >= 500 || error.code === "BRANCH_MUTATION_BUSY";
 }
 
-async function request<T>(token: string, signal: AbortSignal, path: string, method = "GET", body?: object): Promise<T> {
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
+async function request<T>(token: string, signal: AbortSignal, path: string, method = "GET", body?: object, timeoutMs = 12_000): Promise<T> {
+  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]);
   const response = await authenticatedRequest(path, token, { method, signal: requestSignal, body: body && JSON.stringify(body) });
   const payload = await response.json().catch(() => {
     requestSignal.throwIfAborted();
@@ -99,6 +107,8 @@ export function roomTableService(token: string, signal: AbortSignal) {
     rooms: (branchId: string) => send<Room[]>(`rooms/${id(branchId)}`),
     tables: (branchId: string) => send<TableGroup[]>(`tables/?branchId=${id(branchId)}`),
     createRoom: (branchId: string, name: string) => send<Room>("rooms/", "POST", { branchId, name }),
+    importRooms: (branchId: string, areas: RoomImportArea[]) =>
+      request<Room[]>(token, signal, "/api/rooms/import", "POST", { branchId, areas }, 30_000),
     renameRoom: (roomId: string, name: string) => send<Room>(`rooms/${id(roomId)}`, "PUT", { name }),
     roomStatus: (roomId: string, active: boolean) => send<Room>(`rooms/${id(roomId)}/${status(active)}`, "PUT"),
     createTable: (branchId: string, roomId: string, name: string, capacity: number) =>

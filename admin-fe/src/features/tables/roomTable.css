@@ -39,6 +39,15 @@
 .rt-actions .dropdown-panel button:disabled { opacity: .55; cursor: not-allowed; }
 .room-table-fields { display: grid; gap: 12px; }
 .room-table-fields p { margin: 0; }
+.rt-import-section { display: grid; gap: 10px; }
+.rt-import-switch { display: flex; flex-wrap: wrap; gap: 8px; }
+.rt-import-panel { display: grid; gap: 10px; padding: 12px; border: 1px solid #eee5dc; border-radius: 9px; background: #fbf8f4; }
+.rt-import-panel p, .rt-import-panel ul { margin: 0; }
+.rt-import-panel input[type="file"] { width: 100%; padding: 8px; border: 1px dashed #d9cbbf; border-radius: 7px; background: #fff; }
+.rt-import-preview { max-height: 300px; }
+.rt-import-preview table { min-width: 0; }
+.rt-import-preview tbody th[scope="rowgroup"] { min-width: 120px; background: #faf7f2; font-weight: 600; }
+.rt-import-panel ul { padding-left: 22px; }
 .room-table-fields select { width: 100%; padding: 8px; border-radius: 7px; border: 1px solid #d9cbbf; background: #fff; color: inherit; font: inherit; }
 .room-table-choices { max-height: 210px; overflow: auto; padding: 6px; border: 1px solid #eee5dc; border-radius: 7px; }
 .rt-bulk-editor { max-width: 100%; overflow: auto; border: 1px solid #eee5dc; border-radius: 9px; }

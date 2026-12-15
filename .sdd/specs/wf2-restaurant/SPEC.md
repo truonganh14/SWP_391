@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.2.0** |
+| Phiên bản | **1.3.0** |
 | Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf2-restaurant/v1.2.0` |
 | Phụ trách | Đức |
 | Căn cứ | Code `main` commit `282d662` (sau PR #13) |
@@ -16,6 +16,7 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 
 | Method | Đường dẫn | Quyền | Chức năng |
 |---|---|---|---|
+| POST | /api/rooms/import | O, M | Nhập hàng loạt khu vực và bàn đã được kiểm tra từ file Excel |
 | POST / GET / PUT | `/api/restaurants/`, `/owned` | O | Tạo / xem / sửa nhà hàng của mình |
 | GET / PUT | `/api/restaurants/bank-account` | O | Tài khoản ngân hàng mặc định (dùng cho WF5) |
 | GET | `/api/branches/` | O, M | Danh sách chi nhánh (Manager: chi nhánh được gán) |
@@ -46,6 +47,9 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 - **BR2-10 [X]:** IF hai khách quét QR cùng một bàn trống cùng lúc, THEN THE hệ thống SHALL chỉ mở **một** phiên bàn và phát **một** sự kiện `TABLE_OCCUPIED` (INV-1).
 - **BR2-11 [U]:** THE hệ thống SHALL cho OWNER và MANAGER được phân công đọc nhật ký hoạt động của chi nhánh; mọi truy vấn SHALL giới hạn theo `restaurantId` và `branchId` đã xác minh từ DB.
 - **BR2-12 [U]:** THE API nhật ký hoạt động SHALL hỗ trợ tìm theo nội dung, lọc theo danh mục, vai trò, khoảng ngày, và phân trang tối đa 50 bản ghi mỗi trang; chi tiết SHALL chỉ trả bản ghi thuộc chi nhánh được yêu cầu.
+- **BR2-13 [U]:** THE trang Quản lý phòng bàn SHALL cho phép OWNER/MANAGER tải mẫu, chọn file .xlsx hoặc .csv, xem trước và kiểm tra tên khu vực, tên bàn, sức chứa trước khi gửi nhập.
+- **BR2-14 [X]:** IF yêu cầu nhập khu vực/bàn sai phạm vi chi nhánh, trùng tên trong file, vượt 50 khu vực hoặc 500 bàn, hoặc có sức chứa không phải số nguyên dương, THEN THE API SHALL từ chối toàn bộ payload trước khi tạo bản ghi.
+- **BR2-15 [U]:** THE API POST /api/rooms/import SHALL tạo các khu vực và bàn đã xác thực trong một yêu cầu; mỗi khu vực có tối đa 100 bàn và mọi dữ liệu SHALL gắn với chi nhánh đã được xác minh từ DB.
 
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
 
@@ -57,6 +61,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC2-4** (BR0-6): **Given** OWNER A và chi nhánh của OWNER B, **When** A gọi API xem chi nhánh của B, **Then** nhận 404.
 - **AC2-5** (BR2-11, BR2-12): **Given** nhật ký ở nhiều chi nhánh và vai trò, **When** OWNER/MANAGER lọc, tìm kiếm hoặc chuyển trang trong một chi nhánh được phép, **Then** chỉ nhận các bản ghi phù hợp trong đúng chi nhánh đó.
 - **AC2-6** (BR2-11): **Given** bản ghi audit thuộc chi nhánh khác, **When** người dùng đọc chi tiết qua branchId hiện tại, **Then** API trả 404.
+- **AC2-7** (BR2-13, BR2-14, BR2-15): **Given** file Excel có các cột Tên khu vực, Tên bàn, Số người, **When** người dùng xem trước rồi xác nhận dữ liệu hợp lệ, **Then** các khu vực và bàn được tạo trong chi nhánh đang chọn; nếu file có lỗi, **Then** giao diện chỉ ra dòng lỗi và API không tạo dữ liệu.
 
 ## 3. Truy vết (yêu cầu → test)
 
@@ -75,6 +80,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR2-9 | `table/TableStatusServiceTest#opensGuestSessionSynchronizesTableAndPublishesOccupiedEventAfterCommit`, `#doesNotEmitEventWhenDatabaseUpdateFails` |
 | BR2-10 | `table/TableStatusRealtimeIntegrationTest#concurrentQrScansCreateOnlyOneOpenGuestSessionAndEmitOneOccupiedEvent` |
 | BR2-11, BR2-12 | `activity/AuditLogServiceTest` |
+| BR2-13, BR2-14, BR2-15 | CHƯA CÓ TEST |
 
 ## 4. Lịch sử
 
