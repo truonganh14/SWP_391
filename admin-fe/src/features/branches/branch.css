@@ -78,8 +78,8 @@
 .branch-hours { display: grid; gap: 4px; }
 .branch-hour { display: grid; align-items: center; grid-template-columns: minmax(115px, 180px) repeat(2, minmax(0, 125px)); gap: 6px; }
 .branch-hour input:disabled { color: var(--muted); background: #faf7f2; }
-.branch-page .branch-issue, .branch-dialog .branch-issue, .branch-dialog .branch-danger { color: #9f281a; }
-.branch-field input[aria-invalid="true"] { border-color: #9f281a; }
+.branch-page .branch-issue, .branch-dialog .branch-issue, .bd-settings-grid .branch-issue, .branch-dialog .branch-danger { color: #9f281a; }
+.branch-field :is(input, select)[aria-invalid="true"] { border-color: #9f281a; }
 .branch-details { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 12px 0; }
 .branch-details div { background: #faf7f2; border-radius: 8px; padding: 8px; }
 .branch-details dt { color: var(--muted); font-size: 12px; }

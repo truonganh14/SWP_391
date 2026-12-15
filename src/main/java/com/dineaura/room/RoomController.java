@@ -64,6 +64,7 @@ public class RoomController {
     private static final String INACTIVE_ROOM =
             "{\"_id\":\"6748762d9758a962e4dfbd82\",\"id\":\"6748762d9758a962e4dfbd82\",\"restaurantId\":\"6748762d9758a962e4dfbd80\",\"branchId\":\"6748762d9758a962e4dfbd81\",\"name\":\"Terrace\",\"numberOfTable\":0,\"isActive\":false,\"isSeed\":false,\"createdAt\":\"2026-01-01T08:00:00Z\",\"updatedAt\":\"2026-01-01T08:00:00Z\"}";
     private final RoomService rooms;
+    private final RoomImportService imports;
 
     @GetMapping("/")
     @PreAuthorize(READ)
@@ -83,6 +84,15 @@ public class RoomController {
                     examples = @ExampleObject(value = OK + ROOM + "}")))
     public ResponseEntity<Map<String, Object>> create(@Valid @RequestBody RoomRequest.Create request) {
         return ApiResponse.ok(rooms.create(request));
+    }
+
+    @PostMapping(value = "/import", consumes = APPLICATION_JSON_VALUE)
+    @PreAuthorize(MANAGE)
+    @Operation(summary = "Import rooms and tables", description = "Creates validated rooms and tables together for one accessible active branch.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Imported rooms",
+            content = @Content(schema = @Schema(implementation = RoomsBody.class)))
+    public ResponseEntity<Map<String, Object>> importRooms(@Valid @RequestBody RoomImportRequest request) {
+        return ApiResponse.ok(imports.importRooms(request));
     }
 
     @GetMapping("/{id}")

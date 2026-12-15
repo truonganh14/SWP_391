@@ -108,6 +108,7 @@ export default function AuditLogDetailSheet({
               <dt>Vai trò</dt>
               <dd>
                 <span className={`act-badge ${roleMeta.badgeClass}`}>{roleMeta.label}</span>
+                {item.isDemo && <span className="act-badge act-demo-badge">Dữ liệu demo</span>}
               </dd>
             </div>
 
