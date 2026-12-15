@@ -117,8 +117,8 @@ function PlanForm({ plan, rights, token, onExpired, onClose, onSaved }: {
   return (
     <AdminDialog title={plan ? `Sửa gói "${plan.name}"` : "Thêm gói dịch vụ"} onClose={onClose} wide>
       <form className="wf1-form plain" onSubmit={submit}>
-        <label>Tên gói<input name="name" required maxLength={100} defaultValue={plan?.name} /></label>
-        <label>Mô tả<input name="description" maxLength={500} defaultValue={plan?.description ?? ""} /></label>
+        <label>Tên gói (tiếng Anh)<input name="name" required maxLength={100} defaultValue={plan?.name} /></label>
+        <label>Mô tả (tiếng Việt có dấu)<input name="description" maxLength={500} defaultValue={plan?.description ?? ""} /></label>
         <div className="wf1-two">
           <label>Số chi nhánh tối đa<input name="numberOfBranch" type="number" min={1} max={1000} required defaultValue={plan?.numberOfBranch ?? 1} /></label>
           <label>Thứ tự hiển thị<input name="order" type="number" min={0} max={1000} defaultValue={plan?.order ?? 0} /></label>

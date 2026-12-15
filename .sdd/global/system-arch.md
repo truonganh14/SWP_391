@@ -74,7 +74,7 @@ Ký hiệu cột Quyền trong các spec WF: O = OWNER, M = MANAGER, S = STAFF, 
 | So sánh doanh thu nhiều kỳ (WF5-21/22) | Đã thống nhất cắt; báo cáo một khoảng ngày là đủ |
 | Nhân viên tạo đơn hộ khách (WF4-13) | Đã thống nhất cắt; khách tự gọi qua QR |
 | In phiếu bếp (WF4-19) | Đã thống nhất cắt; dùng màn bếp |
-| Thanh toán gói dịch vụ online | ADMIN kích hoạt gói thủ công |
+| Tự động trích tiền để gia hạn gói | Owner xác nhận chuyển khoản VietQR theo từng kỳ |
 | Đăng nhập bằng Google/Facebook, 2FA | Ngoài yêu cầu đồ án |
 | Khách có tài khoản, tích điểm, đặt bàn trước | Khách chỉ cần nhập tên |
 | Chạy nhiều instance backend | Khoá chống trùng thanh toán là khoá trong tiến trình, cộng index duy nhất ở DB |
@@ -241,7 +241,7 @@ Mọi API REST trả **cùng một khung**:
 | `/branches` | OWNER, MANAGER | MANAGER → `/branches` |
 | `/dashboard/tables` (sơ đồ bàn) | OWNER, MANAGER, STAFF, KDS | |
 | `/orders` (đơn theo bàn), `/order-history`, `/payments` | OWNER, MANAGER, STAFF | STAFF → `/orders` |
-| `/payment-settings` (thu tiền, doanh thu và cấu hình), `/subscriptions` (xem gói nhà hàng) | OWNER | Menu Owner dùng `/payment-settings`; `/payments` chuyển về cùng màn |
+| `/payment-settings` (doanh thu và cấu hình), `/subscriptions` (xem gói nhà hàng) | OWNER | Menu Owner dùng `/payment-settings`; `/payments` chuyển về cùng màn |
 | `/kds` (màn bếp) | OWNER, MANAGER, KDS | KDS → `/kds` |
 | `/change-password` | Mọi vai trò | |
 | Trang còn lại (`/menu`, `/reports`, `/settings`…) | OWNER | ADMIN → `/admin/dashboard` |

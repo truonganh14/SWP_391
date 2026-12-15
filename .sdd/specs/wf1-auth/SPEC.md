@@ -29,11 +29,22 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 | GET | `/api/admin/dashboard` | A | Số liệu tổng |
 | GET | `/api/admin/restaurants`, `/{id}` | A | Danh sách / chi tiết nhà hàng |
 | PATCH | `/api/admin/restaurants/{id}/status` | A | Khoá / mở nhà hàng |
-| POST | `/api/admin/restaurants/{id}/plan` | A | Kích hoạt / gia hạn gói (thủ công) |
 | GET | `/api/admin/users`, `/{id}` | A | Danh sách / chi tiết tài khoản |
 | PATCH | `/api/admin/users/{id}/status` | A | Khoá / mở tài khoản |
 | POST | `/api/admin/users/{id}/unlock` | A | Mở khoá tạm do nhập sai mật khẩu |
 | GET/POST/PUT/DELETE | `/api/admin/plans/**` | A | Quản lý gói (xoá chỉ khi chưa nhà hàng nào dùng) |
+| GET | `/api/restaurants/owned/plans` | O | Đọc thông tin gói hiện tại và các gói đang bán của hệ thống |
+| GET / POST | `/api/restaurants/owned/plan-payments` | O | Xem yêu cầu chờ, lịch sử thanh toán hoặc tạo yêu cầu VietQR mua/gia hạn theo gói và kỳ |
+| POST | `/api/restaurants/bank-account/lookup` | O | Tra cứu tên chủ tài khoản từ BIN và số tài khoản qua Casso, không lưu kết quả |
+| POST | `/api/subscriptions/casso/webhook` | Casso (HMAC) | Xác nhận chuyển khoản vào tài khoản nền tảng |
+
+Owner gọi `POST /api/restaurants/owned/trial` để kích hoạt Starter Trial cho nhà hàng đủ điều kiện. API trả hồ sơ nhà hàng và mã `TRIAL_NOT_AVAILABLE` (409) nếu nhà hàng không đủ điều kiện. Nhà hàng mới bắt đầu chưa có gói. Trial kéo dài 10 ngày từ thời điểm Owner kích hoạt, chỉ cấp một lần và gửi lại yêu cầu không gia hạn trial. Các gói đã cấp giữ mốc hết hạn đã lưu.
+
+**BR1-16:** Owner xem các gói đang bán. Starter Trial được hiển thị riêng. Khi đã đăng ký gói trả phí, API trả chi tiết gói hiện tại và danh sách các gói khác đang bán. Gói hiện tại vẫn hiển thị nếu đã ngừng bán hoặc hết hạn.
+
+**BR1-17:** Owner mua hoặc gia hạn bằng VietQR. Giá và kỳ được lưu khi tạo yêu cầu. Webhook ký hợp lệ chỉ kích hoạt khi mã yêu cầu, số tiền và tài khoản nhận khớp. Gửi lại cùng giao dịch không tạo thêm lần gia hạn. Gia hạn cùng gói còn hạn tính từ ngày hết hạn hiện tại. Super Admin quản lý danh mục gói. Chuyển khoản VietQR yêu cầu Owner xác nhận từng lần.
+
+**BR1-18:** Owner có hồ sơ nhà hàng được phép tra cứu bằng BIN 6 chữ số và số tài khoản 6–19 chữ số. Backend trả tên chủ tài khoản, chờ Casso tối đa 5 giây và không trả thông tin xác thực. Hai màn cấu hình tự tra cứu sau 700 ms dừng nhập và cho phép nhập tay nếu chưa có kết quả.
 
 - **BR1-1 [U]:** THE hệ thống SHALL lưu mật khẩu bằng bcrypt và yêu cầu mật khẩu dài **8–72 ký tự**, có cả chữ và số.
 - **BR1-2 [E]:** WHEN chủ nhà hàng đăng ký, THE hệ thống SHALL tạo tài khoản OWNER chưa xác thực và gửi OTP **6 chữ số** tới email.
@@ -80,6 +91,9 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR1-13 | `auth/AuthServiceTest#forgotPasswordForAnUnknownEmailSucceedsSilentlyWithoutSendingAnything` (AC1-5), `#forgotPasswordForABannedAccountAlsoSendsNothing`, `#resendVerificationNeverRevealsWhetherTheEmailExists` |
 | BR1-14 | `mail/EmailServiceTest#smtpFailureIsReportedAs503EmailSendFailed`, `auth/AuthServiceTest#whenTheEmailCannotBeSentTheNewAccountIsRemoved`, `auth/otp/OtpServiceTest#emailFailureKeepsThePreviousCodeUntouched` |
 | BR1-15 | `mail/EmailServiceTest#withoutMailHostOnlyLogsAndNeverTouchesSmtp` |
+| BR1-16 | `restaurant/RestaurantIntegrationTest#ownerSeesSalePlansAndSeparatesTheirCurrentPlan` |
+| BR1-17 | `restaurant/RestaurantIntegrationTest#ownerBuysAndRenewsAfterSignedCassoWebhookWithoutDoubleCredit` |
+| BR1-18 | `restaurant/BankAccountLookupTest`, `restaurant/RestaurantIntegrationTest#bankLookupRequiresOwnerAndValidInputs` |
 | AC1-1 | `auth/AuthServiceTest#unverifiedAccountCannotLogInEvenWithTheRightPassword` |
 | BR1-10 | `branch/BranchStaffIntegrationTest#createManagerStaffKdsValidationsAndWf1Login` |
 

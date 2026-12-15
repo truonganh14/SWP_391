@@ -5,10 +5,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.Max;
-import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -38,8 +35,6 @@ public class AdminController {
     public record StatusRequest(@NotBlank String status) {
     }
 
-    public record ActivatePlanRequest(@NotBlank String planId, @NotNull @Min(1) @Max(36) Integer numberOfMonths) {
-    }
 
     @Operation(summary = "So lieu tong")
     @GetMapping("/dashboard")
@@ -70,14 +65,6 @@ public class AdminController {
     public ResponseEntity<Map<String, Object>> restaurantStatus(@PathVariable String id,
                                                                 @Valid @RequestBody StatusRequest req) {
         return ApiResponse.ok(restaurants.setStatus(id, req.status()), "Da cap nhat trang thai nha hang.");
-    }
-
-    @Operation(summary = "Kich hoat / gia han goi cho nha hang (thu cong)")
-    @PostMapping("/restaurants/{id}/plan")
-    public ResponseEntity<Map<String, Object>> activatePlan(@PathVariable String id,
-                                                            @Valid @RequestBody ActivatePlanRequest req) {
-        return ApiResponse.ok(restaurants.activatePlan(id, req.planId(), req.numberOfMonths()),
-                "Da kich hoat goi dich vu.");
     }
 
     // ---------- Tai khoan ----------

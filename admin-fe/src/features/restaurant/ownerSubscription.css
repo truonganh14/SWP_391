@@ -53,6 +53,61 @@
 .owner-subscription-metric dt { display: flex; gap: 8px; align-items: center; color: var(--muted); }
 .owner-subscription :is(dt, aside) > svg { color: var(--primary-dark); flex-shrink: 0; }
 .owner-subscription-metric dd { font-size: 17px; font-weight: 700; }
-.owner-subscription-support { display: flex; align-items: flex-start; gap: 12px; padding: 17px; }
-.owner-subscription-support h2 { font-size: 16px; }
-.owner-subscription-support p { color: var(--muted); margin-top: 4px; }
+.owner-subscription-trial {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: clamp(16px, 3vw, 24px);
+  background: #fff5ec;
+  border: 1px solid #f2dac8;
+}
+.owner-subscription-trial-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  border-radius: 12px;
+  background: #f8dfce;
+  color: var(--primary-dark);
+}
+.owner-subscription-trial-copy { flex: 1 1 240px; }
+.owner-subscription-trial-copy h2 { font-size: 19px; }
+.owner-subscription-trial-copy p { color: var(--muted); margin-top: 4px; }
+.owner-subscription-catalog { display: grid; gap: 12px; }
+.owner-subscription-catalog h2 { font-size: 20px; }
+.owner-subscription-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 14px;
+}
+.owner-subscription-offer { display: grid; align-content: start; gap: 9px; padding: 17px; min-width: 0; }
+.owner-subscription-plan-card { gap: 13px; padding: clamp(16px, 3vw, 22px); }
+.owner-subscription-card-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+.owner-subscription-card-heading h3 { font-size: 21px; overflow-wrap: anywhere; }
+.owner-subscription-capacity {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--soft-orange);
+  color: var(--primary-dark);
+  font-size: 13px;
+  font-weight: 700;
+}
+.owner-subscription-empty { display: flex; align-items: center; gap: 10px; padding: 16px; color: var(--muted); }
+.owner-subscription-empty svg, .owner-subscription-plan-card li svg { flex-shrink: 0; color: var(--primary-dark); }
+.owner-subscription-offer :is(h3, h4, ul) { margin: 0; }
+.owner-subscription-offer p { color: var(--muted); overflow-wrap: anywhere; }
+.owner-subscription-features { padding-inline-start: 20px; }
+.owner-subscription-plan-card .owner-subscription-features { display: grid; gap: 6px; padding: 0; list-style: none; }
+.owner-subscription-feature-list { display: grid; gap: 6px; }
+.owner-subscription-plan-card .owner-subscription-features li { display: flex; align-items: start; gap: 8px; }
+.owner-subscription-prices { list-style: none; padding: 0; }
+.owner-subscription-prices li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding-block: 5px; }
+.owner-subscription-order, .owner-subscription-offer-payment { display: grid; gap: 10px; justify-items: start; }
+.owner-subscription-order label { display: grid; gap: 4px; }
+.owner-subscription-order select { font: inherit; padding: 6px; }
+.owner-subscription-offer > .button { justify-self: start; }
+.owner-subscription-offer img { max-width: 100%; height: auto; }

@@ -3,6 +3,7 @@ package com.dineaura.restaurant;
 import com.dineaura.common.ApiException;
 import com.dineaura.common.StarterSubscription;
 import com.dineaura.common.tenant.TenantService;
+import com.dineaura.plan.PlanService;
 import com.dineaura.restaurant.dto.DefaultBankAccountRequest;
 import com.dineaura.restaurant.dto.DefaultBankAccountResponse;
 import com.dineaura.restaurant.dto.RestaurantProfileRequest;
@@ -47,6 +48,9 @@ public class RestaurantService {
     private final TenantService tenants;
     private final MongoTemplate mongo;
     private final StarterSubscription starter;
+    private final PlanService plans;
+    private final SubscriptionBilling billing;
+    private final BankAccountLookup bankLookup;
     private final CassoTokenEncryptionService casso;
 
     public RestaurantResponse create(RestaurantProfileRequest request) {
@@ -74,7 +78,6 @@ public class RestaurantService {
             restaurant.setLogoLink(request.logoLink());
         }
         applyInitialDetails(restaurant, request);
-        starter.activateForNewRestaurant(restaurant);
         try {
             restaurants.insert(restaurant);
         } catch (DuplicateKeyException failure) {
@@ -93,8 +96,30 @@ public class RestaurantService {
         return response(restaurant, tenants.getAccessibleBranchIds().size());
     }
 
+    public RestaurantResponse activateTrial() {
+        Restaurant restaurant = starter.activate(currentRestaurant(ownerId()));
+        return response(restaurant, tenants.getAccessibleBranchIds().size());
+    }
+
+    public PlanService.OwnerPlans ownedPlans() {
+        return plans.forOwner(currentRestaurant(ownerId()).getSubscriptionId());
+    }
+
+    public SubscriptionBilling.View subscriptionPayments() {
+        return billing.view(currentRestaurant(ownerId()));
+    }
+
+    public SubscriptionBilling.Checkout beginSubscriptionPayment(String planId, int months) {
+        return billing.begin(currentRestaurant(ownerId()), planId, months);
+    }
+
     public DefaultBankAccountResponse defaultBankAccount() {
         return DefaultBankAccountResponse.from(currentRestaurant(ownerId()).getDefaultBankAccount());
+    }
+
+    public String lookupBankAccountName(String bankPin, String accountNumber) {
+        currentRestaurant(ownerId());
+        return bankLookup.lookup(bankPin, accountNumber);
     }
 
     public DefaultBankAccountResponse updateDefaultBankAccount(DefaultBankAccountRequest request) {

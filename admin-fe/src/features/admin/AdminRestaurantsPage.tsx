@@ -1,11 +1,9 @@
 import { ChevronLeft, ChevronRight, Lock, LockOpen, Search } from "lucide-react";
 import { useState } from "react";
-import type { FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import AdminDialog, { ConfirmDialog } from "./AdminDialog";
-import { adminAction, formatDate, formatMoney, planStateLabels, useAdminData } from "./adminApi";
+import { adminAction, formatDate, planStateLabels, useAdminData } from "./adminApi";
 import type { Page } from "./adminApi";
-import type { Plan } from "./AdminPlansPage";
 
 interface RestaurantRow {
   id: string; name: string; slug: string; status: "active" | "inactive";
@@ -40,7 +38,7 @@ export default function AdminRestaurantsPage({ token, onExpired, onNotice }: Pro
   const page = list.data?.pagination;
   return (
     <section className="wf1-page">
-      <header className="wf1-header"><div><h1>Nhà hàng</h1><p>Khoá / mở nhà hàng, kích hoạt và gia hạn gói dịch vụ.</p></div></header>
+      <header className="wf1-header"><div><h1>Nhà hàng</h1><p>Quản lý trạng thái và xem thông tin nhà hàng.</p></div></header>
       <form className="wf1-toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setParam("q", q.trim()); }}>
         <label className="wf1-search"><Search size={16} aria-hidden="true" />
           <input type="search" placeholder="Tìm theo tên hoặc slug" aria-label="Tìm nhà hàng" value={q}
@@ -99,13 +97,10 @@ function RestaurantDialog({ id, token, onExpired, onClose, onChanged }: {
   id: string; token: string; onExpired: () => void; onClose: () => void; onChanged: (message: string) => void;
 }) {
   const detail = useAdminData<{ data: RestaurantDetail }>(`/api/admin/restaurants/${id}`, token, onExpired);
-  const plans = useAdminData<{ data: Plan[] }>("/api/admin/plans", token, onExpired);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [planId, setPlanId] = useState("");
   const [confirmLock, setConfirmLock] = useState(false);
   const r = detail.data?.data;
-  const selectedPlan = plans.data?.data.find((p) => p.id === (planId || r?.plan?.id));
 
   async function run(path: string, method: string, body: unknown, message: string) {
     setBusy(true);
@@ -116,13 +111,6 @@ function RestaurantDialog({ id, token, onExpired, onClose, onChanged }: {
     if (problem) { setError(problem); return; }
     detail.reload();
     onChanged(message);
-  }
-
-  function activate(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    void run(`/api/admin/restaurants/${id}/plan`, "POST",
-      { planId: String(values.get("planId")), numberOfMonths: Number(values.get("months")) }, "Đã kích hoạt / gia hạn gói.");
   }
 
   return (
@@ -139,23 +127,6 @@ function RestaurantDialog({ id, token, onExpired, onClose, onChanged }: {
           <dt>Nhân sự</dt><dd>{r.staffCount} tài khoản</dd>
           <dt>Ngày tạo</dt><dd>{formatDate(r.createdAt)}</dd>
         </dl>
-
-        <h3>Kích hoạt / gia hạn gói</h3>
-        <p className="panel-note">Cùng gói và còn hạn: cộng thêm vào ngày hết hạn. Đổi gói hoặc đã hết hạn: tính từ hôm nay.</p>
-        <form className="wf1-inline-form" onSubmit={activate}>
-          <select name="planId" aria-label="Gói" required value={planId || r.plan?.id || ""} onChange={(e) => setPlanId(e.target.value)}>
-            <option value="" disabled>Chọn gói</option>
-            {plans.data?.data.filter((p) => p.isActive || p.id === r.plan?.id).map((p) => (
-              <option key={p.id} value={p.id}>{p.name} ({p.numberOfBranch} chi nhánh)</option>
-            ))}
-          </select>
-          <select name="months" aria-label="Số tháng" defaultValue="1" key={selectedPlan?.id}>
-            {(selectedPlan?.price.length ? selectedPlan.price : [{ numberOfMonths: 1, price: 0 }]).map((p) => (
-              <option key={p.numberOfMonths} value={p.numberOfMonths}>{p.numberOfMonths} tháng · {formatMoney(p.price)}</option>
-            ))}
-          </select>
-          <button className="button primary" type="submit" disabled={busy}>Kích hoạt</button>
-        </form>
 
         {error && <p className="login-error" role="alert">{error}</p>}
         <div className="wf1-actions">
