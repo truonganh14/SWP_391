@@ -14,14 +14,18 @@ async function responseBody(response) {
   }
 }
 
-export async function api(path, token, method = "GET", body) {
+export async function api(path, token, method = "GET", body, signal) {
   const response = await authenticatedRequest(path, token, {
     method,
     body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(15_000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
   });
   const payload = await responseBody(response);
-  if (!response.ok) throw new Error(payload?.message || "Không thể xử lý yêu cầu thanh toán.");
+  if (!response.ok) {
+    const error = new Error(payload?.message || "Không thể xử lý yêu cầu thanh toán.");
+    error.code = payload?.errorCode;
+    throw error;
+  }
   return payload?.data;
 }
 

@@ -425,7 +425,8 @@ export default function App() {
     if (lookup.status !== "complete") return ownerStatus;
     if (!restaurant) return <StatusPage title="Gói dịch vụ" dashboardPath={dashboardPath}
       message="Hãy hoàn tất hồ sơ nhà hàng để xem gói dịch vụ." />;
-    return <OwnerSubscriptionPage profile={restaurant} />;
+    return <OwnerSubscriptionPage key={restaurant.id} profile={restaurant}
+      token={session.accessToken} onActivated={setRestaurant} />;
   }
 
   function tableStatusDiagram(scoped: boolean) {

@@ -1,6 +1,7 @@
 package com.dineaura.restaurant;
 
 import com.dineaura.common.ApiResponse;
+import com.dineaura.ratelimit.RateLimit;
 import com.dineaura.restaurant.dto.DefaultBankAccountRequest;
 import com.dineaura.restaurant.dto.DefaultBankAccountResponse;
 import com.dineaura.restaurant.dto.RestaurantProfileRequest;
@@ -13,6 +14,10 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.groups.Default;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.CacheControl;
@@ -22,6 +27,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -107,6 +113,33 @@ public class RestaurantController {
         return ApiResponse.ok(restaurants.owned());
     }
 
+    @PostMapping("/owned/trial")
+    public ResponseEntity<Map<String, Object>> activateTrial() {
+        return ApiResponse.ok(restaurants.activateTrial());
+    }
+
+    @PreAuthorize("hasRole('OWNER')")
+    @GetMapping("/owned/plans")
+    public ResponseEntity<Map<String, Object>> ownedPlans() {
+        return ApiResponse.ok(restaurants.ownedPlans());
+    }
+
+    record PlanCheckoutRequest(@NotNull @Pattern(regexp = "[0-9a-fA-F]{24}") String planId,
+                               @NotNull @Min(1) @Max(36) Integer months) {}
+
+    @PreAuthorize("hasRole('OWNER')")
+    @GetMapping("/owned/plan-payments")
+    public ResponseEntity<Map<String, Object>> planPayments() {
+        return ApiResponse.ok(restaurants.subscriptionPayments());
+    }
+
+    @PreAuthorize("hasRole('OWNER')")
+    @PostMapping("/owned/plan-payments")
+    public ResponseEntity<Map<String, Object>> beginPlanPayment(@Valid @RequestBody PlanCheckoutRequest request) {
+        return ApiResponse.ok(restaurants.beginSubscriptionPayment(request.planId().toLowerCase(java.util.Locale.ROOT),
+                request.months()));
+    }
+
     @Operation(summary = "Update the owned restaurant",
             description = "Updates supplied profile fields in the authenticated owner's tenant scope.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -139,6 +172,18 @@ public class RestaurantController {
     @GetMapping("/bank-account")
     public ResponseEntity<Map<String, Object>> defaultBankAccount() {
         return bankResponse(restaurants.defaultBankAccount());
+    }
+
+    record BankLookupRequest(@NotNull @Pattern(regexp = "[0-9]{6}") String bankPin,
+                             @NotNull @Pattern(regexp = "[0-9]{6,19}") String accountNumber) {}
+
+    @PreAuthorize("hasRole('OWNER')")
+    @RateLimit(limit = 20, windowSeconds = 60)
+    @PostMapping("/bank-account/lookup")
+    public ResponseEntity<Map<String, Object>> lookupBankAccountName(@Valid @RequestBody BankLookupRequest request) {
+        String name = restaurants.lookupBankAccountName(request.bankPin(), request.accountNumber());
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(ApiResponse.body(HttpStatus.OK, "Success", Map.of("accountName", name)));
     }
 
     @Operation(summary = "Replace default bank account details for the owned restaurant",

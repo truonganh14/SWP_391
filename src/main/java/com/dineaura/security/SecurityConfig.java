@@ -50,13 +50,15 @@ public class SecurityConfig {
                         // WF4: API khach tai ban. Route can phien ban do GuestAuthInterceptor kiem tra token guest.
                         .requestMatchers("/api/customer/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/payments/casso/webhook").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/subscriptions/casso/webhook").permitAll()
                         // Socket.IO (long-polling + websocket): tu xac thuc bang auth.token trong SocketServer.
                         .requestMatchers("/socket.io/**").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
-                        .requestMatchers("/api/restaurants/bank-account").hasRole("OWNER")
-                        .requestMatchers(HttpMethod.POST, "/api/restaurants/").hasRole("OWNER")
+                        .requestMatchers("/api/restaurants/bank-account", "/api/restaurants/bank-account/lookup").hasRole("OWNER")
+                        .requestMatchers("/api/restaurants/owned/plan-payments").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.POST, "/api/restaurants/", "/api/restaurants/owned/trial").hasRole("OWNER")
                         .requestMatchers(HttpMethod.PUT, "/api/restaurants/").hasRole("OWNER")
-                        .requestMatchers(HttpMethod.GET, "/api/restaurants/owned").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.GET, "/api/restaurants/owned", "/api/restaurants/owned/plans").hasRole("OWNER")
                         .anyRequest().authenticated())
                 .exceptionHandling(e -> e
                         .authenticationEntryPoint((req, res, ex) ->
