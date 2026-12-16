@@ -1,6 +1,6 @@
 import {
   AlertTriangle, Building2, CalendarDays, CheckCircle2, Download, FileSpreadsheet,
-  Image as ImageIcon, LayoutGrid, LoaderCircle, Upload, Utensils, X,
+  Image as ImageIcon, Layers, LayoutGrid, LoaderCircle, Upload, Utensils, X,
 } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -28,7 +28,7 @@ interface Props {
   onNotice?: (message: string) => void;
 }
 
-type PreviewTab = "menu" | "rooms" | "branches";
+type PreviewTab = "menu" | "quotas" | "rooms" | "branches";
 
 const dateFormatter = new Intl.DateTimeFormat("vi-VN", { dateStyle: "full" });
 
@@ -153,7 +153,8 @@ export default function RestaurantImportPage({ token, restaurant, dashboardPath,
       const totalErrors =
         current.branches.reduce((acc, r) => acc + r.errors.length, 0)
         + current.roomsTables.reduce((acc, r) => acc + r.errors.length, 0)
-        + updatedItems.reduce((acc, r) => acc + r.errors.length, 0);
+        + updatedItems.reduce((acc, r) => acc + r.errors.length, 0)
+        + current.quotas.reduce((acc, r) => acc + r.errors.length, 0);
       return { ...current, menuItems: updatedItems, totalErrors };
     });
   }
@@ -198,7 +199,7 @@ export default function RestaurantImportPage({ token, restaurant, dashboardPath,
       });
       setSummary(result);
       onNotice?.(
-        `Đã nạp dữ liệu quán: ${result.branchesCreated} chi nhánh, ${result.roomsCreated} phòng, ${result.tablesCreated} bàn, ${result.menuItemsCreated} món ăn mới.`,
+        `Đã nạp dữ liệu quán: ${result.branchesCreated} chi nhánh, ${result.roomsCreated} phòng, ${result.tablesCreated} bàn, ${result.menuItemsCreated} món, ${result.quotasApplied} định mức suất.`,
       );
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -249,7 +250,7 @@ export default function RestaurantImportPage({ token, restaurant, dashboardPath,
             <button
               type="button"
               className="button seed-btn-primary"
-              disabled={importing || seed.totalErrors > 0 || (seed.branches.length + seed.roomsTables.length + seed.menuItems.length === 0)}
+              disabled={importing || seed.totalErrors > 0 || (seed.branches.length + seed.roomsTables.length + seed.menuItems.length + seed.quotas.length === 0)}
               onClick={() => void handleRunImport()}
             >
               {importing ? <LoaderCircle size={15} className="seed-spin" aria-hidden="true" /> : <Upload size={15} aria-hidden="true" />}
@@ -378,8 +379,8 @@ export default function RestaurantImportPage({ token, restaurant, dashboardPath,
                 <strong>+{summary.tablesCreated} mới ({summary.tablesSkipped} bỏ qua)</strong>
               </div>
               <div className="seed-summary-item">
-                <span>Thực đơn</span>
-                <strong>+{summary.menuItemsCreated} món ({summary.imagesUploaded} ảnh đã tải lên)</strong>
+                <span>Thực đơn &amp; Định mức</span>
+                <strong>+{summary.menuItemsCreated} món · {summary.quotasApplied} định mức ({summary.imagesUploaded} ảnh)</strong>
               </div>
             </div>
 
@@ -436,12 +437,12 @@ export default function RestaurantImportPage({ token, restaurant, dashboardPath,
               <strong>{seed.roomsTables.length}</strong>
             </div>
             <div className="seed-stat">
-              <span>Danh mục món</span>
-              <strong>{seed.categories.length}</strong>
+              <span>Món ăn ({seed.categories.length} nhóm)</span>
+              <strong>{seed.menuItems.length}</strong>
             </div>
             <div className="seed-stat">
-              <span>Món ăn</span>
-              <strong>{seed.menuItems.length}</strong>
+              <span>Định mức suất</span>
+              <strong>{seed.quotas.length}</strong>
             </div>
           </div>
 
@@ -480,6 +481,15 @@ export default function RestaurantImportPage({ token, restaurant, dashboardPath,
                 onClick={() => setActiveTab("menu")}
               >
                 <Utensils size={14} /> Thực đơn ({seed.menuItems.length})
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={activeTab === "quotas"}
+                className={`seed-tab${activeTab === "quotas" ? " active" : ""}`}
+                onClick={() => setActiveTab("quotas")}
+              >
+                <Layers size={14} /> Định mức suất ({seed.quotas.length})
               </button>
               <button
                 type="button"
@@ -612,6 +622,49 @@ export default function RestaurantImportPage({ token, restaurant, dashboardPath,
                       </tr>
                     );
                   })}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {activeTab === "quotas" && (
+            <div className="seed-table-wrap">
+              <table className="seed-table">
+                <thead>
+                  <tr>
+                    <th>Dòng</th>
+                    <th>Chi nhánh</th>
+                    <th>Tên món</th>
+                    <th>Suất / Ngày</th>
+                    <th>Suất / Tuần</th>
+                    <th>Suất / Tháng</th>
+                    <th>Giá chi nhánh</th>
+                    <th>Trạng thái</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {seed.quotas.length === 0 ? (
+                    <tr><td colSpan={8} style={{ textAlign: "center", color: "var(--muted)" }}>Chưa có dữ liệu định mức trong sheet Dinh_Muc_Suat.</td></tr>
+                  ) : seed.quotas.map((row) => (
+                    <tr key={row.id}>
+                      <td>{row.rowNumber}</td>
+                      <td><strong>{row.branchName || "—"}</strong></td>
+                      <td>{row.menuItemName || "—"}</td>
+                      <td>{row.dailyQuota != null ? `${row.dailyQuota} suất` : "Không giới hạn"}</td>
+                      <td>{row.weeklyQuota != null ? `${row.weeklyQuota} suất` : "Không giới hạn"}</td>
+                      <td>{row.monthlyQuota != null ? `${row.monthlyQuota} suất` : "Không giới hạn"}</td>
+                      <td>{row.customPrice != null ? formatCurrency(row.customPrice, currency) : "Theo giá gốc"}</td>
+                      <td>
+                        {row.errors.length === 0 ? (
+                          <span className="seed-pill seed-pill-ok">Hợp lệ</span>
+                        ) : (
+                          <span className="seed-pill seed-pill-err" title={row.errors.join(" ")}>
+                            {row.errors[0]}
+                          </span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>

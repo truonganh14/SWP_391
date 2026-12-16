@@ -10,6 +10,7 @@ import {
 import type {
   BranchMenuFilter,
   BranchMenuItemView,
+  BranchMenuQuotaPayload,
   DefaultMenuFilter,
   DefaultMenuItem,
   DefaultMenuPayload,
@@ -31,6 +32,7 @@ export {
 export type {
   BranchMenuFilter,
   BranchMenuItemView,
+  BranchMenuQuotaPayload,
   DefaultMenuFilter,
   DefaultMenuItem,
   DefaultMenuPayload,
@@ -213,6 +215,27 @@ export const menuService = {
       `/api/branches/${encodeURIComponent(branchId)}/menu/${encodeURIComponent(menuItemId)}/sold-out`,
       token,
       { method: "PUT", body: { isSoldOut } },
+    );
+  },
+
+  async assignBranchMenuItem(token: string, branchId: string, menuItemId: string, customPrice: number): Promise<void> {
+    await requestJson<unknown>(
+      `/api/branches/${encodeURIComponent(branchId)}/menu/${encodeURIComponent(menuItemId)}`,
+      token,
+      { method: "POST", body: { customPrice } },
+    );
+  },
+
+  async updateBranchQuota(
+    token: string,
+    branchId: string,
+    menuItemId: string,
+    payload: BranchMenuQuotaPayload,
+  ): Promise<void> {
+    await requestJson<unknown>(
+      `/api/branches/${encodeURIComponent(branchId)}/menu/${encodeURIComponent(menuItemId)}/quota`,
+      token,
+      { method: "PUT", body: payload },
     );
   },
 

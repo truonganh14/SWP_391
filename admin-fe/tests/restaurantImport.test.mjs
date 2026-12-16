@@ -71,7 +71,7 @@ test("parses the bundled dineaura-restaurant-seed-template.xlsx cleanly with zer
   const raw = await readFile(templateUrl);
   const workbook = await parseXlsxBuffer(new Uint8Array(raw.buffer, raw.byteOffset, raw.byteLength));
 
-  assert.deepEqual([...workbook.sheetNames], ["Chi_Nhanh", "Phong_Ban", "Thuc_Don", "Huong_Dan"]);
+  assert.deepEqual([...workbook.sheetNames], ["Chi_Nhanh", "Phong_Ban", "Thuc_Don", "Dinh_Muc_Suat", "Huong_Dan"]);
 
   const seed = parseRestaurantWorkbook(workbook);
   assert.equal(seed.totalErrors, 0);
@@ -79,7 +79,11 @@ test("parses the bundled dineaura-restaurant-seed-template.xlsx cleanly with zer
   assert.equal(seed.branches.length, 2);
   assert.equal(seed.roomsTables.length, 14);
   assert.equal(seed.menuItems.length, 15);
+  assert.equal(seed.quotas.length, 24);
   assert.equal(seed.categories.length, 5);
+  assert.equal(seed.quotas[0].dailyQuota, 40);
+  assert.equal(seed.quotas[0].weeklyQuota, 240);
+  assert.equal(seed.quotas[0].monthlyQuota, 900);
 
   const pho = seed.menuItems[0];
   assert.equal(pho.categoryName, "Món chính");
@@ -99,7 +103,7 @@ test("parses the bundled dineaura-restaurant-seed-template.xlsx cleanly with zer
 test("flags invalid prices, duplicate menu items, invalid image URLs, and invalid table capacities", async () => {
   const { parseRestaurantWorkbook } = await load();
   const seed = parseRestaurantWorkbook({
-    sheetNames: ["Chi_Nhanh", "Phong_Ban", "Thuc_Don"],
+    sheetNames: ["Chi_Nhanh", "Phong_Ban", "Thuc_Don", "Dinh_Muc_Suat"],
     sheets: {
       Chi_Nhanh: [
         ["ten_chi_nhanh", "dia_chi", "so_dien_thoai", "gio_mo_cua", "gio_dong_cua"],
@@ -114,13 +118,18 @@ test("flags invalid prices, duplicate menu items, invalid image URLs, and invali
         ["Món chính", "Phở bò", "-1000", "Mô tả", "", "", "Không", "10", "not-a-url"],
         ["Món chính", "Phở bò", "50000", "Trùng tên", "", "", "Không", "120", "https://example.com/pho.jpg"],
       ],
+      Dinh_Muc_Suat: [
+        ["ten_chi_nhanh", "ten_mon", "suat_ngay", "suat_tuan", "suat_thang", "gia_chi_nhanh"],
+        ["Cơ sở 1", "Phở bò", "50", "20", "100", "75000"],
+      ],
     },
   });
 
   assert.equal(seed.roomsTables[0].errors.length, 1);
   assert.equal(seed.menuItems[0].errors.length, 2); // price <= 0 & invalid url
   assert.equal(seed.menuItems[1].errors.length, 2); // duplicate name & tax > 100
-  assert.equal(seed.totalErrors, 5);
+  assert.equal(seed.quotas[0].errors.length, 1); // daily > weekly
+  assert.equal(seed.totalErrors, 6);
 });
 
 function buildStoredZip(files) {

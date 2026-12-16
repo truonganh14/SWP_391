@@ -24,6 +24,7 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 | PUT / DELETE | `/api/branches/{branchId}/menu/{id}/price` | O, M | Đặt / bỏ giá riêng chi nhánh |
 | PUT | `/api/branches/{branchId}/menu/{id}/hidden` | O, M, K | Ẩn / hiện món tại chi nhánh |
 | PUT | `/api/branches/{branchId}/menu/{id}/sold-out` | O, M, K | Báo hết món trong ngày (phát `menuItem:soldOut`) |
+| PUT | `/api/branches/{branchId}/menu/{id}/quota` | O, M | Đặt / xóa định mức suất bán theo ngày, tuần, tháng cho món tại chi nhánh |
 | GET | `/api/branches/{branchId}/menu/top-items`, `/api/menu/top-items` | O, M | Món bán chạy |
 
 - **BR3-1 [U]:** THE giá hiệu lực của món tại chi nhánh SHALL là giá riêng chi nhánh nếu có (> 0), ngược lại là giá gốc.
@@ -37,6 +38,8 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 - **BR3-9 [E]:** WHEN khách đặt món, THE hệ thống SHALL chụp lại tên, giá hiệu lực và thuế suất vào món trong đơn (INV-3).
 - **BR3-10 [U]:** THE báo cáo món bán chạy SHALL xếp theo số lượng giảm dần và bỏ qua món đã huỷ.
 - **BR3-11 [X]:** IF khoảng ngày báo cáo sai định dạng hoặc ngày bắt đầu sau ngày kết thúc, THEN THE hệ thống SHALL trả 400.
+- **BR3-12 [U]:** THE định mức suất bán (`dailyQuota`, `weeklyQuota`, `monthlyQuota`) nếu khai báo SHALL là số nguyên dương và thoả mãn `ngày ≤ tuần ≤ tháng`; vi phạm trả `400 INVALID_MENU_QUOTA`.
+- **BR3-13 [E]:** WHEN tổng số suất đã đặt (không tính món `cancelled`) chạm định mức ngày, tuần hoặc tháng (`remainingServings == 0`), THE hệ thống SHALL tự ẩn món khỏi menu khách và phát `menuItem:soldOut` (`hidden: true`); IF khách thêm giỏ/đặt vượt số suất còn lại, THEN THE hệ thống SHALL trả `400 MENU_ITEM_INSUFFICIENT_STOCK`; WHEN huỷ món làm số suất còn lại > 0, THE hệ thống SHALL tự hiện lại món (nếu không bị ẩn thủ công).
 
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
 
@@ -60,6 +63,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR3-7, BR3-8 | `menu/SoldOutOrderBlockingTest` (5 test: giữ món hết trên menu khách, chặn thêm giỏ hàng, chặn đặt đơn và kiểm `checkOrderableItem` trả `MENU_ITEM_SOLD_OUT`) |
 | BR3-9 | `order/OrderRulesTest#orderTotalSkipsCancelledItemsAndAddsTax` (tính từ ảnh chụp giá) |
 | BR3-10, BR3-11 | `menu/MenuAnalyticsServiceTest` (3 test) |
+| BR3-12, BR3-13 | `menu/MenuQuotaServiceTest` (4 test) |
 
 ## 4. Lịch sử
 

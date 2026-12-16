@@ -136,6 +136,44 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
     }
 
     @Override
+    public BranchMenuItem updateQuota(String branchId, String defaultMenuItemId,
+                                      Integer dailyQuota, Integer weeklyQuota, Integer monthlyQuota) {
+        requireValidQuota(dailyQuota, weeklyQuota, monthlyQuota);
+        Branch branch = tenantService.requireBranch(Ids.require(branchId, "branchId"));
+        DefaultMenuItem defaultItem = requireOwnedItem(defaultMenuItemId, branch.getRestaurantId());
+
+        BranchMenuItem saved;
+        try (var lease = mutations.acquire(branch.getRestaurantId())) {
+            BranchMenuItem branchItem = requireAssignedItem(branch, defaultItem);
+            branchItem.setDailyQuota(dailyQuota);
+            branchItem.setWeeklyQuota(weeklyQuota);
+            branchItem.setMonthlyQuota(monthlyQuota);
+            lease.checkpoint();
+            saved = branchMenuItemRepository.save(branchItem);
+        }
+        realtimePublisher.publishMenuStatusChange(
+                branch.getRestaurantId(), branch.getId(), defaultItem, null, Boolean.TRUE.equals(saved.getHidden()));
+        return saved;
+    }
+
+    private static void requireValidQuota(Integer dailyQuota, Integer weeklyQuota, Integer monthlyQuota) {
+        if ((dailyQuota != null && dailyQuota <= 0)
+                || (weeklyQuota != null && weeklyQuota <= 0)
+                || (monthlyQuota != null && monthlyQuota <= 0)) {
+            throw ApiException.badRequest("INVALID_MENU_QUOTA", "Định mức suất bán phải là số nguyên lớn hơn 0.");
+        }
+        if (dailyQuota != null && weeklyQuota != null && dailyQuota > weeklyQuota) {
+            throw ApiException.badRequest("INVALID_MENU_QUOTA", "Định mức ngày không được lớn hơn định mức tuần.");
+        }
+        if (weeklyQuota != null && monthlyQuota != null && weeklyQuota > monthlyQuota) {
+            throw ApiException.badRequest("INVALID_MENU_QUOTA", "Định mức tuần không được lớn hơn định mức tháng.");
+        }
+        if (dailyQuota != null && monthlyQuota != null && dailyQuota > monthlyQuota) {
+            throw ApiException.badRequest("INVALID_MENU_QUOTA", "Định mức ngày không được lớn hơn định mức tháng.");
+        }
+    }
+
+    @Override
     public BranchMenuItemSoldOut updateSoldOut(String branchId, String defaultMenuItemId, boolean isSoldOut) {
         Branch branch = requireBranchWithKitchen(branchId);
         DefaultMenuItem defaultItem = requireOwnedItem(defaultMenuItemId, branch.getRestaurantId());

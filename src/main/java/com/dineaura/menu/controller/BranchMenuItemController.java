@@ -4,6 +4,7 @@ import com.dineaura.common.ApiResponse;
 import com.dineaura.common.Ids;
 import com.dineaura.menu.dto.BranchMenuHiddenRequest;
 import com.dineaura.menu.dto.BranchMenuPriceRequest;
+import com.dineaura.menu.dto.BranchMenuQuotaRequest;
 import com.dineaura.menu.dto.BranchMenuSoldOutRequest;
 import com.dineaura.menu.dto.MenuFilter;
 import com.dineaura.menu.service.BranchMenuItemService;
@@ -102,5 +103,16 @@ public class BranchMenuItemController {
                                                              @Valid @RequestBody BranchMenuSoldOutRequest req) {
         var updated = branchMenuItemService.updateSoldOut(branchId, defaultMenuItemId, req.isSoldOut());
         return ApiResponse.ok(updated, "Menu item sold-out status updated");
+    }
+
+    @Operation(summary = "Set daily/weekly/monthly serving quota for a branch menu item")
+    @PutMapping("/{defaultMenuItemId}/quota")
+    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    public ResponseEntity<Map<String, Object>> updateQuota(@PathVariable String branchId,
+                                                           @PathVariable String defaultMenuItemId,
+                                                           @Valid @RequestBody BranchMenuQuotaRequest req) {
+        var updated = branchMenuItemService.updateQuota(
+                branchId, defaultMenuItemId, req.dailyQuota(), req.weeklyQuota(), req.monthlyQuota());
+        return ApiResponse.ok(updated, "Branch menu serving quota updated");
     }
 }

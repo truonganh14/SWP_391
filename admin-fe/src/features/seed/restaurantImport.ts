@@ -47,10 +47,23 @@ export interface ImportMenuItemRow {
   errors: string[];
 }
 
+export interface ImportQuotaRow {
+  id: string;
+  rowNumber: number;
+  branchName: string;
+  menuItemName: string;
+  dailyQuota: number | null;
+  weeklyQuota: number | null;
+  monthlyQuota: number | null;
+  customPrice: number | null;
+  errors: string[];
+}
+
 export interface ParsedRestaurantSeed {
   branches: ImportBranchRow[];
   roomsTables: ImportRoomTableRow[];
   menuItems: ImportMenuItemRow[];
+  quotas: ImportQuotaRow[];
   categories: string[];
   embeddedImagesCount: number;
   warnings: string[];
@@ -68,6 +81,7 @@ export interface ImportSummary {
   categoriesReused: number;
   menuItemsCreated: number;
   menuItemsSkipped: number;
+  quotasApplied: number;
   imagesUploaded: number;
   warnings: string[];
   failures: string[];
@@ -200,9 +214,10 @@ export function parseRestaurantWorkbook(workbook: ParsedWorkbook): ParsedRestaur
   const branchSheet = findSheet(workbook, ["Chi_Nhanh", "Chi nhanh", "ChiNhanh", "Branches", "Branch"]);
   const roomSheet = findSheet(workbook, ["Phong_Ban", "Phong ban", "PhongBan", "Rooms_Tables", "Tables", "Rooms"]);
   const menuSheet = findSheet(workbook, ["Thuc_Don", "Thuc don", "ThucDon", "Menu", "Menu_Items", "Mon_An"]);
+  const quotaSheet = findSheet(workbook, ["Dinh_Muc_Suat", "Dinh muc suat", "DinhMucSuat", "Dinh_Muc_Nguyen_Lieu", "Nguyen_Lieu", "Quotas", "Quota"]);
 
-  if (!branchSheet && !roomSheet && !menuSheet) {
-    warnings.push("Không tìm thấy sheet chuẩn (Chi_Nhanh, Phong_Ban, Thuc_Don). Vui lòng dùng đúng file Excel mẫu.");
+  if (!branchSheet && !roomSheet && !menuSheet && !quotaSheet) {
+    warnings.push("Không tìm thấy sheet chuẩn (Chi_Nhanh, Phong_Ban, Thuc_Don, Dinh_Muc_Suat). Vui lòng dùng đúng file Excel mẫu.");
   }
 
   // 1. Parse branches
@@ -344,15 +359,80 @@ export function parseRestaurantWorkbook(workbook: ParsedWorkbook): ParsedRestaur
     }
   }
 
+  // 4. Parse serving quotas by branch + dish (day / week / month)
+  const quotas: ImportQuotaRow[] = [];
+  const seenQuotas = new Set<string>();
+  if (quotaSheet && quotaSheet.rows.length > 1) {
+    const headers = indexHeaders(quotaSheet.rows[0]);
+    for (let i = 1; i < quotaSheet.rows.length; i++) {
+      const row = quotaSheet.rows[i];
+      const rowNumber = quotaSheet.rowNumbers[i] ?? i + 1;
+      const branchName = readCol(row, headers, ["ten_chi_nhanh", "chi_nhanh", "branch_name"]);
+      const menuItemName = readCol(row, headers, ["ten_mon", "mon_an", "menu_item", "item_name"]);
+      const dailyRaw = readCol(row, headers, ["suat_ngay", "ngay", "daily_quota", "dinh_muc_ngay"]);
+      const weeklyRaw = readCol(row, headers, ["suat_tuan", "tuan", "weekly_quota", "dinh_muc_tuan"]);
+      const monthlyRaw = readCol(row, headers, ["suat_thang", "thang", "monthly_quota", "dinh_muc_thang"]);
+      const priceRaw = readCol(row, headers, ["gia_chi_nhanh", "custom_price", "gia_ban"]);
+      if (!branchName && !menuItemName && !dailyRaw && !weeklyRaw && !monthlyRaw && !priceRaw) continue;
+
+      const parseOptInt = (raw: string): number | null => {
+        if (!raw) return null;
+        const n = parseNumber(raw);
+        return Number.isInteger(n) && n > 0 ? n : Number.NaN;
+      };
+      const dailyQuota = parseOptInt(dailyRaw);
+      const weeklyQuota = parseOptInt(weeklyRaw);
+      const monthlyQuota = parseOptInt(monthlyRaw);
+      const customPrice = priceRaw ? Math.round(parseNumber(priceRaw)) : null;
+
+      const errors: string[] = [];
+      if (!branchName) errors.push("Thiếu tên chi nhánh.");
+      if (!menuItemName) errors.push("Thiếu tên món ăn.");
+      if (dailyQuota != null && !Number.isFinite(dailyQuota)) errors.push("Suất ngày phải là số nguyên > 0.");
+      if (weeklyQuota != null && !Number.isFinite(weeklyQuota)) errors.push("Suất tuần phải là số nguyên > 0.");
+      if (monthlyQuota != null && !Number.isFinite(monthlyQuota)) errors.push("Suất tháng phải là số nguyên > 0.");
+      if (customPrice != null && (!Number.isFinite(customPrice) || customPrice <= 0)) errors.push("Giá chi nhánh phải > 0.");
+      if (dailyQuota != null && Number.isFinite(dailyQuota) && weeklyQuota != null && Number.isFinite(weeklyQuota) && dailyQuota > weeklyQuota) {
+        errors.push("Suất ngày không được lớn hơn suất tuần.");
+      }
+      if (weeklyQuota != null && Number.isFinite(weeklyQuota) && monthlyQuota != null && Number.isFinite(monthlyQuota) && weeklyQuota > monthlyQuota) {
+        errors.push("Suất tuần không được lớn hơn suất tháng.");
+      }
+      if (dailyQuota != null && Number.isFinite(dailyQuota) && monthlyQuota != null && Number.isFinite(monthlyQuota) && dailyQuota > monthlyQuota) {
+        errors.push("Suất ngày không được lớn hơn suất tháng.");
+      }
+
+      const dupKey = `${normalizeName(branchName)}|${normalizeName(menuItemName)}`;
+      if (branchName && menuItemName) {
+        if (seenQuotas.has(dupKey)) errors.push("Trùng định mức món trong cùng chi nhánh.");
+        else seenQuotas.add(dupKey);
+      }
+
+      quotas.push({
+        id: `quota-${i}`,
+        rowNumber,
+        branchName,
+        menuItemName,
+        dailyQuota: dailyQuota != null && Number.isFinite(dailyQuota) ? dailyQuota : null,
+        weeklyQuota: weeklyQuota != null && Number.isFinite(weeklyQuota) ? weeklyQuota : null,
+        monthlyQuota: monthlyQuota != null && Number.isFinite(monthlyQuota) ? monthlyQuota : null,
+        customPrice: customPrice != null && Number.isFinite(customPrice) ? customPrice : null,
+        errors,
+      });
+    }
+  }
+
   const totalErrors =
     branches.reduce((acc, row) => acc + row.errors.length, 0)
     + roomsTables.reduce((acc, row) => acc + row.errors.length, 0)
-    + menuItems.reduce((acc, row) => acc + row.errors.length, 0);
+    + menuItems.reduce((acc, row) => acc + row.errors.length, 0)
+    + quotas.reduce((acc, row) => acc + row.errors.length, 0);
 
   return {
     branches,
     roomsTables,
     menuItems,
+    quotas,
     categories: [...categorySet.values()],
     embeddedImagesCount,
     warnings,
@@ -385,6 +465,7 @@ export async function executeRestaurantImport(params: {
     categoriesReused: 0,
     menuItemsCreated: 0,
     menuItemsSkipped: 0,
+    quotasApplied: 0,
     imagesUploaded: 0,
     warnings: [],
     failures: [],
@@ -392,7 +473,7 @@ export async function executeRestaurantImport(params: {
 
   const totalUnits = Math.max(
     1,
-    seed.branches.length + seed.roomsTables.length + seed.categories.length + seed.menuItems.length,
+    seed.branches.length + seed.roomsTables.length + seed.categories.length + seed.menuItems.length + seed.quotas.length,
   );
   let completed = 0;
   const tick = (step: string, delta = 1) => {
@@ -552,17 +633,21 @@ export async function executeRestaurantImport(params: {
   }
 
   // 4. Sync default menu items
-  const existingItems = new Set<string>();
+  const existingItemByKey = new Map<string, { id: string; basePrice: number }>();
   const firstPage = await menuService.listDefaultMenuItems(token, { page: 1, limit: 100 }, signal);
-  for (const item of firstPage.items) existingItems.add(normalizeName(item.name));
+  for (const item of firstPage.items) {
+    existingItemByKey.set(normalizeName(item.name), { id: item._id || item.id || "", basePrice: item.basePrice });
+  }
   for (let p = 2; p <= (firstPage.pagination?.totalPages ?? 1); p++) {
     const next = await menuService.listDefaultMenuItems(token, { page: p, limit: 100 }, signal);
-    for (const item of next.items) existingItems.add(normalizeName(item.name));
+    for (const item of next.items) {
+      existingItemByKey.set(normalizeName(item.name), { id: item._id || item.id || "", basePrice: item.basePrice });
+    }
   }
 
   for (const item of seed.menuItems) {
     const key = normalizeName(item.name);
-    if (existingItems.has(key)) {
+    if (existingItemByKey.has(key)) {
       summary.menuItemsSkipped += 1;
       tick(`Bỏ qua món đã tồn tại "${item.name}"`);
       continue;
@@ -591,7 +676,7 @@ export async function executeRestaurantImport(params: {
     }
 
     try {
-      await menuService.createDefaultMenuItem(token, {
+      const created = await menuService.createDefaultMenuItem(token, {
         name: item.name,
         categoryId,
         basePrice: item.basePrice,
@@ -602,7 +687,7 @@ export async function executeRestaurantImport(params: {
         customTaxRate: item.customTaxRate,
         images,
       });
-      existingItems.add(key);
+      existingItemByKey.set(key, { id: created._id || created.id || "", basePrice: created.basePrice });
       summary.menuItemsCreated += 1;
       tick(`Đã nạp món "${item.name}"`);
     } catch (failure) {
@@ -610,6 +695,53 @@ export async function executeRestaurantImport(params: {
         `Món "${item.name}" (dòng ${item.rowNumber}): ${failure instanceof Error ? failure.message : "Không thể tạo món."}`,
       );
       tick(`Lỗi món "${item.name}"`);
+    }
+  }
+
+  // 5. Assign branch menu items & apply daily/weekly/monthly serving quotas
+  const assignedByBranch = new Map<string, Set<string>>();
+  for (const row of seed.quotas) {
+    const targetBranch = branchByKey.get(normalizeName(row.branchName))
+      ?? (fallbackToExistingBranch ? [...branchByKey.values()][0] : undefined);
+    if (!targetBranch) {
+      summary.failures.push(`Định mức dòng ${row.rowNumber}: không tìm thấy chi nhánh "${row.branchName}".`);
+      tick(`Bỏ qua định mức "${row.menuItemName}"`);
+      continue;
+    }
+    const itemRef = existingItemByKey.get(normalizeName(row.menuItemName));
+    if (!itemRef || !itemRef.id) {
+      summary.failures.push(`Định mức dòng ${row.rowNumber}: không tìm thấy món "${row.menuItemName}" trong thực đơn gốc.`);
+      tick(`Bỏ qua định mức "${row.menuItemName}"`);
+      continue;
+    }
+
+    let assignedSet = assignedByBranch.get(targetBranch.id);
+    if (!assignedSet) {
+      const currentBranchMenu = await menuService.listBranchMenu(token, targetBranch.id, {}, signal);
+      assignedSet = new Set(currentBranchMenu.map((m) => m._id));
+      assignedByBranch.set(targetBranch.id, assignedSet);
+    }
+
+    const effectivePrice = row.customPrice ?? itemRef.basePrice;
+    try {
+      if (!assignedSet.has(itemRef.id)) {
+        await menuService.assignBranchMenuItem(token, targetBranch.id, itemRef.id, effectivePrice);
+        assignedSet.add(itemRef.id);
+      } else if (row.customPrice != null) {
+        await menuService.updateBranchPrice(token, targetBranch.id, itemRef.id, row.customPrice);
+      }
+      await menuService.updateBranchQuota(token, targetBranch.id, itemRef.id, {
+        dailyQuota: row.dailyQuota,
+        weeklyQuota: row.weeklyQuota,
+        monthlyQuota: row.monthlyQuota,
+      });
+      summary.quotasApplied += 1;
+      tick(`Đã nạp định mức "${row.menuItemName}" (${targetBranch.name})`);
+    } catch (failure) {
+      summary.failures.push(
+        `Định mức "${row.menuItemName}" tại "${targetBranch.name}" (dòng ${row.rowNumber}): ${failure instanceof Error ? failure.message : "Không thể cập nhật định mức."}`,
+      );
+      tick(`Lỗi định mức "${row.menuItemName}"`);
     }
   }
 

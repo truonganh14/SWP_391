@@ -39,8 +39,22 @@ export interface BranchMenuItemView {
   branchMenuItemId?: string | null;
   hidden: boolean;
   isSoldOut: boolean;
+  dailyQuota?: number | null;
+  weeklyQuota?: number | null;
+  monthlyQuota?: number | null;
+  soldToday?: number;
+  soldThisWeek?: number;
+  soldThisMonth?: number;
+  remainingServings?: number | null;
+  quotaExhausted?: boolean;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface BranchMenuQuotaPayload {
+  dailyQuota: number | null;
+  weeklyQuota: number | null;
+  monthlyQuota: number | null;
 }
 
 export interface DefaultMenuFilter {

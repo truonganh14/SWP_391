@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { MenuApiError, menuService, menuSocketUrl } from "../menuService";
-import type { BranchMenuFilter, BranchMenuItemView, MenuCategory } from "../types";
+import type { BranchMenuFilter, BranchMenuItemView, BranchMenuQuotaPayload, MenuCategory } from "../types";
 
 interface UseBranchMenuParams {
   token: string;
@@ -129,6 +129,13 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
       item.isSoldOut ? `Đã mở bán lại "${item.name}".` : `Đã báo hết món "${item.name}" trong ngày.`,
     );
 
+  const updateQuota = (menuItemId: string, payload: BranchMenuQuotaPayload) =>
+    runMutation(
+      menuItemId,
+      () => menuService.updateBranchQuota(token, branchId, menuItemId, payload),
+      "Đã cập nhật định mức suất bán (ngày/tuần/tháng).",
+    );
+
   const refresh = () => {
     void Promise.all([loadCategories(), loadItems()]);
   };
@@ -147,5 +154,6 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
     resetPrice,
     toggleHidden,
     toggleSoldOut,
+    updateQuota,
   };
 }

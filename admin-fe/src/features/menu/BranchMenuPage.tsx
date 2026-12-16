@@ -20,6 +20,7 @@ export default function BranchMenuPage() {
     resetPrice,
     toggleHidden,
     toggleSoldOut,
+    updateQuota,
   } = useBranchMenu({
     token,
     branchId,
@@ -103,6 +104,7 @@ export default function BranchMenuPage() {
           onResetPrice={resetPrice}
           onToggleHidden={toggleHidden}
           onToggleSoldOut={toggleSoldOut}
+          onUpdateQuota={updateQuota}
         />
       )}
     </section>
