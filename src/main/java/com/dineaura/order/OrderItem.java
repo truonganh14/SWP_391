@@ -32,6 +32,13 @@ public class OrderItem extends BaseDocument {
     private Instant receivedAt;
     private Boolean isSeed;
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String stockPendingBranch;
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String stockPendingBy;
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private java.util.Map<String, java.math.BigDecimal> stockPlan;
+
     /** Chan sua/huy/xoa mon da vao bep (dung chung cho khach va nhan vien). */
     public void requireEditable() {
         if (!OrderItemStatus.editable(status)) {

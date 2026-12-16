@@ -1,0 +1,320 @@
+package com.dineaura.inventory;
+
+import com.dineaura.activity.AuditLogWriter;
+import com.dineaura.branch.Branch;
+import com.dineaura.common.ApiException;
+import com.dineaura.common.tenant.TenantService;
+import com.dineaura.menu.DefaultMenuItemRepository;
+import com.dineaura.menu.service.BranchMenuItemService;
+import com.dineaura.order.OrderItem;
+import com.dineaura.security.AuthUser;
+import com.dineaura.tasknotif.TaskNotifService;
+import com.dineaura.user.Role;
+import com.mongodb.client.MongoClient;
+import com.mongodb.client.MongoClients;
+import org.bson.Document;
+import org.bson.types.ObjectId;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.data.mongodb.MongoTransactionManager;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.transaction.TransactionStatus;
+
+import java.math.BigDecimal;
+import java.net.ServerSocket;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+
+@EnabledIfEnvironmentVariable(named = "DINEAURA_TEST_MONGOD", matches = ".+")
+class InventoryIntegrationTest {
+    private static Process server;
+    private static String mongoHost;
+    private static MongoClient client;
+    private static MongoTemplate db;
+    private static MongoTransactionManager transactions;
+    private final TenantService tenant = mock(TenantService.class);
+    private final String restaurant = new ObjectId().toHexString();
+    private final AuthUser user = new AuthUser("test", "", "", Role.OWNER, restaurant, null);
+    private final Branch branch = new Branch();
+    private CatalogService catalog;
+    private StockLedger ledger;
+    private TicketService tickets;
+    private Ingredient item;
+
+    @TempDir(cleanup = org.junit.jupiter.api.io.CleanupMode.NEVER)
+    static Path data;
+
+    @BeforeAll
+    static void start() throws Exception {
+        int port;
+        try (ServerSocket socket = new ServerSocket(0)) {
+            port = socket.getLocalPort();
+        }
+        String host = "127.0.0.1:" + port;
+        mongoHost = host;
+        server = new ProcessBuilder(System.getenv("DINEAURA_TEST_MONGOD"), "--dbpath", data.toString(),
+                "--bind_ip", "127.0.0.1", "--port", Integer.toString(port), "--replSet", "stockTest")
+                .redirectErrorStream(true).redirectOutput(data.resolve("mongo.log").toFile()).start();
+        client = MongoClients.create("mongodb://" + host + "/?directConnection=true");
+        Document member = new Document("_id", 0).append("host", host);
+        Document config = new Document("_id", "stockTest").append("members", List.of(member));
+        var admin = client.getDatabase("admin");
+        admin.runCommand(new Document("replSetInitiate", config));
+        for (int i = 0; i < 100; i++) {
+            if (admin.runCommand(new Document("hello", 1)).getBoolean("isWritablePrimary")) break;
+            Thread.sleep(100);
+        }
+        db = new MongoTemplate(client, "inventory_test");
+        transactions = new MongoTransactionManager(db.getMongoDatabaseFactory());
+    }
+
+    @AfterAll
+    static void stop() throws Exception {
+        if (client != null) client.close();
+        if (server != null) server.destroyForcibly().waitFor(10, TimeUnit.SECONDS);
+    }
+
+    @BeforeEach
+    void setup() {
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(user, "", List.of()));
+        branch.setRestaurantId(restaurant);
+        db.insert(branch);
+        when(tenant.getCurrentRestaurantId()).thenReturn(restaurant);
+        when(tenant.requireBranchForUser(user, branch.getId())).thenReturn(branch);
+        catalog = new CatalogService(db, tenant, mock(DefaultMenuItemRepository.class));
+        ledger = new StockLedger(db, tenant, mock(AuditLogWriter.class), mock(ApplicationEventPublisher.class));
+        tickets = new TicketService(db, ledger, tenant, catalog);
+        Ingredient input = new Ingredient();
+        input.name = "Bột";
+        input.baseUnit = "g";
+        input.purchaseUnit = "kg";
+        input.purchaseFactor = BigDecimal.valueOf(1000);
+        input.minStock = BigDecimal.TEN;
+        item = catalog.saveIngredient(null, input);
+    }
+
+    @AfterEach
+    void clear() {
+        SecurityContextHolder.clearContext();
+        org.springframework.web.context.request.RequestContextHolder.resetRequestAttributes();
+    }
+
+    private Ticket input(int quantity, long price) {
+        Line line = new Line();
+        line.ingredientId = item.id;
+        line.quantity = BigDecimal.valueOf(quantity);
+        line.unitPrice = price;
+        Ticket ticket = new Ticket();
+        ticket.lines = List.of(line);
+        return ticket;
+    }
+
+    @Test
+    void openingImportAndCookingReconcile() {
+        String id = branch.getId();
+        tickets.opening(id, input(1000, 10));
+        Supplier supplier = new Supplier();
+        supplier.name = "Supplier";
+        Ticket receipt = input(1, 20000);
+        receipt.supplierId = catalog.saveSupplier(null, supplier).id;
+        String ref = tickets.receipt(id, null, receipt).id;
+        TransactionStatus tx = transactions.getTransaction(null);
+        tickets.finishReceipt(id, ref, true);
+        transactions.commit(tx);
+        assertThat(ledger.balance(branch, item.id).avgCost).isEqualTo(15);
+        assertThatThrownBy(() -> tickets.finishReceipt(id, ref, true)).isInstanceOf(ApiException.class);
+        Recipe recipe = new Recipe();
+        recipe.restaurantId = restaurant;
+        recipe.menuItemId = "dish";
+        recipe.lines = input(100, 0).lines;
+        db.insert(recipe);
+        OrderItem order = new OrderItem();
+        order.setId(new ObjectId().toHexString());
+        order.setMenuItemId("dish");
+        order.setQuantity(2);
+        InventoryService service = new InventoryService(db, ledger, tenant, mock(BranchMenuItemService.class),
+                mock(TaskNotifService.class));
+        service.consumeFor(branch, order);
+        service.consumeFor(branch, order);
+        assertThat(service.servings(branch, recipe)).isEqualTo(18);
+        BigDecimal sum = BigDecimal.ZERO;
+        for (Movement movement : db.findAll(Movement.class)) {
+            if (id.equals(movement.branchId)) sum = sum.add(movement.quantity);
+        }
+        assertThat(sum).isEqualByComparingTo("1800");
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo(sum);
+    }
+
+    @Test
+    void ownerCanRecordOpeningAndReadStockThroughHttp() throws Exception {
+        String uri = "mongodb://" + mongoHost + "/inventory_test?replicaSet=stockTest";
+        var builder = new org.springframework.boot.builder.SpringApplicationBuilder(com.dineaura.DineauraApplication.class);
+        try (var context = builder.run("--server.address=127.0.0.1", "--server.port=0",
+                "--app.jwt.secret=" + java.util.UUID.randomUUID() + java.util.UUID.randomUUID(),
+                "--spring.data.mongodb.uri=" + uri)) {
+            var web = (org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext) context;
+            var owner = new com.dineaura.user.User();
+            owner.setRole(Role.OWNER);
+            owner.setEmail(restaurant + "@example.test");
+            owner.setName("Owner");
+            owner.setRestaurantId(restaurant);
+            db.insert(owner);
+            var store = new com.dineaura.restaurant.Restaurant();
+            store.setId(restaurant);
+            store.setOwnerId(owner.getId());
+            store.setName("Test");
+            store.setSubscriptionExpireTime(java.time.Instant.now().plusSeconds(3600));
+            store.setSubscriptionId(new ObjectId().toHexString());
+            db.insert(store);
+            String token = context.getBean(com.dineaura.security.JwtService.class).accessToken(owner);
+            String url = "http://127.0.0.1:" + web.getWebServer().getPort() + "/api/branches/" + branch.getId() + "/stocks";
+            String json = """
+                    {"lines":[{"ingredientId":"%s","quantity":5,"unitPrice":12}]}
+                    """.formatted(item.id);
+            var http = java.net.http.HttpClient.newHttpClient();
+            var post = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url + "/opening"))
+                    .header("Content-Type", "application/json").header("Authorization", "Bearer " + token)
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofString(json)).build();
+            var response = http.send(post, java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertThat(response.statusCode()).as(response.body()).isEqualTo(200);
+            var get = java.net.http.HttpRequest.newBuilder(java.net.URI.create(url))
+                    .header("Authorization", "Bearer " + token).GET().build();
+            var stocks = http.send(get, java.net.http.HttpResponse.BodyHandlers.ofString());
+            assertThat(stocks.body()).contains("\"quantity\":5", "\"avgCost\":12");
+            checkKitchen(context, AuthUser.of(owner));
+        }
+    }
+
+    private void checkKitchen(org.springframework.context.ApplicationContext context, AuthUser actor) {
+        var request = new org.springframework.mock.web.MockHttpServletRequest();
+        org.springframework.web.context.request.RequestContextHolder.setRequestAttributes(
+                new org.springframework.web.context.request.ServletRequestAttributes(request));
+        SecurityContextHolder.getContext().setAuthentication(
+                new UsernamePasswordAuthenticationToken(actor, "", List.of()));
+        String id = branch.getId();
+        var dish = new com.dineaura.menu.DefaultMenuItem();
+        dish.setName("Bánh");
+        dish.setBasePrice(65000d);
+        dish.setRestaurantId(restaurant);
+        db.insert(dish);
+        var assigned = new com.dineaura.menu.BranchMenuItem();
+        assigned.setBranchId(id);
+        assigned.setRestaurantId(restaurant);
+        assigned.setDefaultMenuItemId(dish.getId());
+        db.insert(assigned);
+        var menu = context.getBean(com.dineaura.menu.service.MenuAvailabilityService.class);
+        var catalogService = context.getBean(CatalogService.class);
+        Recipe recipe = new Recipe();
+        recipe.lines = input(5, 0).lines;
+        catalogService.saveRecipe(dish.getId(), recipe);
+        var order = new com.dineaura.order.Order();
+        order.setBranchId(id);
+        order.setRestaurantId(restaurant);
+        order.setTableId(new ObjectId().toHexString());
+        db.insert(order);
+        var portion = new OrderItem();
+        portion.setOrderId(order.getId());
+        portion.setStatus("confirmed");
+        portion.setMenuItemId(dish.getId());
+        portion.setQuantity(1);
+        portion.setNameSnapshot(dish.getName());
+        db.insert(portion);
+        context.getBean(com.dineaura.order.OrderService.class).moveStatus(actor, id, portion.getId(), "cooking");
+        assertThat(ledger.balance(branch, item.id).quantity).isZero();
+        var alerts = org.springframework.data.mongodb.core.query.Criteria.where("branchId").is(id);
+        assertThat(db.count(org.springframework.data.mongodb.core.query.Query.query(alerts),
+                com.dineaura.tasknotif.TaskNotif.class)).isEqualTo(1);
+        assertThat(menu.soldOutToday(id)).contains(dish.getId());
+        var service = context.getBean(TicketService.class);
+        Supplier vendor = new Supplier();
+        vendor.name = "Test";
+        Ticket delivery = input(1, 12000);
+        delivery.supplierId = catalogService.saveSupplier(null, vendor).id;
+        service.finishReceipt(id, service.receipt(id, null, delivery).id, true);
+        assertThat(menu.soldOutToday(id)).doesNotContain(dish.getId());
+        var reports = context.getBean(StockReports.class);
+        var day = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        var report = reports.report(id, day, day).get(item.id);
+        assertThat(report.get("end")).isEqualByComparingTo("1000");
+        assertThat(report.get("CONSUME")).isEqualByComparingTo("-5");
+        var cost = reports.costs(id).get(0);
+        assertThat(cost.cost()).isEqualTo(60);
+        assertThat(cost.margin()).isEqualTo(64940d);
+        assertThatThrownBy(() -> reports.report(id, day, day.minusDays(1))).isInstanceOf(ApiException.class);
+        context.getBean(BranchMenuItemService.class).updateSoldOut(id, dish.getId(), true);
+        service.finishReceipt(id, service.receipt(id, null, delivery).id, true);
+        assertThat(menu.soldOutToday(id)).contains(dish.getId());
+    }
+
+    @Test
+    void rollbackRemovesBothBalanceAndLedger() {
+        TransactionStatus tx = transactions.getTransaction(null);
+        tickets.opening(branch.getId(), input(100, 10));
+        transactions.rollback(tx);
+        assertThat(ledger.balance(branch, item.id).quantity).isZero();
+        assertThat(db.findAll(Movement.class)).extracting("branchId").doesNotContain(branch.getId());
+    }
+
+    @Test
+    void countingPreservesConcurrentSalesAndNeedsApproval() {
+        String id = branch.getId();
+        tickets.opening(id, input(100, 10));
+        String ref = tickets.start(id).id;
+        Ticket count = input(80, 0);
+        count.reason = "Kiểm kê";
+        tickets.count(id, ref, count);
+        Ticket waste = input(5, 0);
+        waste.reason = "Hỏng";
+        tickets.waste(id, waste);
+        assertThat(tickets.submit(id, ref, false).status).isEqualTo("PENDING_APPROVAL");
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("95");
+        tickets.submit(id, ref, true);
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("75");
+    }
+
+    @Test
+    void rejectsInvalidOrDuplicateData() {
+        assertThatThrownBy(() -> catalog.saveIngredient(null, item)).isInstanceOf(ApiException.class);
+        tickets.opening(branch.getId(), input(2, 10));
+        assertThatThrownBy(() -> tickets.opening(branch.getId(), input(1, 10))).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> catalog.removeIngredient(item.id)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> tickets.waste(branch.getId(), input(1, 0))).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> tickets.opening(branch.getId(), input(0, 0))).isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void hidesOtherRestaurants() {
+        when(tenant.getCurrentRestaurantId()).thenReturn(new ObjectId().toHexString());
+        assertThat(catalog.ingredients()).isEmpty();
+        assertThatThrownBy(() -> catalog.ingredient(item.id)).isInstanceOf(ApiException.class);
+        when(tenant.requireBranchForUser(user, branch.getId())).thenThrow(ApiException.forbidden("Denied"));
+        assertThatExceptionOfType(ApiException.class).isThrownBy(() -> ledger.branch(branch.getId()))
+                .extracting(ApiException::getStatus).isEqualTo(org.springframework.http.HttpStatus.NOT_FOUND);
+    }
+
+    @Test
+    void transferDoesNotDeductShortageTwice() {
+        Branch target = new Branch();
+        target.setRestaurantId(restaurant);
+        db.insert(target);
+        when(tenant.requireBranchForUser(user, target.getId())).thenReturn(target);
+        tickets.opening(branch.getId(), input(100, 10));
+        Ticket transfer = input(40, 0);
+        transfer.toBranchId = target.getId();
+        String ref = tickets.transfer(branch.getId(), transfer).id;
+        tickets.receive(ref, input(35, 0), false);
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("60");
+        assertThat(ledger.balance(target, item.id).quantity).isEqualByComparingTo("35");
+        assertThatThrownBy(() -> tickets.receive(ref, input(35, 0), false)).isInstanceOf(ApiException.class);
+    }
+}

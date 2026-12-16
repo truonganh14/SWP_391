@@ -26,6 +26,8 @@ public interface BranchMenuItemService {
 
     BranchMenuItemSoldOut updateSoldOut(String branchId, String defaultMenuItemId, boolean isSoldOut);
 
+    void updateInventoryStatus(String branchId, String defaultMenuItemId, boolean soldOut);
+
     BranchMenuItem updateQuota(String branchId, String defaultMenuItemId,
                                Integer dailyQuota, Integer weeklyQuota, Integer monthlyQuota);
 }

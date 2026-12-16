@@ -1,0 +1,218 @@
+package com.dineaura.inventory;
+
+import com.dineaura.common.ApiException;
+import com.dineaura.common.tenant.TenantService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.*;
+import static org.springframework.data.mongodb.core.query.Criteria.where;
+import static org.springframework.data.mongodb.core.query.Query.query;
+import static com.dineaura.inventory.StockRules.*;
+
+import com.dineaura.branch.Branch;
+import org.springframework.data.mongodb.core.query.Criteria;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+class TicketService {
+    static final String RECEIPTS = "stock_receipts";
+    static final String COUNTS = "stock_counts";
+    static final String TRANSFERS = "stock_transfers";
+    private final MongoTemplate db;
+    private final StockLedger ledger;
+    private final TenantService tenant;
+    private final CatalogService catalog;
+
+    List<Ticket> list(String branch, String collection) {
+        Branch own = ledger.branch(branch);
+        Criteria filter = where("restaurantId").is(own.getRestaurantId());
+        if (TRANSFERS.equals(collection)) {
+            filter.orOperator(where("branchId").is(branch), where("toBranchId").is(branch));
+        } else filter.and("branchId").is(branch);
+        return db.find(query(filter), Ticket.class, collection);
+    }
+
+    private Ticket create(Branch branch, String status) {
+        Ticket ticket = new Ticket();
+        ticket.id = UUID.randomUUID().toString();
+        ticket.branchId = branch.getId();
+        ticket.restaurantId = branch.getRestaurantId();
+        ticket.startedAt = Instant.now();
+        ticket.status = status;
+        return ticket;
+    }
+
+    private Ticket find(String branch, String id, String collection, String status, String error) {
+        Branch own = ledger.branch(branch);
+        Ticket ticket = required(db.findOne(query(where("restaurantId").is(own.getRestaurantId())
+                .and("branchId").is(branch).and("id").is(id)), Ticket.class, collection));
+        check(status.equals(ticket.status), error);
+        return ticket;
+    }
+
+    private void priced(List<Line> lines) {
+        validate(lines, "INVALID_FIELDS");
+        for (Line line : lines) {
+            catalog.ingredient(line.ingredientId);
+            check(line.unitPrice != null && line.unitPrice >= 0, "INVALID_FIELDS");
+        }
+    }
+
+    public String opening(String id, Ticket input) {
+        Branch branch = ledger.branch(id);
+        priced(input.lines);
+        String ref = UUID.randomUUID().toString();
+        for (Line line : input.lines) {
+            ledger.post(branch, "OPENING", ref, line, line.quantity, null);
+        }
+        return ref;
+    }
+
+    public String waste(String id, Ticket input) {
+        Branch branch = ledger.branch(id);
+        validate(input.lines, "INVALID_FIELDS");
+        String reason = name(input.reason);
+        String ref = UUID.randomUUID().toString();
+        for (Line line : input.lines) {
+            ledger.post(branch, "WASTE", ref, line, line.quantity.negate(), reason);
+        }
+        return ref;
+    }
+
+    private Ticket draft(String branch, String id) {
+        return find(branch, id, RECEIPTS, "DRAFT", "RECEIPT_ALREADY_CONFIRMED");
+    }
+
+    public Ticket receipt(String branch, String id, Ticket input) {
+        Ticket ticket = id == null ? create(ledger.branch(branch), "DRAFT") : draft(branch, id);
+        ticket.supplierId = catalog.supplier(input.supplierId).id;
+        priced(input.lines);
+        ticket.lines = input.lines;
+        return db.save(ticket, RECEIPTS);
+    }
+
+    public Ticket finishReceipt(String id, String ref, boolean confirm) {
+        Ticket ticket = draft(id, ref);
+        ticket.status = confirm ? "CONFIRMED" : "CANCELLED";
+        if (confirm) {
+            Branch branch = ledger.branch(id);
+            ticket.confirmedAt = Instant.now();
+            for (Line line : ticket.lines) {
+                Ingredient item = catalog.ingredient(line.ingredientId);
+                ledger.post(branch, "IMPORT", ref, line, line.quantity.multiply(item.purchaseFactor), null);
+            }
+        }
+        return db.save(ticket, RECEIPTS);
+    }
+
+    public Ticket start(String id) {
+        Branch branch = ledger.branch(id);
+        Ticket ticket = create(branch, "DRAFT");
+        ticket.lines = new ArrayList<>();
+        for (Ingredient item : catalog.ingredients()) {
+            Line line = new Line();
+            line.ingredientId = item.id;
+            Balance stock = ledger.balance(branch, item.id);
+            line.bookQty = stock.quantity;
+            line.unitPrice = stock.avgCost;
+            ticket.lines.add(line);
+        }
+        check(!ticket.lines.isEmpty(), "INVALID_FIELDS");
+        return db.insert(ticket, COUNTS);
+    }
+
+    public Ticket count(String id, String ref, Ticket input) {
+        Ticket ticket = find(id, ref, COUNTS, "DRAFT", "COUNT_CLOSED");
+        ticket.reason = name(input.reason);
+        check(input.lines != null && input.lines.size() == ticket.lines.size(), "INVALID_FIELDS");
+        Map<String, BigDecimal> amounts = new HashMap<>();
+        for (Line line : input.lines) {
+            check(line != null && line.quantity != null && line.quantity.signum() >= 0, "INVALID_FIELDS");
+            amounts.put(line.ingredientId, line.quantity);
+        }
+        for (Line line : ticket.lines) {
+            line.quantity = amounts.get(line.ingredientId);
+            check(line.quantity != null, "INVALID_FIELDS");
+        }
+        return db.save(ticket, COUNTS);
+    }
+
+    public Ticket submit(String id, String ref, boolean approve) {
+        Ticket ticket = find(id, ref, COUNTS, approve ? "PENDING_APPROVAL" : "DRAFT", "COUNT_CLOSED");
+        BigDecimal book = BigDecimal.ZERO;
+        BigDecimal difference = BigDecimal.ZERO;
+        for (Line line : ticket.lines) {
+            check(line.quantity != null, "INVALID_FIELDS");
+            BigDecimal cost = BigDecimal.valueOf(line.unitPrice);
+            book = book.add(line.bookQty.multiply(cost));
+            difference = difference.add(line.quantity.subtract(line.bookQty).abs().multiply(cost));
+        }
+        if (!approve && needsApproval(difference, book)) {
+            ticket.status = "PENDING_APPROVAL";
+            return db.save(ticket, COUNTS);
+        }
+        if (approve) ticket.approvedBy = tenant.getCurrentUserId();
+        Branch branch = ledger.branch(id);
+        for (Line line : ticket.lines) {
+            BigDecimal delta = line.quantity.subtract(line.bookQty);
+            line.unitPrice = null;
+            if (delta.signum() != 0) ledger.post(branch, "ADJUST", ref, line, delta, ticket.reason);
+        }
+        ticket.status = "CONFIRMED";
+        return db.save(ticket, COUNTS);
+    }
+
+    public Ticket transfer(String id, Ticket input) {
+        Branch branch = ledger.branch(id);
+        Ticket ticket = create(branch, "IN_TRANSIT");
+        check(!id.equals(input.toBranchId), "INVALID_FIELDS");
+        var target = where("restaurantId").is(ticket.restaurantId).and("id").is(input.toBranchId)
+                .and("isDeleted").ne(true).and("isActive").is(true);
+        ticket.toBranchId = required(db.findOne(query(target), Branch.class)).getId();
+        validate(input.lines, "INVALID_FIELDS");
+        ticket.lines = input.lines;
+        for (Line line : ticket.lines) {
+            line.unitPrice = ledger.balance(branch, line.ingredientId).avgCost;
+            line.receivedQty = null;
+            ledger.post(branch, "TRANSFER_OUT", ticket.id, line, line.quantity.negate(), null);
+        }
+        return db.insert(ticket, TRANSFERS);
+    }
+
+    public Ticket receive(String ref, Ticket input, boolean cancel) {
+        String own = tenant.getCurrentRestaurantId();
+        Ticket ticket = required(db.findOne(query(where("restaurantId").is(own).and("id").is(ref)),
+                Ticket.class, TRANSFERS));
+        Branch branch = ledger.branch(cancel ? ticket.branchId : ticket.toBranchId);
+        check("IN_TRANSIT".equals(ticket.status), "TRANSFER_NOT_IN_TRANSIT");
+        Map<String, BigDecimal> received = new HashMap<>();
+        if (!cancel) {
+            check(input.lines != null && input.lines.size() == ticket.lines.size(), "INVALID_FIELDS");
+            for (Line line : input.lines) {
+                check(line != null, "INVALID_FIELDS");
+                received.put(line.ingredientId, line.quantity);
+            }
+        }
+        for (Line line : ticket.lines) {
+            BigDecimal qty = cancel ? line.quantity : received.get(line.ingredientId);
+            check(qty != null && qty.signum() >= 0 && qty.compareTo(line.quantity) <= 0, "INVALID_FIELDS");
+            line.receivedQty = qty;
+            ledger.post(branch, "TRANSFER_IN", ref, line, qty, cancel ? "Hoàn chuyển" : null);
+            if (qty.compareTo(line.quantity) < 0) {
+                var source = where("restaurantId").is(own).and("id").is(ticket.branchId);
+                Branch sender = required(db.findOne(query(source), Branch.class));
+                BigDecimal missing = line.quantity.subtract(qty);
+                // Reclassify the shortage without deducting it twice.
+                ledger.post(sender, "ADJUST", ref, line, missing, "Hoàn phần chuyển thiếu");
+                ledger.post(sender, "WASTE", ref, line, missing.negate(), "Thiếu khi nhận");
+            }
+        }
+        ticket.status = cancel ? "CANCELLED" : "RECEIVED";
+        return db.save(ticket, TRANSFERS);
+    }
+}
