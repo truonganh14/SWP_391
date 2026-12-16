@@ -18,6 +18,44 @@
 .wf5-payments figure { margin: .75rem 0; }
 .wf5-payments .button { transition: background-color 120ms ease; }
 .wf5-payments :is(button, input, select):focus-visible { outline: 2px solid #245b91; outline-offset: 2px; }
+.wf5-payments .wf5-bank-settings {
+  display: grid;
+  gap: 14px;
+  padding: clamp(16px, 3vw, 26px);
+  border-color: var(--border);
+  border-radius: 14px;
+}
+.wf5-bank-settings :is(h2, p) { margin: 0; }
+.wf5-bank-settings p { color: var(--muted); }
+.wf5-bank-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  background: #fff5ec;
+  border: 1px solid #f2dac8;
+  border-radius: 12px;
+}
+.wf5-bank-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 10px; background: #f8dfce; color: var(--primary-dark); }
+.wf5-bank-summary > div { flex: 1 1 210px; min-width: 0; overflow-wrap: anywhere; }
+.wf5-bank-status { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: #fff; color: var(--muted); font-size: 13px; }
+.wf5-bank-status[data-configured="true"], .wf5-bank-settings .wf5-bank-saved { color: #23613b; }
+.wf5-payments .wf5-bank-form { display: grid; gap: 14px; align-items: stretch; margin: 0; }
+.wf5-bank-form fieldset { min-width: 0; min-inline-size: 0; margin: 0; padding: 14px; border: 1px solid var(--border); border-radius: 10px; }
+.wf5-bank-form legend { padding: 0 6px; font-weight: 700; }
+.wf5-bank-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.wf5-bank-form label { min-width: 0; font-weight: 600; }
+.wf5-bank-form :is(input, select) { width: 100%; min-width: 0; box-sizing: border-box; min-height: 42px; border: 1px solid #d9cfc4; border-radius: 8px; background: #fff; }
+.wf5-bank-form input[readonly] { background: #f4f2ef; }
+.wf5-bank-casso label { max-width: 28rem; width: 100%; }
+.wf5-bank-form fieldset p { margin-top: 8px; font-size: 14px; }
+.wf5-bank-actions { display: flex; justify-content: end; }
+.wf5-bank-actions .button:not(:disabled) { background: var(--primary-dark); color: #fff; border-color: var(--primary-dark); }
+@media (max-width: 640px) {
+  .wf5-bank-grid { grid-template-columns: 1fr; }
+  .wf5-bank-actions .button { width: 100%; }
+}
 @media (prefers-reduced-motion: reduce) {
   .wf5-payments .button { transition: none; }
 }

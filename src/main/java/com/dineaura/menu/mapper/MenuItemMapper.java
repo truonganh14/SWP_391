@@ -27,6 +27,15 @@ public final class MenuItemMapper {
     public static MenuItemView toBranchMenuView(DefaultMenuItem item, BranchMenuItem branchItem,
                                                 Category category, double effectivePrice,
                                                 double defaultTaxRate, boolean hidden, boolean isSoldOut) {
+        return toBranchMenuView(item, branchItem, category, effectivePrice, defaultTaxRate,
+                hidden, isSoldOut, 0, 0, 0, null, false);
+    }
+
+    public static MenuItemView toBranchMenuView(DefaultMenuItem item, BranchMenuItem branchItem,
+                                                Category category, double effectivePrice,
+                                                double defaultTaxRate, boolean hidden, boolean isSoldOut,
+                                                int soldToday, int soldThisWeek, int soldThisMonth,
+                                                Integer remainingServings, boolean quotaExhausted) {
         return new MenuItemView(
                 item.getId(),
                 item.getRestaurantId(),
@@ -45,7 +54,15 @@ public final class MenuItemMapper {
                 hidden,
                 isSoldOut,
                 item.getCreatedAt(),
-                item.getUpdatedAt()
+                item.getUpdatedAt(),
+                branchItem == null ? null : branchItem.getDailyQuota(),
+                branchItem == null ? null : branchItem.getWeeklyQuota(),
+                branchItem == null ? null : branchItem.getMonthlyQuota(),
+                soldToday,
+                soldThisWeek,
+                soldThisMonth,
+                remainingServings,
+                quotaExhausted
         );
     }
 

@@ -1,4 +1,4 @@
-import { AlarmClock, Ban, Building2, CircleCheck, CircleX, RefreshCw, ScrollText, Store, UsersRound } from "lucide-react";
+import { AlarmClock, Ban, Building2, CircleCheck, CircleX, RefreshCw, ScrollText, Store, UserCheck, UserX, UsersRound } from "lucide-react";
 import { Link } from "react-router-dom";
 import { roleLabels } from "@/shared/auth";
 import { formatDate, useAdminData } from "./adminApi";
@@ -7,7 +7,7 @@ interface Summary {
   restaurants: { total: number; active: number; locked: number; newLast30Days: number };
   plans: { active: number; expiringIn7Days: number; expired: number; none: number;
     byPlan: { id: string; name: string; restaurants: number }[] };
-  users: { total: number; banned: number; byRole: Record<string, number> };
+  users: { total: number; active: number; banned: number; inactive: number; byRole: Record<string, number> };
   expiringSoon: { id: string; name: string; subscriptionExpireTime: string }[];
 }
 
@@ -16,13 +16,15 @@ export default function AdminDashboardPage({ token, onExpired }: { token: string
   const s = data?.data;
   const cards = s ? [
     { label: "Tổng nhà hàng", value: s.restaurants.total, icon: Store },
-    { label: "Đang hoạt động", value: s.restaurants.active, icon: CircleCheck },
-    { label: "Bị khoá", value: s.restaurants.locked, icon: Ban },
+    { label: "Nhà hàng hoạt động", value: s.restaurants.active, icon: CircleCheck },
+    { label: "Nhà hàng bị khoá", value: s.restaurants.locked, icon: Ban },
     { label: "Mới trong 30 ngày", value: s.restaurants.newLast30Days, icon: Building2 },
     { label: "Gói còn hạn", value: s.plans.active, icon: ScrollText },
     { label: "Sắp hết hạn (7 ngày)", value: s.plans.expiringIn7Days, icon: AlarmClock },
     { label: "Gói đã hết hạn", value: s.plans.expired, icon: CircleX },
     { label: "Tổng tài khoản", value: s.users.total, icon: UsersRound },
+    { label: "Tài khoản hoạt động", value: s.users.active, icon: UserCheck },
+    { label: "Tài khoản bị khoá", value: s.users.banned, icon: UserX },
   ] : [];
 
   return (

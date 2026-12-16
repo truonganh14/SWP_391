@@ -18,7 +18,6 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -92,36 +91,6 @@ public class AdminRestaurantService {
                 Update.update("status", parseStatus(status)).currentDate("updatedAt"),
                 FindAndModifyOptions.options().returnNew(true), Restaurant.class);
         return detail(r.getId());
-    }
-
-    /**
-     * Kich hoat / gia han goi thu cong (sau khi chu nha hang chuyen khoan cho admin).
-     * Cung goi va con han: cong them vao ngay het han. Khac goi hoac da het han: tinh tu bay gio.
-     */
-    public Map<String, Object> activatePlan(String id, String planId, int months) {
-        if (months < 1 || months > 36) throw ApiException.badRequest("INVALID_MONTHS", "So thang phai tu 1 den 36.");
-        Restaurant r = require(id);
-        Plan plan = ObjectId.isValid(planId) ? mongo.findById(planId, Plan.class) : null;
-        if (plan == null) throw ApiException.notFound("PLAN_NOT_FOUND", "Khong tim thay goi dich vu.");
-        boolean renewing = planId.equals(r.getSubscriptionId());
-        if (Boolean.FALSE.equals(plan.getIsActive()) && !renewing) {
-            throw ApiException.conflict("PLAN_INACTIVE", "Goi nay da ngung ban.");
-        }
-        long branches = mongo.count(query(where("restaurantId").is(id).and("isDeleted").ne(true)), Branch.class);
-        if (plan.getNumberOfBranch() != null && branches > plan.getNumberOfBranch()) {
-            throw ApiException.conflict("PLAN_BRANCH_LIMIT", "Nha hang dang co " + branches
-                    + " chi nhanh, vuot gioi han " + plan.getNumberOfBranch() + " chi nhanh cua goi nay.");
-        }
-        Instant now = Instant.now();
-        Instant current = r.getSubscriptionExpireTime();
-        Instant start = renewing && current != null && current.isAfter(now) ? current : now;
-        Instant expiry = start.atOffset(ZoneOffset.UTC).plusMonths(months).toInstant();
-        mongo.updateFirst(query(where("id").is(id)), Update.update("subscriptionId", new ObjectId(planId))
-                .set("subscriptionPurchasedDate", now)
-                .set("subscriptionExpireTime", expiry)
-                .unset("waitForSubscription")
-                .currentDate("updatedAt"), Restaurant.class);
-        return detail(id);
     }
 
     Restaurant require(String id) {

@@ -1,15 +1,19 @@
 import { Calendar, Download, Globe, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import {
+  ANALYTICS_GROUP_OPTIONS,
   ANALYTICS_PRESETS,
   buildBranchComparisonItems,
+  buildHeatmapData,
+  buildPaymentMix,
+  buildRevenueTrendData,
+  computePercentChange,
   computePresetDateRange,
   computePreviousDateRange,
   DEFAULT_CURRENCY,
   fetchScopeTableSnapshots,
   formatDisplayDate,
   resolveTimezone,
-  shiftIsoDate,
   summarizeBranches,
   summarizeTableSnapshots,
   validateDateRange,
@@ -18,45 +22,30 @@ import type {
   AnalyticsGroupBy,
   AnalyticsPreset,
   AnalyticsScope,
+  CellPaymentDetail,
   DateRange,
-  PaymentMixData,
-  RevenueSeriesPoint,
-  RevenueTrendData,
+  HeatmapCell,
   LiveTableOperationsSummary,
   SectionStatus,
   TopSellingItem,
 } from "../analytics";
+import { groupBranchRevenue, paymentAnalyticsService } from "../api/branchAnalytics";
+import type { PaymentAnalyticsReport } from "../api/branchAnalytics";
 import { BranchApiError, branchErrorMessage, branchService } from "@/features/branches/branch";
 import type { Branch } from "@/features/branches/branch";
 import { MenuApiError, menuService } from "@/features/menu/menuService";
-import { getPaymentReport, PaymentReportError } from "../api/paymentReport";
-import type { PaymentReport } from "../api/paymentReport";
 import type { RestaurantProfile } from "@/features/restaurant/restaurant";
 import type { TableStatusSnapshot } from "@/features/tables/tableStatus";
 import BranchComparison from "./BranchComparison";
+import HourHeatmap from "./HourHeatmap";
 import PaymentMixCard from "./PaymentMixCard";
+import ReportCellPaymentsDialog from "./ReportCellPaymentsDialog";
 import ReportExportDialog from "./ReportExportDialog";
 import ReportOperationsCard from "./ReportOperationsCard";
 import ReportSummaryCards from "./ReportSummaryCards";
 import RevenueChart from "./RevenueChart";
 import TopItemsList from "./TopItemsList";
 import "../analytics.css";
-
-function groupPaymentReport(report: PaymentReport, from: string, to: string, groupBy: AnalyticsGroupBy): RevenueSeriesPoint[] {
-  const grouped = new Map<string, RevenueSeriesPoint>();
-  for (let date = from; date <= to; date = shiftIsoDate(date, 1)) {
-    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
-    const key = groupBy === "month" ? `${date.slice(0, 7)}-01`
-      : groupBy === "week" ? shiftIsoDate(date, -((weekday + 6) % 7)) : date;
-    const label = groupBy === "month" ? `Tháng ${Number(key.slice(5, 7))}/${key.slice(0, 4)}`
-      : `${groupBy === "week" ? "Tuần " : ""}${formatDisplayDate(key).slice(0, 5)}`;
-    const point = grouped.get(key) ?? { key, label, revenue: 0, orders: 0 };
-    point.revenue += report.daily[date]?.revenue ?? 0;
-    point.orders += report.daily[date]?.payments ?? 0;
-    grouped.set(key, point);
-  }
-  return [...grouped.values()];
-}
 
 interface Props {
   scope: AnalyticsScope;
@@ -82,10 +71,11 @@ export default function AnalyticsWorkspace({
 
   const [preset, setPreset] = useState<AnalyticsPreset>("7d");
   const [dateRange, setDateRange] = useState<DateRange>(() => computePresetDateRange("7d", timezone));
-  const groupBy: AnalyticsGroupBy = "day";
+  const [groupBy, setGroupBy] = useState<AnalyticsGroupBy>("day");
   const [selectedBranchId, setSelectedBranchId] = useState<string>(fixedBranch?.id ?? "ALL");
   const [refreshTick, setRefreshTick] = useState(0);
   const [exportOpen, setExportOpen] = useState(false);
+  const [selectedHeatmapCell, setSelectedHeatmapCell] = useState<HeatmapCell | null>(null);
 
   // Chain branches state (chain scope only)
   const [branches, setBranches] = useState<Branch<unknown>[]>(fixedBranch ? [fixedBranch] : []);
@@ -103,10 +93,16 @@ export default function AnalyticsWorkspace({
   const [topItemsStatus, setTopItemsStatus] = useState<SectionStatus>("loading");
   const [topItemsError, setTopItemsError] = useState("");
 
-  const [paymentReport, setPaymentReport] = useState<PaymentReport | null>(null);
-  const [previousPaymentReport, setPreviousPaymentReport] = useState<PaymentReport | null>(null);
+  // Financial, heatmap, payment mix, branch revenue & historical operations (WF5 real API)
+  const [analyticsReport, setAnalyticsReport] = useState<PaymentAnalyticsReport | null>(null);
   const [financialStatus, setFinancialStatus] = useState<SectionStatus>("loading");
   const [financialError, setFinancialError] = useState("");
+
+  // Heatmap cell drill-down payments state
+  const [cellPayments, setCellPayments] = useState<CellPaymentDetail[]>([]);
+  const [cellPaymentsLoading, setCellPaymentsLoading] = useState(false);
+  const [cellPaymentsError, setCellPaymentsError] = useState("");
+  const [cellPaymentsRetryTick, setCellPaymentsRetryTick] = useState(0);
 
   const expire = useEffectEvent(onExpired);
 
@@ -239,54 +235,6 @@ export default function AnalyticsWorkspace({
     [rangeValidation.valid, dateRange.from, dateRange.to],
   );
 
-  useEffect(() => {
-    if (!rangeValidation.valid || !previousRange) {
-      setFinancialStatus("error");
-      setFinancialError(rangeValidation.error || "Khoảng ngày không hợp lệ.");
-      return;
-    }
-    if (scope === "branch" && !fixedBranch?.id) {
-      setFinancialStatus("empty");
-      setFinancialError("");
-      return;
-    }
-    const controller = new AbortController();
-    const reportBranchId = scope === "branch"
-      ? fixedBranch?.id
-      : selectedBranchId !== "ALL" ? selectedBranchId : undefined;
-    setFinancialStatus("loading");
-    setFinancialError("");
-
-    void Promise.allSettled([
-      getPaymentReport(token, controller.signal, dateRange.from, dateRange.to, reportBranchId),
-      getPaymentReport(token, controller.signal, previousRange.from, previousRange.to, reportBranchId),
-    ]).then(([currentResult, previousResult]) => {
-      if (controller.signal.aborted) return;
-      if (currentResult.status === "rejected") throw currentResult.reason;
-      if (previousResult.status === "rejected"
-        && previousResult.reason instanceof PaymentReportError
-        && previousResult.reason.status === 401) {
-        expire();
-        return;
-      }
-      setPaymentReport(currentResult.value);
-      setPreviousPaymentReport(previousResult.status === "fulfilled" ? previousResult.value : null);
-      setFinancialStatus("ready");
-    }).catch((failure: unknown) => {
-      if (controller.signal.aborted) return;
-      if (failure instanceof PaymentReportError && failure.status === 401) {
-        expire();
-        return;
-      }
-      setPaymentReport(null);
-      setPreviousPaymentReport(null);
-      setFinancialStatus("error");
-      setFinancialError(failure instanceof Error && failure.message ? failure.message : "Không thể tải báo cáo doanh thu.");
-    });
-
-    return () => controller.abort();
-  }, [scope, fixedBranch?.id, selectedBranchId, token, dateRange.from, dateRange.to, previousRange, rangeValidation.valid, rangeValidation.error, refreshTick]);
-
   // Fetch real top-selling dishes from WF3 analytics API
   useEffect(() => {
     if (!rangeValidation.valid) {
@@ -343,6 +291,99 @@ export default function AnalyticsWorkspace({
     return () => controller.abort();
   }, [scope, fixedBranch?.id, selectedBranchId, token, dateRange.from, dateRange.to, rangeValidation.valid, rangeValidation.error, refreshTick]);
 
+  // Fetch real financial, heatmap, payment mix, branch revenue & historical operations (WF5 API)
+  useEffect(() => {
+    if (!rangeValidation.valid) {
+      setAnalyticsReport(null);
+      setFinancialStatus("error");
+      setFinancialError(rangeValidation.error || "Khoảng ngày không hợp lệ.");
+      return;
+    }
+    const scopedBranchId = scope === "branch"
+      ? fixedBranch?.id
+      : selectedBranchId !== "ALL"
+        ? selectedBranchId
+        : undefined;
+    if (scope === "branch" && !scopedBranchId) {
+      setAnalyticsReport(null);
+      setFinancialStatus("empty");
+      setFinancialError("");
+      return;
+    }
+
+    const controller = new AbortController();
+    setFinancialStatus("loading");
+    setFinancialError("");
+
+    void paymentAnalyticsService.report(
+      token,
+      controller.signal,
+      { from: dateRange.from, to: dateRange.to, branchId: scopedBranchId },
+    ).then((report) => {
+      if (controller.signal.aborted) return;
+      setAnalyticsReport(report);
+      setFinancialStatus("ready");
+    }).catch((failure: unknown) => {
+      if (controller.signal.aborted) return;
+      if (failure instanceof BranchApiError && failure.status === 401) {
+        expire();
+        return;
+      }
+      setAnalyticsReport(null);
+      setFinancialStatus("error");
+      setFinancialError(branchErrorMessage(failure));
+    });
+
+    return () => controller.abort();
+  }, [scope, fixedBranch?.id, selectedBranchId, token, dateRange.from, dateRange.to, rangeValidation.valid, rangeValidation.error, refreshTick]);
+
+  // Fetch paid invoice details when a heatmap cell is clicked
+  useEffect(() => {
+    if (!selectedHeatmapCell || !rangeValidation.valid) {
+      setCellPayments([]);
+      setCellPaymentsLoading(false);
+      setCellPaymentsError("");
+      return;
+    }
+    const scopedBranchId = scope === "branch"
+      ? fixedBranch?.id
+      : selectedBranchId !== "ALL"
+        ? selectedBranchId
+        : undefined;
+
+    const controller = new AbortController();
+    setCellPayments([]);
+    setCellPaymentsLoading(true);
+    setCellPaymentsError("");
+
+    void paymentAnalyticsService.cellPayments(
+      token,
+      controller.signal,
+      {
+        from: dateRange.from,
+        to: dateRange.to,
+        dayIndex: selectedHeatmapCell.dayIndex,
+        hour: selectedHeatmapCell.hour,
+        branchId: scopedBranchId,
+      },
+    ).then((list) => {
+      if (controller.signal.aborted) return;
+      setCellPayments(list);
+      setCellPaymentsLoading(false);
+    }).catch((failure: unknown) => {
+      if (controller.signal.aborted) return;
+      if (failure instanceof BranchApiError && failure.status === 401) {
+        expire();
+        return;
+      }
+      setCellPayments([]);
+      setCellPaymentsLoading(false);
+      setCellPaymentsError(branchErrorMessage(failure));
+    });
+
+    return () => controller.abort();
+  }, [selectedHeatmapCell, scope, fixedBranch?.id, selectedBranchId, token, dateRange.from, dateRange.to, rangeValidation.valid, cellPaymentsRetryTick]);
+
   const branchSummary = useMemo(
     () => (scope === "chain" ? summarizeBranches(branches) : null),
     [scope, branches],
@@ -361,10 +402,64 @@ export default function AnalyticsWorkspace({
     return map;
   }, [snapshots]);
 
+  const branchRevenueById = useMemo(() => {
+    if (!analyticsReport) return undefined;
+    const map = new Map<string, { revenue: number; payments: number }>();
+    for (const item of analyticsReport.branches ?? []) {
+      map.set(item.branchId, {
+        revenue: item.totals?.revenue ?? 0,
+        payments: item.totals?.payments ?? 0,
+      });
+    }
+    return map;
+  }, [analyticsReport]);
+
   const branchComparisonItems = useMemo(
-    () => buildBranchComparisonItems(branches, snapshotsByBranchId),
-    [branches, snapshotsByBranchId],
+    () => buildBranchComparisonItems(branches, snapshotsByBranchId, branchRevenueById),
+    [branches, snapshotsByBranchId, branchRevenueById],
   );
+
+  const financialData = useMemo(() => {
+    if (!analyticsReport) return null;
+    const rev = analyticsReport.totals?.revenue ?? 0;
+    const prevRev = analyticsReport.previousTotals?.revenue ?? 0;
+    const payments = analyticsReport.totals?.payments ?? 0;
+    const prevPayments = analyticsReport.previousTotals?.payments ?? 0;
+    return {
+      revenueInRange: rev,
+      revenueChangePercent: computePercentChange(rev, prevRev),
+      paymentsInRange: payments,
+      ordersChangePercent: computePercentChange(payments, prevPayments),
+      averageOrderValue: payments > 0 ? Math.round(rev / payments) : 0,
+    };
+  }, [analyticsReport]);
+
+  const revenueTrendData = useMemo(() => {
+    if (!analyticsReport) return null;
+    const points = groupBranchRevenue(
+      { from: analyticsReport.from, to: analyticsReport.to, daily: analyticsReport.daily ?? {} },
+      groupBy,
+    );
+    return buildRevenueTrendData({
+      totals: analyticsReport.totals ?? { revenue: 0, payments: 0 },
+      previousTotals: analyticsReport.previousTotals ?? { revenue: 0, payments: 0 },
+      points,
+    });
+  }, [analyticsReport, groupBy]);
+
+  const effectiveTimezone = analyticsReport?.timezone || timezone;
+
+  const heatmapData = useMemo(
+    () => (analyticsReport ? buildHeatmapData(analyticsReport.cells ?? [], effectiveTimezone) : null),
+    [analyticsReport, effectiveTimezone],
+  );
+
+  const paymentMixData = useMemo(
+    () => (analyticsReport ? buildPaymentMix(analyticsReport.totals ?? { revenue: 0, cash: 0, online: 0 }) : null),
+    [analyticsReport],
+  );
+
+  const historicalOperations = analyticsReport?.operations ?? null;
 
   const activeBranchObj = useMemo(() => {
     if (scope === "branch") return fixedBranch;
@@ -376,50 +471,6 @@ export default function AnalyticsWorkspace({
   const showBranchComparison = scope === "chain" && selectedBranchId === "ALL";
   const scopeLabel = activeBranchObj ? `Chi nhánh: ${activeBranchObj.name}` : "Toàn chuỗi nhà hàng";
   const isRefreshing = branchesStatus === "loading" || tableStatus === "loading" || topItemsStatus === "loading" || financialStatus === "loading";
-
-  const financialData = paymentReport ? {
-    revenueInRange: paymentReport.totals.revenue,
-    revenueChangePercent: previousPaymentReport?.totals.revenue
-      ? ((paymentReport.totals.revenue - previousPaymentReport.totals.revenue) / previousPaymentReport.totals.revenue) * 100
-      : null,
-    paymentsInRange: paymentReport.totals.payments,
-    ordersChangePercent: previousPaymentReport?.totals.payments
-      ? ((paymentReport.totals.payments - previousPaymentReport.totals.payments) / previousPaymentReport.totals.payments) * 100
-      : null,
-    averageOrderValue: paymentReport.totals.payments ? paymentReport.totals.revenue / paymentReport.totals.payments : 0,
-  } : null;
-
-  const revenueTrendData: RevenueTrendData | null = paymentReport ? {
-    totalRevenue: paymentReport.totals.revenue,
-    paidOrders: paymentReport.totals.payments,
-    averageOrderValue: financialData?.averageOrderValue ?? 0,
-    previousPeriodRevenue: previousPaymentReport?.totals.revenue ?? null,
-    changePercent: financialData?.revenueChangePercent ?? null,
-    points: groupPaymentReport(paymentReport, dateRange.from, dateRange.to, groupBy),
-  } : null;
-
-  const paymentMixData: PaymentMixData | null = paymentReport ? {
-    totalCollected: paymentReport.totals.revenue,
-    cashAmount: paymentReport.totals.cash,
-    transferAmount: paymentReport.totals.online,
-    cashPercent: paymentReport.totals.revenue ? (paymentReport.totals.cash / paymentReport.totals.revenue) * 100 : 0,
-    transferPercent: paymentReport.totals.revenue ? (paymentReport.totals.online / paymentReport.totals.revenue) * 100 : 0,
-  } : null;
-
-  const comparisonItems = paymentReport && showBranchComparison
-    ? branchComparisonItems.map((item) => {
-      const branchReport = paymentReport.branches.find((entry) => entry.branchId === item.branchId);
-      const revenue = branchReport?.totals.revenue ?? 0;
-      const totalRevenue = paymentReport.totals.revenue;
-      return {
-        ...item,
-        revenue,
-        orders: branchReport?.totals.payments ?? 0,
-        sharePercent: totalRevenue ? (revenue / totalRevenue) * 100 : 0,
-      };
-    })
-    : branchComparisonItems;
-
   const comparisonStatus = branchesStatus === "error" || branchesStatus === "empty"
     ? branchesStatus
     : financialStatus;
@@ -519,6 +570,19 @@ export default function AnalyticsWorkspace({
             </div>
           )}
 
+          <div className="an-field">
+            <label htmlFor="an-group-by">Nhóm theo</label>
+            <select
+              id="an-group-by"
+              className="an-select"
+              value={groupBy}
+              onChange={(event) => setGroupBy(event.target.value as AnalyticsGroupBy)}
+            >
+              {ANALYTICS_GROUP_OPTIONS.map(({ key, label }) => (
+                <option key={key} value={key}>{label}</option>
+              ))}
+            </select>
+          </div>
         </div>
 
         {!rangeValidation.valid ? (
@@ -538,7 +602,7 @@ export default function AnalyticsWorkspace({
             </div>
             <span className="an-meta-item">
               <Globe size={14} aria-hidden="true" />
-              Múi giờ: <strong>{timezone}</strong> · Tiền tệ: <strong>{currency}</strong>
+              Múi giờ: <strong>{effectiveTimezone}</strong> · Tiền tệ: <strong>{currency}</strong>
             </span>
           </div>
         )}
@@ -578,6 +642,17 @@ export default function AnalyticsWorkspace({
         />
       </div>
 
+      {/* SECTION D: REVENUE HEATMAP */}
+      <HourHeatmap
+        timezone={effectiveTimezone}
+        currency={currency}
+        status={financialStatus}
+        data={heatmapData}
+        errorMessage={financialError}
+        onRetry={handleRefresh}
+        onSelectCell={setSelectedHeatmapCell}
+      />
+
       {/* SECTION E: TABLE OPERATIONS + PAYMENT MIX */}
       <div className="an-grid-equal">
         <ReportOperationsCard
@@ -586,6 +661,7 @@ export default function AnalyticsWorkspace({
           liveError={tableError}
           partialFailedBranchesCount={failedSnapshotBranchIds.length}
           onRetryLive={handleRefresh}
+          historicalData={historicalOperations}
         />
         <PaymentMixCard
           currency={currency}
@@ -601,32 +677,43 @@ export default function AnalyticsWorkspace({
         <BranchComparison
           currency={currency}
           status={comparisonStatus}
-          items={comparisonItems}
+          items={branchComparisonItems}
           errorMessage={branchesStatus === "error" ? branchesError : financialError}
           onRetry={handleRefresh}
         />
       )}
 
-      {/* SECTION G: EXPORT DIALOG */}
+      {/* SECTION G: EXPORT DIALOG & CELL PAYMENTS DIALOG */}
       <ReportExportDialog
         open={exportOpen}
         canExport={canExport}
         scopeLabel={scopeLabel}
         dateRange={dateRange}
         groupBy={groupBy}
-        timezone={timezone}
+        timezone={effectiveTimezone}
         currency={currency}
         financialData={financialData}
         revenueTrendData={revenueTrendData}
-        topItems={topItems}
         paymentMixData={paymentMixData}
         branchSummary={branchSummary}
         tableSummary={tableSummary}
-        branchItems={showBranchComparison ? comparisonItems : undefined}
+        branchItems={showBranchComparison ? branchComparisonItems : undefined}
+        operations={historicalOperations}
+        topItems={topItems}
         onClose={() => setExportOpen(false)}
         onExported={onNotice}
       />
 
+      <ReportCellPaymentsDialog
+        cell={selectedHeatmapCell}
+        currency={currency}
+        timezone={effectiveTimezone}
+        payments={cellPayments}
+        loading={cellPaymentsLoading}
+        error={cellPaymentsError}
+        onRetry={() => setCellPaymentsRetryTick((tick) => tick + 1)}
+        onClose={() => setSelectedHeatmapCell(null)}
+      />
     </div>
   );
 }

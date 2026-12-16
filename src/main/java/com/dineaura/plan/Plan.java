@@ -22,13 +22,13 @@ public class Plan extends BaseDocument {
     public static final Map<String, String> RIGHTS = new LinkedHashMap<>();
 
     static {
-        RIGHTS.put("manage_branch", "Quan ly chi nhanh");
-        RIGHTS.put("manage_room", "Quan ly phong");
-        RIGHTS.put("manage_table", "Quan ly ban, ma QR");
-        RIGHTS.put("manage_menu", "Quan ly thuc don");
-        RIGHTS.put("manage_order", "Goi mon, man hinh bep");
-        RIGHTS.put("manage_payment", "Thanh toan VietQR");
-        RIGHTS.put("view_report", "Bao cao doanh thu");
+        RIGHTS.put("manage_branch", "Quản lý chi nhánh");
+        RIGHTS.put("manage_room", "Quản lý khu vực");
+        RIGHTS.put("manage_table", "Quản lý bàn và mã QR");
+        RIGHTS.put("manage_menu", "Quản lý thực đơn");
+        RIGHTS.put("manage_order", "Gọi món và màn hình bếp");
+        RIGHTS.put("manage_payment", "Thanh toán VietQR");
+        RIGHTS.put("view_report", "Báo cáo doanh thu");
     }
 
     private String name;

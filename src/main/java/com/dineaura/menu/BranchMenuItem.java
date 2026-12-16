@@ -22,5 +22,8 @@ public class BranchMenuItem extends BaseDocument {
 
     private Double customPrice;
     private Boolean hidden = false;
+    private Integer dailyQuota;
+    private Integer weeklyQuota;
+    private Integer monthlyQuota;
     private Boolean isSeed;
 }

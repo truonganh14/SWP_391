@@ -25,6 +25,8 @@ class PaymentController {
     private final PaymentQueryService queries;
     private final PaymentLifecycleService lifecycle;
     private final PaymentRevenueService reports;
+    private final BranchAnalyticsService branchAnalytics;
+    private final PaymentAnalyticsService analytics;
 
     record Cash(@Positive long received, @Positive long expectedTotal) {}
     record Manual(@Positive long amount, @NotBlank @Size(max = 120) String bankReference) {}
@@ -83,6 +85,39 @@ class PaymentController {
                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
                   @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return ApiResponse.ok(reports.report(user, branchId, from, to));
+    }
+
+    @GetMapping("/analytics")
+    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    Object analytics(@AuthenticationPrincipal AuthUser user, @RequestParam(required = false) String branchId,
+                     @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                     @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
+        return ApiResponse.ok(analytics.report(user, branchId, from, to));
+    }
+
+    @GetMapping("/analytics/cell-payments")
+    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    Object analyticsCellPayments(@AuthenticationPrincipal AuthUser user,
+                                 @RequestParam(required = false) String branchId,
+                                 @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                                 @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                                 @RequestParam int dayIndex, @RequestParam int hour) {
+        return ApiResponse.ok(analytics.cellPayments(user, branchId, from, to, dayIndex, hour));
+    }
+
+    @GetMapping("/branches/{branchId}/analytics")
+    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    Object branchReport(@PathVariable String branchId, @RequestParam(defaultValue = "7d") String period) {
+        return ApiResponse.ok(branchAnalytics.report(branchId, period));
+    }
+
+    @GetMapping("/branches/{branchId}/analytics/cell-payments")
+    @PreAuthorize("hasAnyRole('OWNER','MANAGER')")
+    Object branchCellPayments(@PathVariable String branchId,
+                              @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+                              @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+                              @RequestParam int dayIndex, @RequestParam int hour) {
+        return ApiResponse.ok(branchAnalytics.cellPayments(branchId, from, to, dayIndex, hour));
     }
 }
 

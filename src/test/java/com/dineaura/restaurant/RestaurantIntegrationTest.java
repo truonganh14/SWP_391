@@ -24,6 +24,8 @@ import org.springframework.boot.web.servlet.context.ServletWebServerApplicationC
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Update;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.net.ServerSocket;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -48,6 +50,10 @@ class RestaurantIntegrationTest {
     private static final String TEST_JWT_KEY = "dineaura-restaurant-tests-signing-key";
     private static final String PROFILE = "/api/restaurants/";
     private static final String OWNED = PROFILE + "owned";
+    private static final String TRIAL = OWNED + "/trial";
+    private static final String PLANS = OWNED + "/plans";
+    private static final String PLAN_PAYMENTS = OWNED + "/plan-payments";
+    private static final String BILLING_SIGNING_FIXTURE = "integration-fixture";
     private static final String BANK = PROFILE + "bank-account";
     private static final HttpClient HTTP = HttpClient.newHttpClient();
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -73,6 +79,9 @@ class RestaurantIntegrationTest {
                 .run("--server.address=127.0.0.1", "--server.port=0",
                         "--app.jwt.secret=" + TEST_JWT_KEY,
                         "--app.casso.master-key=" + HexFormat.of().formatHex(new SecureRandom().generateSeed(32)),
+                        "--PLATFORM_BILLING_BANK_BIN=970436", "--PLATFORM_BILLING_ACCOUNT_NUMBER=000123456",
+                        "--PLATFORM_BILLING_ACCOUNT_NAME=Demo Platform",
+                        "--PLATFORM_BILLING_CASSO_SECRET=" + BILLING_SIGNING_FIXTURE,
                         "--spring.data.mongodb.uri=mongodb://127.0.0.1:" + port + "/" + DATABASE);
         mongo = app.getBean(MongoTemplate.class);
         assertThat(mongo.getDb().getName()).isEqualTo(DATABASE);
@@ -128,7 +137,7 @@ class RestaurantIntegrationTest {
 
         assertThat(success(send("GET", BANK + "?restaurantId=" + ownerId, other, null), 200).isNull()).isTrue();
         assertThat(mongo.findById(otherId, Restaurant.class).getDefaultBankAccount()).isNull();
-        assertThat(saved.getSubscriptionId()).isEqualTo(before.path("subscriptionId").asText());
+        assertThat(saved.getSubscriptionId()).isEqualTo(before.path("subscriptionId").asText(null));
         assertThat(saved.getOwnerId()).isEqualTo(before.path("ownerId").asText());
         var updated = success(send("PUT", BANK, owner,
                 "{\"bankName\":\"Updated\",\"accountName\":\"NGUYEN VAN A\",\"accountNumber\":\"01234567\"}"), 200);
@@ -230,12 +239,16 @@ class RestaurantIntegrationTest {
         assertThat(created.path("createdAt").asText()).isNotBlank().doesNotStartWith("2000");
         assertThat(created.path("updatedAt").asText()).isNotBlank();
         assertThat(created.path("numberOfBranches").asInt()).isZero();
-        assertThat(created.path("usedTrial").asBoolean()).isTrue();
-        String planId = created.path("subscriptionId").asText();
+        assertThat(created.path("usedTrial").asBoolean()).isFalse();
+        assertThat(created.path("subscriptionId").isNull()).isTrue();
+        assertThat(created.path("subscriptionExpireTime").isNull()).isTrue();
+        var trial = success(send("POST", TRIAL, token, null), 200);
+        assertThat(trial.path("usedTrial").asBoolean()).isTrue();
+        String planId = trial.path("subscriptionId").asText();
         assertThat(planId).isNotEqualTo(otherId);
-        Instant started = Instant.parse(created.path("subscriptionPurchasedDate").asText());
-        assertThat(Instant.parse(created.path("subscriptionExpireTime").asText()))
-                .isEqualTo(started.atOffset(java.time.ZoneOffset.UTC).plusMonths(1).toInstant());
+        Instant started = Instant.parse(trial.path("subscriptionPurchasedDate").asText());
+        assertThat(Instant.parse(trial.path("subscriptionExpireTime").asText()))
+                .isEqualTo(started.plus(Duration.ofDays(10)));
         assertThat(created.path("defaultBankAccount").isNull()).isTrue();
         Document plan = mongo.findById(new ObjectId(planId), Document.class, "subscriptions");
         assertThat(plan.getString("name")).isEqualTo("DineAura Starter Trial");
@@ -266,12 +279,15 @@ class RestaurantIntegrationTest {
         mongo.insert(old);
         String token = jwt.accessToken(owner);
 
-        var branches = HTTP.sendAsync(request("GET", "/api/branches/", token, null),
+        error(send("GET", "/api/branches/", token, null), 409, "SUBSCRIPTION_NOT_FOUND");
+        assertThat(mongo.findById(old.getId(), Restaurant.class).getUsedTrial()).isFalse();
+        var first = HTTP.sendAsync(request("POST", TRIAL, token, null),
                 HttpResponse.BodyHandlers.ofString());
-        var rooms = HTTP.sendAsync(request("GET", "/api/rooms/", token, null),
+        var second = HTTP.sendAsync(request("POST", TRIAL, token, null),
                 HttpResponse.BodyHandlers.ofString());
-        success(branches.get(15, TimeUnit.SECONDS), 200);
-        success(rooms.get(15, TimeUnit.SECONDS), 200);
+        var firstTrial = success(first.get(15, TimeUnit.SECONDS), 200);
+        var secondTrial = success(second.get(15, TimeUnit.SECONDS), 200);
+        assertThat(firstTrial.path("subscriptionExpireTime")).isEqualTo(secondTrial.path("subscriptionExpireTime"));
         var activated = mongo.findById(old.getId(), Restaurant.class);
         assertThat(activated.getUsedTrial()).isTrue();
         assertThat(activated.getSubscriptionId()).isNotBlank();
@@ -283,7 +299,123 @@ class RestaurantIntegrationTest {
         mongo.updateFirst(query(where("id").is(old.getId())), Update.update("subscriptionExpireTime", expired),
                 Restaurant.class);
         error(send("GET", "/api/branches/", token, null), 409, "SUBSCRIPTION_EXPIRED");
+        assertThat(success(send("POST", TRIAL, token, null), 200).path("subscriptionExpireTime").asText())
+                .isEqualTo(mongo.findById(old.getId(), Restaurant.class).getSubscriptionExpireTime().toString());
         assertThat(mongo.findById(old.getId(), Restaurant.class).getSubscriptionExpireTime()).isBefore(Instant.now());
+    }
+
+    @Test
+    void ownerSeesSalePlansAndSeparatesTheirCurrentPlan() throws Exception {
+        String token = jwt.accessToken(user(Role.OWNER));
+        var restaurant = success(send("POST", PROFILE, token, "{\"name\":\"Plan catalog demo\"}"), 201);
+        ObjectId availableId = new ObjectId();
+        ObjectId legacyTrialId = new ObjectId();
+        mongo.getCollection("subscriptions").insertMany(List.of(
+                new Document("_id", availableId).append("name", "Gói bán thử nghiệm")
+                        .append("isActive", true).append("numberOfBranch", 3)
+                        .append("allowedRightKeys", List.of("manage_branch"))
+                        .append("price", List.of(new Document("numberOfMonths", 1).append("price", 99000))),
+                new Document("name", "Gói khác đang bán").append("isActive", true),
+                new Document("name", "Gói đã ngừng bán").append("isActive", false),
+                new Document("_id", legacyTrialId).append("name", "Trial")
+                        .append("price", List.of(new Document("numberOfMonths", 1).append("price", 0)))));
+
+        error(send("GET", PLANS, null, null), 401, "NOT_LOGGED_IN");
+        error(send("GET", PLANS, jwt.accessToken(user(Role.STAFF)), null), 403, "FORBIDDEN");
+        error(send("GET", PLANS, jwt.accessToken(user(Role.ADMIN)), null), 403, "FORBIDDEN");
+
+        var before = success(send("GET", PLANS, token, null), 200);
+        assertThat(before.path("current").isNull()).isTrue();
+        assertThat(before.path("available").findValuesAsText("name"))
+                .contains("Gói bán thử nghiệm").doesNotContain("Gói đã ngừng bán", "DineAura Starter Trial", "Trial");
+        assertThat(before.path("available").findValuesAsText("restaurantCount")).isEmpty();
+
+        success(send("POST", TRIAL, token, null), 200);
+        var duringTrial = success(send("GET", PLANS, token, null), 200);
+        assertThat(duringTrial.path("trial").asBoolean()).isTrue();
+        assertThat(duringTrial.path("current").path("name").asText()).isEqualTo("DineAura Starter Trial");
+        assertThat(duringTrial.path("available").findValuesAsText("name"))
+                .contains("Gói bán thử nghiệm").doesNotContain("DineAura Starter Trial");
+
+        mongo.updateFirst(query(where("id").is(restaurant.path("id").asText())),
+                Update.update("subscriptionId", availableId.toHexString()), Restaurant.class);
+        mongo.getCollection("subscriptions").updateOne(new Document("_id", availableId),
+                new Document("$set", new Document("isActive", false)));
+        var after = success(send("GET", PLANS, token, null), 200);
+        assertThat(after.path("trial").asBoolean()).isFalse();
+        assertThat(after.path("available").findValuesAsText("name"))
+                .contains("Gói khác đang bán")
+                .doesNotContain("Gói bán thử nghiệm", "Gói đã ngừng bán", "DineAura Starter Trial", "Trial");
+        mongo.getCollection("subscriptions").updateOne(new Document("_id", availableId),
+                new Document("$set", new Document("isActive", true)));
+        assertThat(success(send("GET", PLANS, token, null), 200).path("available").findValuesAsText("name"))
+                .doesNotContain("Gói bán thử nghiệm");
+        var current = after.path("current");
+        assertThat(current.path("name").asText()).isEqualTo("Gói bán thử nghiệm");
+        assertThat(current.path("branchLimit").asInt()).isEqualTo(3);
+        assertThat(current.path("price").get(0).path("price").asLong()).isEqualTo(99000);
+        assertThat(current.path("features").get(0).asText()).isNotBlank();
+
+        mongo.updateFirst(query(where("id").is(restaurant.path("id").asText())),
+                Update.update("subscriptionId", legacyTrialId.toHexString()), Restaurant.class);
+        var legacy = success(send("GET", PLANS, token, null), 200);
+        assertThat(legacy.path("trial").asBoolean()).isTrue();
+        assertThat(legacy.path("available").findValuesAsText("name")).doesNotContain("Trial");
+    }
+
+    @Test
+    void ownerBuysAndRenewsAfterSignedCassoWebhookWithoutDoubleCredit() throws Exception {
+        String owner = jwt.accessToken(user(Role.OWNER));
+        String admin = jwt.accessToken(user(Role.ADMIN));
+        var restaurant = success(send("POST", PROFILE, owner, "{\"name\":\"Billing checkout demo\"}"), 201);
+        ObjectId planId = new ObjectId();
+        mongo.getCollection("subscriptions").insertOne(new Document("_id", planId)
+                .append("name", "Gói kiểm thử thanh toán").append("isActive", true).append("numberOfBranch", 3)
+                .append("price", List.of(new Document("numberOfMonths", 1).append("price", 99000))));
+        String payload = "{\"planId\":\"%s\",\"months\":1}".formatted(planId);
+        error(send("POST", PLAN_PAYMENTS, admin, payload), 403, "FORBIDDEN");
+        assertThat(send("POST", "/api/admin/restaurants/" + restaurant.path("id").asText() + "/plan",
+                admin, "{\"planId\":\"%s\",\"numberOfMonths\":1}".formatted(planId)).statusCode()).isEqualTo(404);
+        var first = success(send("POST", PLAN_PAYMENTS, owner, payload), 200);
+        String code = first.path("code").asText();
+        assertThat(first.path("qrUrl").asText()).contains("amount=99000", "addInfo=" + code);
+        assertThat(success(send("POST", PLAN_PAYMENTS, owner, payload), 200)).isEqualTo(first);
+        assertThat(success(send("GET", OWNED, owner, null), 200).path("subscriptionId").isNull()).isTrue();
+        error(send("POST", TRIAL, owner, null), 409, "TRIAL_NOT_AVAILABLE");
+        error(cassoBilling(code, 20001, 99000, "000123456", false), 401, "INVALID_CASSO_SIGNATURE");
+        error(cassoBilling(code, 20001, 10000, "000123456", true), 409, "SUBSCRIPTION_PAYMENT_MISMATCH");
+        error(cassoBilling(code, 20001, 99000, "001112222", true), 409, "SUBSCRIPTION_PAYMENT_MISMATCH");
+        success(cassoBilling(code, 20001, 99000, "000123456", true), 200);
+        success(cassoBilling(code, 20001, 99000, "000123456", true), 200);
+        var current = success(send("GET", OWNED, owner, null), 200);
+        assertThat(current.path("subscriptionId").asText()).isEqualTo(planId.toHexString());
+        Instant expiry = Instant.parse(current.path("subscriptionExpireTime").asText());
+        var settled = success(send("GET", PLAN_PAYMENTS, owner, null), 200);
+        assertThat(settled.path("pending").isNull()).isTrue();
+        assertThat(settled.path("history").size()).isEqualTo(1);
+        var renewal = success(send("POST", PLAN_PAYMENTS, owner, payload), 200);
+        String renewalCode = renewal.path("code").asText();
+        assertThat(renewalCode).isNotEqualTo(code);
+        error(cassoBilling(renewalCode, 20001, 99000, "000123456", true), 409, "SUBSCRIPTION_PAYMENT_DUPLICATE");
+        success(cassoBilling(renewalCode, 20002, 99000, "000123456", true), 200);
+        var renewed = success(send("GET", OWNED, owner, null), 200);
+        assertThat(Instant.parse(renewed.path("subscriptionExpireTime").asText()))
+                .isEqualTo(expiry.atOffset(java.time.ZoneOffset.UTC).plusMonths(1).toInstant());
+        assertThat(success(send("GET", PLAN_PAYMENTS, owner, null), 200).path("history").size()).isEqualTo(2);
+    }
+
+    private static HttpResponse<String> cassoBilling(String code, long id, int amount, String account, boolean valid)
+            throws Exception {
+        String body = "{\"data\":{\"accountNumber\":\"%s\",\"amount\":%d,\"description\":\"%s\",\"id\":%d},\"error\":0}"
+                .formatted(account, amount, code, id);
+        String time = Long.toString(Instant.now().toEpochMilli());
+        var mac = Mac.getInstance("HmacSHA512");
+        mac.init(new SecretKeySpec(BILLING_SIGNING_FIXTURE.getBytes(StandardCharsets.UTF_8), "HmacSHA512"));
+        String signature = HexFormat.of().formatHex(mac.doFinal((time + "." + body).getBytes(StandardCharsets.UTF_8)));
+        return HTTP.send(HttpRequest.newBuilder(base.resolve("/api/subscriptions/casso/webhook"))
+                .timeout(Duration.ofSeconds(12)).header("Content-Type", "application/json")
+                .header("X-Casso-Signature", valid ? "t=" + time + ",v1=" + signature : "invalid")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
     @Test
@@ -292,6 +424,8 @@ class RestaurantIntegrationTest {
         String customerToken = Jwts.builder().subject(owner.getId()).claim("type", "guest")
                 .claim("role", "CUSTOMER").signWith(Keys.hmacShaKeyFor(TEST_JWT_KEY.getBytes(StandardCharsets.UTF_8)))
                 .compact();
+        error(send("POST", TRIAL, null, null), 401, "NOT_LOGGED_IN");
+        error(send("POST", TRIAL, jwt.accessToken(user(Role.STAFF)), null), 403, "FORBIDDEN");
         for (String method : List.of("POST", "PUT", "GET")) {
             String path = method.equals("GET") ? OWNED : PROFILE;
             error(send(method, path, null, "{}"), 401, "NOT_LOGGED_IN");
@@ -483,6 +617,18 @@ class RestaurantIntegrationTest {
                 .endsWith("/ProfileBody");
         assertThat(openApi.at("/components/schemas/DefaultBankAccountRequest/properties/cassoSecretToken/writeOnly").asBoolean()).isTrue();
         assertThat(openApi.at("/components/schemas/DefaultBankAccountResponse/properties").has("cassoSecretToken")).isFalse();
+    }
+
+    @Test
+    void bankLookupRequiresOwnerAndValidInputs() throws Exception {
+        String path = BANK + "/lookup";
+        String valid = "{\"bankPin\":\"970436\",\"accountNumber\":\"00123456\"}";
+        error(send("POST", path, null, valid), 401, "NOT_LOGGED_IN");
+        error(send("POST", path, jwt.accessToken(user(Role.STAFF)), valid), 403, "FORBIDDEN");
+        String owner = jwt.accessToken(user(Role.OWNER));
+        error(send("POST", path, owner, "{\"bankPin\":\"970\",\"accountNumber\":\"00123456\"}"),
+                400, "VALIDATION_ERROR");
+        error(send("POST", path, owner, valid), 404, "RESTAURANT_NOT_FOUND");
     }
 
     private static User user(Role role) {

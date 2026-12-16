@@ -6,7 +6,7 @@
 
 - DineAura (đồ án SWP391): quản lý nhà hàng nhiều chi nhánh, khách gọi món bằng QR tại bàn, bếp và thu ngân nhận realtime.
 - 3 phần: backend `src/` (Spring Boot 3.3, Java 17, MongoDB, cổng 3800), `admin-fe/` (React 19 + Vite, cổng 3001, cho ADMIN/OWNER/MANAGER/STAFF/KDS), `customer-fe/` (React + Vite, cổng 5173, cho khách).
-- 5 workflow: WF1 tài khoản, WF2 nhà hàng/chi nhánh/bàn, WF3 thực đơn, WF4 gọi món và bếp, WF5 thanh toán. Mỗi WF một người phụ trách (`system-arch.md` mục 2.1).
+- 5 workflow: WF1 tài khoản, WF2 nhà hàng/chi nhánh/bàn, WF3 thực đơn và thanh toán, WF4 gọi món và bếp, WF5 quản lý kho (đang ở spec, chưa code). Code và tài liệu cũ ghi "WF5" (comment, CSS `wf5-…`, `WF5_CASSO_ENABLED`) là phần thanh toán, nay thuộc WF3. Mỗi WF một người phụ trách (`system-arch.md` mục 2.1).
 
 ## Lệnh hay dùng
 

@@ -23,24 +23,24 @@ function PaymentNavigation({ view, setView, owner, canReport }) {
   const bank = h(Button, { onClick: setView.bind(null, "bank"), disabled: view === "bank" }, "Ngân hàng mặc định");
   const branchBank = h(Button, { onClick: setView.bind(null, "branchBank"), disabled: view === "branchBank" }, "Ngân hàng & Casso chi nhánh");
   return h("nav", { className: "wf5-tabs", "aria-label": "Nghiệp vụ thanh toán" },
-    checkout, canReport && report, owner && bank, owner && branchBank);
+    !owner && checkout, canReport && report, owner && bank, owner && branchBank);
 }
 
 function PaymentScreen({ view, token, branch, owner }) {
   if (view === "bank") return h(DefaultBankSettings, { token });
   if (view === "branchBank" && branch) return h(DefaultBankSettings, { key: branch, token, branch });
   if (view === "revenue" && (owner || branch)) return h(Revenue, { key: branch, token, branch });
-  if (branch) return h(StaffCheckout, { key: branch, token, branch });
+  if (!owner && branch) return h(StaffCheckout, { key: branch, token, branch });
   return h("p", null, "Chọn chi nhánh để xem bàn.");
 }
 
 export default function PaymentsPage({ session }) {
-  const [view, setView] = useState("checkout");
+  const owner = session.profile.role === "OWNER";
+  const [view, setView] = useState(owner ? "bank" : "checkout");
   const [branches, setBranches] = useState([]);
   const [branch, setBranch] = useState("");
   const { busy, run, error } = useAction();
   const token = session.accessToken;
-  const owner = session.profile.role === "OWNER";
 
   useEffect(startLoading.bind(null, run, token, owner, setBranches, setBranch), [token, owner]);
 

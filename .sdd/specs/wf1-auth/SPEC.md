@@ -2,8 +2,8 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.1.1** |
-| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf1-auth/v1.1.1` |
+| Phiên bản | **1.2.0** |
+| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf1-auth/v1.2.0` |
 | Phụ trách | (chưa ghi) |
 | Căn cứ | Code `main` commit `282d662` (sau PR #13) |
 | Phần chung | [`system-arch.md`](../../global/system-arch.md): vai trò, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, mã lỗi. [`constitution.md`](../../global/constitution.md): luật bất biến |
@@ -26,14 +26,25 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 | POST | `/auth/reset-password` | — | Đặt lại mật khẩu bằng OTP |
 | PUT | `/api/users/me/password` | Đã đăng nhập | Đổi mật khẩu (trả token mới) |
 | GET / PUT | `/api/users/me` | Đã đăng nhập | Xem / sửa hồ sơ |
-| GET | `/api/admin/dashboard` | A | Số liệu tổng |
+| GET | `/api/admin/dashboard` | A | Số liệu tổng: nhà hàng, gói, tài khoản hoạt động / bị khoá, theo vai trò |
 | GET | `/api/admin/restaurants`, `/{id}` | A | Danh sách / chi tiết nhà hàng |
 | PATCH | `/api/admin/restaurants/{id}/status` | A | Khoá / mở nhà hàng |
-| POST | `/api/admin/restaurants/{id}/plan` | A | Kích hoạt / gia hạn gói (thủ công) |
 | GET | `/api/admin/users`, `/{id}` | A | Danh sách / chi tiết tài khoản |
 | PATCH | `/api/admin/users/{id}/status` | A | Khoá / mở tài khoản |
 | POST | `/api/admin/users/{id}/unlock` | A | Mở khoá tạm do nhập sai mật khẩu |
 | GET/POST/PUT/DELETE | `/api/admin/plans/**` | A | Quản lý gói (xoá chỉ khi chưa nhà hàng nào dùng) |
+| GET | `/api/restaurants/owned/plans` | O | Đọc thông tin gói hiện tại và các gói đang bán của hệ thống |
+| GET / POST | `/api/restaurants/owned/plan-payments` | O | Xem yêu cầu chờ, lịch sử thanh toán hoặc tạo yêu cầu VietQR mua/gia hạn theo gói và kỳ |
+| POST | `/api/restaurants/bank-account/lookup` | O | Tra cứu tên chủ tài khoản từ BIN và số tài khoản qua Casso, không lưu kết quả |
+| POST | `/api/subscriptions/casso/webhook` | Casso (HMAC) | Xác nhận chuyển khoản vào tài khoản nền tảng |
+
+Owner gọi `POST /api/restaurants/owned/trial` để kích hoạt Starter Trial cho nhà hàng đủ điều kiện. API trả hồ sơ nhà hàng và mã `TRIAL_NOT_AVAILABLE` (409) nếu nhà hàng không đủ điều kiện. Nhà hàng mới bắt đầu chưa có gói. Trial kéo dài 10 ngày từ thời điểm Owner kích hoạt, chỉ cấp một lần và gửi lại yêu cầu không gia hạn trial. Các gói đã cấp giữ mốc hết hạn đã lưu.
+
+**BR1-16:** Owner xem các gói đang bán. Starter Trial được hiển thị riêng. Khi đã đăng ký gói trả phí, API trả chi tiết gói hiện tại và danh sách các gói khác đang bán. Gói hiện tại vẫn hiển thị nếu đã ngừng bán hoặc hết hạn.
+
+**BR1-17:** Owner mua hoặc gia hạn bằng VietQR. Giá và kỳ được lưu khi tạo yêu cầu. Webhook ký hợp lệ chỉ kích hoạt khi mã yêu cầu, số tiền và tài khoản nhận khớp. Gửi lại cùng giao dịch không tạo thêm lần gia hạn. Gia hạn cùng gói còn hạn tính từ ngày hết hạn hiện tại. Super Admin quản lý danh mục gói. Chuyển khoản VietQR yêu cầu Owner xác nhận từng lần.
+
+**BR1-18:** Owner có hồ sơ nhà hàng được phép tra cứu bằng BIN 6 chữ số và số tài khoản 6–19 chữ số. Backend trả tên chủ tài khoản, chờ Casso tối đa 5 giây và không trả thông tin xác thực. Hai màn cấu hình tự tra cứu sau 700 ms dừng nhập và cho phép nhập tay nếu chưa có kết quả.
 
 - **BR1-1 [U]:** THE hệ thống SHALL lưu mật khẩu bằng bcrypt và yêu cầu mật khẩu dài **8–72 ký tự**, có cả chữ và số.
 - **BR1-2 [E]:** WHEN chủ nhà hàng đăng ký, THE hệ thống SHALL tạo tài khoản OWNER chưa xác thực và gửi OTP **6 chữ số** tới email.
@@ -50,6 +61,7 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 - **BR1-13 [X]:** IF yêu cầu quên mật khẩu cho email không tồn tại hoặc bị khoá, THEN THE hệ thống SHALL vẫn trả thành công và không gửi OTP (không lộ email nào có tài khoản).
 - **BR1-14 [X]:** IF gửi email qua SMTP lỗi, THEN THE hệ thống SHALL trả `EMAIL_SEND_FAILED` (503).
 - **BR1-15 [O]:** WHERE không cấu hình `MAIL_HOST`, THE hệ thống SHALL ghi OTP ra log thay vì gửi email (chỉ dùng khi dev).
+- **BR1-19 [S]:** WHILE nhà hàng bị ADMIN khoá (`inactive`), THE hệ thống SHALL chặn mọi API quản lý của OWNER, MANAGER, STAFF, KDS bằng 409 `RESTAURANT_INACTIVE` (trừ `/api/users/me`, `/api/restaurants/owned/**`), và chặn mọi API của phiên khách đang ngồi bàn bằng 400 `RESTAURANT_NOT_ACTIVE`; mở khoá thì dùng lại ngay, không cần đăng nhập lại.
 
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
 
@@ -60,6 +72,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC1-3** (BR1-4): **Given** OTP vừa gửi, **When** nhập sai 5 lần rồi nhập đúng, **Then** lần sai thứ 5 nhận `OTP_TOO_MANY_ATTEMPTS` và lần nhập đúng sau đó vẫn bị từ chối (phải xin mã mới).
 - **AC1-4** (BR1-11): **Given** người dùng đang đăng nhập ở hai máy, **When** đổi mật khẩu ở máy A, **Then** token cũ ở máy B nhận 401.
 - **AC1-5** (BR1-13): **Given** email không có tài khoản, **When** gọi quên mật khẩu, **Then** nhận 200 và không có email nào được gửi.
+- **AC1-6** (BR1-19): **Given** ADMIN khoá nhà hàng, **When** OWNER, MANAGER, STAFF, KDS gọi API quản lý hoặc khách đang ngồi bàn gọi API phiên, **Then** đều bị từ chối; **When** ADMIN mở khoá, **Then** các API đó chạy lại.
 
 ## 3. Truy vết (yêu cầu → test)
 
@@ -80,6 +93,10 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR1-13 | `auth/AuthServiceTest#forgotPasswordForAnUnknownEmailSucceedsSilentlyWithoutSendingAnything` (AC1-5), `#forgotPasswordForABannedAccountAlsoSendsNothing`, `#resendVerificationNeverRevealsWhetherTheEmailExists` |
 | BR1-14 | `mail/EmailServiceTest#smtpFailureIsReportedAs503EmailSendFailed`, `auth/AuthServiceTest#whenTheEmailCannotBeSentTheNewAccountIsRemoved`, `auth/otp/OtpServiceTest#emailFailureKeepsThePreviousCodeUntouched` |
 | BR1-15 | `mail/EmailServiceTest#withoutMailHostOnlyLogsAndNeverTouchesSmtp` |
+| BR1-16 | `restaurant/RestaurantIntegrationTest#ownerSeesSalePlansAndSeparatesTheirCurrentPlan` |
+| BR1-17 | `restaurant/RestaurantIntegrationTest#ownerBuysAndRenewsAfterSignedCassoWebhookWithoutDoubleCredit` |
+| BR1-18 | `restaurant/BankAccountLookupTest`, `restaurant/RestaurantIntegrationTest#bankLookupRequiresOwnerAndValidInputs` |
+| BR1-19 | `plan/PlanGuardInterceptorTest` (AC1-6), `customer/GuestAuthInterceptorTest` (AC1-6) |
 | AC1-1 | `auth/AuthServiceTest#unverifiedAccountCannotLogInEvenWithTheRightPassword` |
 | BR1-10 | `branch/BranchStaffIntegrationTest#createManagerStaffKdsValidationsAndWf1Login` |
 

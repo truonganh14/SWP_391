@@ -549,18 +549,116 @@
   display: block;
 }
 
-.menu-file-input-hidden {
-  display: none;
+.menu-uploader {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.menu-uploader-preview {
+  display: grid;
+  flex: 0 0 128px;
+  place-content: center;
+  justify-items: center;
+  gap: 7px;
+  width: 128px;
+  height: 128px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--muted);
+  background: #fcfaf7;
+  overflow: hidden;
+  font-size: 12px;
+}
+
+.menu-uploader-preview img {
+  width: 128px;
+  height: 128px;
+  object-fit: cover;
+  display: block;
+}
+
+.menu-uploader-controls {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 6px;
+}
+
+.menu-dropzone {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  padding: 20px 12px;
+  border: 1.5px dashed #ca9a7f;
+  border-radius: 11px;
+  background: #fffcf8;
+  color: #a63e1a;
+  text-align: center;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.menu-dropzone input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.menu-dropzone span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.menu-dropzone:is(:hover, .menu-dropzone-active, :focus-within):not(.menu-dropzone-disabled) {
+  background: #fff4ea;
+  border-color: var(--primary-dark);
+}
+
+.menu-dropzone:focus-within {
+  outline: 2px solid var(--primary-dark);
+  outline-offset: 2px;
+}
+
+.menu-dropzone-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.menu-dropzone-disabled input {
+  cursor: not-allowed;
 }
 
 .menu-upload-hint {
+  margin: 0;
   color: var(--muted);
   font-size: 12px;
+  line-height: 1.45;
 }
 
 .menu-preview-item {
   position: relative;
   display: inline-block;
+}
+
+.menu-preview-badge {
+  position: absolute;
+  left: 3px;
+  bottom: 3px;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: #2b1d13cc;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 600;
+  pointer-events: none;
 }
 
 .menu-preview-remove {
@@ -685,5 +783,15 @@
 
   .menu-form-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 580px) {
+  .menu-uploader {
+    flex-direction: column;
+  }
+
+  .menu-uploader-controls {
+    width: 100%;
   }
 }

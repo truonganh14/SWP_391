@@ -3,12 +3,12 @@
 | Mục | Nội dung |
 |---|---|
 | Dự án | DineAura: quản lý nhà hàng, gọi món tại bàn qua QR (SWP391) |
-| Phiên bản | **1.2.0** |
-| Trạng thái | **DRAFT**, chờ duyệt ở mục 16. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/system/v1.2.0` |
+| Phiên bản | **1.3.0** |
+| Trạng thái | **DRAFT**, chờ duyệt ở mục 16. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/system/v1.3.0` |
 | Chủ sở hữu | Trường Anh (trưởng nhóm) |
 | Căn cứ | Code nhánh `main`, commit `282d662` (sau PR #13) |
 | Phạm vi | Phần dùng chung cho mọi WF: bối cảnh, phạm vi, vai trò, kiến trúc, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, phi chức năng |
-| Spec theo WF | [`wf1-auth`](../specs/wf1-auth/SPEC.md) · [`wf2-restaurant`](../specs/wf2-restaurant/SPEC.md) · [`wf3-menu`](../specs/wf3-menu/SPEC.md) · [`wf4-ordering`](../specs/wf4-ordering/SPEC.md) · [`wf5-payment`](../specs/wf5-payment/SPEC.md) |
+| Spec theo WF | [`wf1-auth`](../specs/wf1-auth/SPEC.md) · [`wf2-restaurant`](../specs/wf2-restaurant/SPEC.md) · [`wf3-menu-payment`](../specs/wf3-menu-payment/SPEC.md) · [`wf4-ordering`](../specs/wf4-ordering/SPEC.md) · [`wf5-inventory`](../specs/wf5-inventory/SPEC.md) |
 | Tài liệu đi kèm | [`constitution.md`](constitution.md) (luật bất biến), [`AGENTS.md`](../../AGENTS.md), [`CLAUDE.md`](../../CLAUDE.md) |
 
 > **Nguyên tắc của bản thỏa thuận này**
@@ -62,19 +62,21 @@ Ký hiệu cột Quyền trong các spec WF: O = OWNER, M = MANAGER, S = STAFF, 
 |---|---|---|---|
 | WF1 | Tài khoản, phân quyền, quản trị | Đăng ký chủ nhà hàng, OTP email, đăng nhập/JWT, đổi/quên mật khẩu, ADMIN quản lý nhà hàng, tài khoản, gói | (chưa điền) |
 | WF2 | Nhà hàng, chi nhánh, nhân sự, bàn | Tạo nhà hàng, chi nhánh, gán Manager/Staff/KDS, phòng, bàn, QR bàn, trạng thái bàn realtime | Đức |
-| WF3 | Thực đơn và báo cáo món | Danh mục, món gốc, giá và ẩn món theo chi nhánh, báo hết món realtime, món bán chạy | Tùng |
+| WF3 | Thực đơn, thanh toán và doanh thu | Danh mục, món gốc, giá và ẩn món theo chi nhánh, báo hết món realtime, món bán chạy; hoá đơn theo phiên bàn, tiền mặt, VietQR, xác nhận chuyển khoản (thủ công hoặc Casso), in hoá đơn, báo cáo doanh thu | Tùng |
 | WF4 | Gọi món và bếp | Khách vào bàn, giỏ chung, đặt/sửa/huỷ món, nhân viên duyệt, màn bếp, lịch sử đơn, gọi nhân viên | Trường Anh |
-| WF5 | Thanh toán và doanh thu | Hoá đơn theo phiên bàn, tiền mặt, VietQR, xác nhận chuyển khoản (thủ công hoặc Casso), in hoá đơn, báo cáo doanh thu | Linh |
+| WF5 | Quản lý kho nguyên liệu (**DRAFT, chưa code**) | Nguyên liệu, nhà cung cấp, định lượng món, phiếu nhập, tự trừ kho khi bếp nấu, tự báo hết món, hủy hàng, kiểm kê, giá vốn món | Linh |
+
+> Từ 2026-12-16 (bản 1.3.0): thanh toán và doanh thu gộp vào **WF3**, **WF5 là Quản lý kho**. Luật thanh toán đổi số `BR5-1…17` → `BR3-17…33` (bảng tra ở spec WF3 mục 5). Trong code và tài liệu cũ (comment, class CSS `wf5-…`, biến `WF5_CASSO_ENABLED`, `docs/*_API.md`, ADR/RFC), chữ "WF5" vẫn có nghĩa là **thanh toán**; các tên đó giữ nguyên.
 
 ### 2.2 Ngoài phạm vi
 
 | Không làm | Lý do |
 |---|---|
-| Gửi email hoá đơn (WF5-18) | Đã thống nhất cắt; in hoá đơn 80 mm là đủ cho demo |
-| So sánh doanh thu nhiều kỳ (WF5-21/22) | Đã thống nhất cắt; báo cáo một khoảng ngày là đủ |
+| Gửi email hoá đơn (WF5-18 cũ, nay thuộc WF3) | Đã thống nhất cắt; in hoá đơn 80 mm là đủ cho demo |
+| So sánh doanh thu nhiều kỳ (WF5-21/22 cũ, nay thuộc WF3) | Đã thống nhất cắt; báo cáo một khoảng ngày là đủ |
 | Nhân viên tạo đơn hộ khách (WF4-13) | Đã thống nhất cắt; khách tự gọi qua QR |
 | In phiếu bếp (WF4-19) | Đã thống nhất cắt; dùng màn bếp |
-| Thanh toán gói dịch vụ online | ADMIN kích hoạt gói thủ công |
+| Tự động trích tiền để gia hạn gói | Owner xác nhận chuyển khoản VietQR theo từng kỳ |
 | Đăng nhập bằng Google/Facebook, 2FA | Ngoài yêu cầu đồ án |
 | Khách có tài khoản, tích điểm, đặt bàn trước | Khách chỉ cần nhập tên |
 | Chạy nhiều instance backend | Khoá chống trùng thanh toán là khoá trong tiến trình, cộng index duy nhất ở DB |
@@ -144,7 +146,7 @@ Những việc sau **phải hỏi người phụ trách** và sửa spec trướ
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | (trống) | SMTP gửi OTP. Không đặt `MAIL_HOST` thì OTP chỉ in ra log |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | (trống) | Tạo tài khoản ADMIN lúc khởi động |
 | `CASSO_MASTER_KEY` | (trống) | 64 ký tự hex, mã hoá khoá Casso trong DB |
-| `WF5_CASSO_ENABLED` | `false` | `true` thì bật webhook Casso |
+| `WF5_CASSO_ENABLED` | `false` | `true` thì bật webhook Casso (tên giữ từ khi thanh toán còn là WF5; nay thuộc WF3) |
 | `RATE_LIMIT_ENABLED` | `true` | Giới hạn tần suất (OTP, gọi nhân viên…) |
 
 **Biến môi trường frontend:** `admin-fe`: `VITE_API_BASE_URL`, `VITE_CUSTOMER_BASE_URL` (link nhúng trong QR bàn). `customer-fe`: `VITE_APP_API` (mặc định `/api`), `VITE_APP_SOCKET_URL`.
@@ -241,7 +243,7 @@ Mọi API REST trả **cùng một khung**:
 | `/branches` | OWNER, MANAGER | MANAGER → `/branches` |
 | `/dashboard/tables` (sơ đồ bàn) | OWNER, MANAGER, STAFF, KDS | |
 | `/orders` (đơn theo bàn), `/order-history`, `/payments` | OWNER, MANAGER, STAFF | STAFF → `/orders` |
-| `/payment-settings` (thu tiền, doanh thu và cấu hình), `/subscriptions` (xem gói nhà hàng) | OWNER | Menu Owner dùng `/payment-settings`; `/payments` chuyển về cùng màn |
+| `/payment-settings` (doanh thu và cấu hình), `/subscriptions` (xem gói nhà hàng) | OWNER | Menu Owner dùng `/payment-settings`; `/payments` chuyển về cùng màn |
 | `/kds` (màn bếp) | OWNER, MANAGER, KDS | KDS → `/kds` |
 | `/change-password` | Mọi vai trò | |
 | Trang còn lại (`/menu`, `/reports`, `/settings`…) | OWNER | ADMIN → `/admin/dashboard` |
@@ -276,6 +278,8 @@ Chỉ liệt kê trường có ý nghĩa nghiệp vụ. Mọi document có thêm
 | `orderitems` | `orderId`, `menuItemId`, `nameSnapshot`, `priceSnapshot`, `taxRateSnapshot`, `quantity`, `note`, `status`, `createdBy`, `updatedBy`, `receivedAt` | Giá và thuế là **ảnh chụp** lúc đặt; `receivedAt` là lúc khách bấm "Đã nhận" (BR4-21) |
 | `payments` | `paymentType`, `restaurantId`, `branchId`, `sessionId`, `method`, `paymentSuccess`, `amount`, `paidAt`, `staffId`, `onlineBankingDescription`, `invoice`, `cashReceived`, `change`, `receivingAccount`, `lastFailure`, `settlementKey`, `transactionKey`, `gatewayKey` | `settlementKey`, `transactionKey`, `gatewayKey` **duy nhất** (chặn thanh toán trùng) |
 | `tasknotifs` | `restaurantId`, `branchId`, `title`, `description`, `isTaken`, `takenById`, `link` | Thông báo gọi nhân viên |
+
+**Dự kiến cho WF5 Quản lý kho (chưa tạo trong code):** `ingredients`, `suppliers`, `recipes`, `branch_stocks`, `stock_movements`, `stock_receipts`, `stock_counts`, `stock_transfers`. Trường và bất biến (INV5-1 → INV5-4) ở [spec WF5 mục 4](../specs/wf5-inventory/SPEC.md); chuyển vào bảng trên khi spec WF5 được APPROVED và có code.
 
 **Bất biến dữ liệu:**
 - **INV-1:** mỗi bàn có tối đa **một** phiên bàn đang mở.
@@ -347,9 +351,9 @@ Chuyển hợp lệ: chỉ các mũi tên trên. Mọi chuyển khác bị từ 
 
 `(chưa có)` → **mở** khi khách đầu tiên vào bàn, hoặc nhân viên giữ bàn → **đóng** (`endedAt`) khi thanh toán thành công, hoặc nhân viên nhả bàn mà không còn món dở.
 
-### 10.4 Thanh toán (WF5)
+### 10.4 Thanh toán (WF3)
 
-`yêu cầu online (chờ)` → `thành công` khi nhân viên xác nhận khớp tiền hoặc Casso báo khớp. Tiền mặt tạo thẳng giao dịch `thành công`. Phiên đã có giao dịch thành công thì mọi yêu cầu mới bị từ chối (BR5-5).
+`yêu cầu online (chờ)` → `thành công` khi nhân viên xác nhận khớp tiền hoặc Casso báo khớp. Tiền mặt tạo thẳng giao dịch `thành công`. Phiên đã có giao dịch thành công thì mọi yêu cầu mới bị từ chối (BR3-21).
 
 ---
 
@@ -357,7 +361,7 @@ Chuyển hợp lệ: chỉ các mũi tên trên. Mọi chuyển khác bị từ 
 
 | Mã | Yêu cầu | Cách kiểm |
 |---|---|---|
-| NFR-1 Bảo mật | Mật khẩu bcrypt (BR1-1). Không commit mật khẩu, khoá, chuỗi kết nối DB; `.env*` nằm trong `.gitignore`. Khoá Casso mã hoá AES-256 (BR5-16) | Review PR, `git log` không có secret |
+| NFR-1 Bảo mật | Mật khẩu bcrypt (BR1-1). Không commit mật khẩu, khoá, chuỗi kết nối DB; `.env*` nằm trong `.gitignore`. Khoá Casso mã hoá AES-256 (BR3-32) | Review PR, `git log` không có secret |
 | NFR-2 Cách ly | Mọi truy vấn lọc theo nhà hàng / chi nhánh (BR0-5, BR0-6) | `TenantIsolationIntegrationTest` |
 | NFR-3 Realtime | Thay đổi đơn hiện ở màn liên quan **không cần F5**, trễ dưới **2 giây** trong mạng LAN | Chạy tay AC-DEMO bước 5–7 |
 | NFR-4 Nhất quán | Đặt/sửa đơn và thu tiền trên cùng phiên không chạy chồng nhau (`SessionMutationLock`); thanh toán trùng bị chặn bằng index duy nhất | `PaymentLifecycleServiceTest` |
@@ -409,11 +413,11 @@ Tiêu chí nghiệm thu từng WF nằm trong spec WF đó (mục 2).
 | Ưu tiên | Yêu cầu | Lý do ưu tiên | Người phụ trách |
 |---|---|---|---|
 | Cao | BR1-3 → BR1-9, BR1-11 (OTP, khoá đăng nhập, thu hồi token) | Bảo mật, hội đồng hay hỏi | WF1 |
-| Cao | BR4-11 (chặn sửa đơn sau khi thanh toán) | Liên quan tiền | WF4 + WF5 |
+| Cao | BR4-11 (chặn sửa đơn sau khi thanh toán) | Liên quan tiền | WF4 + WF3 |
 | Cao | BR3-8 (chặn đặt món đã hết) | Lỗi khách thấy ngay | WF3 + WF4 |
 | Trung bình | BR4-3 → BR4-5 (giỏ chung, xung đột) | Có tranh chấp đồng thời | WF4 |
 | Trung bình | BR4-12 → BR4-16 (`OrderService`, gọi nhân viên) | Luồng chính của demo | WF4 |
-| Thấp | BR5-8, BR6-1, BR1-12 → BR1-14 | Đã chạy tay được | WF5, WF4, WF1 |
+| Thấp | BR6-1, BR1-12 → BR1-14 | Đã chạy tay được | WF4, WF1 |
 
 Mỗi dòng trên có task tương ứng trong `TASKS.md` của WF.
 
@@ -448,9 +452,9 @@ Một thay đổi được coi là **xong** khi đủ cả 4 lớp:
 |---|---|---|
 | WF1: Tài khoản, phân quyền, quản trị | | |
 | WF2: Nhà hàng, chi nhánh, nhân sự, bàn | Đức | |
-| WF3: Thực đơn và báo cáo món | Tùng | |
+| WF3: Thực đơn, thanh toán và doanh thu | Tùng | |
 | WF4: Gọi món và bếp | Trường Anh | |
-| WF5: Thanh toán và doanh thu | Linh | |
+| WF5: Quản lý kho nguyên liệu | Linh | |
 | Trưởng nhóm | Trường Anh | |
 
 Mỗi WF ký thêm ở mục 5 trong spec của mình.
@@ -479,14 +483,14 @@ Mỗi WF ký thêm ở mục 5 trong spec của mình.
 | `NOT_ALLOW_UPDATE` | 400 | 4 | Món đã vào bếp hoặc phiên đã thanh toán |
 | `ITEM_NOT_SERVED` | 400 | 4 | Khách xác nhận đã nhận món chưa được mang ra |
 | `ORDER_PAID` | 400 | 4 | Đơn đã thanh toán, không sửa được |
-| `BILL_NOT_READY` | 409 | 5 | Còn món chưa xong |
-| `BILL_CHANGED` | 409 | 5 | Hoá đơn đã thay đổi, tải lại |
-| `INSUFFICIENT_CASH` | 400 | 5 | Tiền khách đưa ít hơn tổng |
-| `AMOUNT_MISMATCH` | 409 | 5 | Tiền chuyển khoản không khớp |
-| `SESSION_ALREADY_PAID` / `PAYMENT_ALREADY_SETTLED` | 409 | 5 | Phiên / yêu cầu đã được thanh toán |
-| `BANK_NOT_CONFIGURED` | 409 | 5 | Chưa khai báo tài khoản nhận tiền |
-| `INVALID_CASSO_SIGNATURE` | 401 | 5 | Chữ ký webhook Casso sai hoặc hết hạn |
+| `BILL_NOT_READY` | 409 | 3 | Còn món chưa xong |
+| `BILL_CHANGED` | 409 | 3 | Hoá đơn đã thay đổi, tải lại |
+| `INSUFFICIENT_CASH` | 400 | 3 | Tiền khách đưa ít hơn tổng |
+| `AMOUNT_MISMATCH` | 409 | 3 | Tiền chuyển khoản không khớp |
+| `SESSION_ALREADY_PAID` / `PAYMENT_ALREADY_SETTLED` | 409 | 3 | Phiên / yêu cầu đã được thanh toán |
+| `BANK_NOT_CONFIGURED` | 409 | 3 | Chưa khai báo tài khoản nhận tiền |
+| `INVALID_CASSO_SIGNATURE` | 401 | 3 | Chữ ký webhook Casso sai hoặc hết hạn |
 
 ## Phụ lục B. Tài liệu chi tiết liên quan
 
-`.sdd/global/constitution.md`, `AGENTS.md`, `CLAUDE.md`, `docs/WF4-luong-code.md` (nút nào gọi code nào của WF4), `docs/WF5.md`, `docs/TENANT_ISOLATION.md`, `docs/REALTIME_TABLE_STATUS_API.md`, `docs/BRANCH_API.md`, `docs/BRANCH_STAFF_API.md`, `docs/ROOM_TABLE_API.md`, `docs/RESTAURANT_API.md`, `docs/DEFAULT_BANK_ACCOUNT_API.md`, `docs/BRANCH_BANK_ACCOUNT_API.md`, `docs/TABLE_QR_CODE.md`.
+`.sdd/global/constitution.md`, `AGENTS.md`, `CLAUDE.md`, `docs/WF4-luong-code.md` (nút nào gọi code nào của WF4), `docs/WF3-thanh-toan.md` (phần thanh toán của WF3, trước là `docs/WF5.md`), `.sdd/specs/wf5-inventory/SPEC.md` (dữ liệu và API dự kiến của kho), `docs/TENANT_ISOLATION.md`, `docs/REALTIME_TABLE_STATUS_API.md`, `docs/BRANCH_API.md`, `docs/BRANCH_STAFF_API.md`, `docs/ROOM_TABLE_API.md`, `docs/RESTAURANT_API.md`, `docs/DEFAULT_BANK_ACCOUNT_API.md`, `docs/BRANCH_BANK_ACCOUNT_API.md`, `docs/TABLE_QR_CODE.md`.

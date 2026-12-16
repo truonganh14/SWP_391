@@ -85,14 +85,21 @@ public class CustomerOrderService {
         Set<String> soldOut = menuService.soldOutToday(branchId);
         Set<String> checkedNames = new HashSet<>();
 
+        Map<String, Integer> requestedByItem = new LinkedHashMap<>();
         List<OrderItem> items = new ArrayList<>();
         for (CreateOrderRequest.Item it : req.orderItems()) {
             MenuItemView m = menu.get(it.menuItemId());
             if (m == null) {
                 throw ApiException.badRequest("MENU_ITEM_NOT_FOUND", "Menu item not found");
             }
-            if (soldOut.contains(m.id())) {
+            if (soldOut.contains(m.id()) || m.isSoldOut() || m.quotaExhausted()) {
                 throw ApiException.badRequest("MENU_ITEM_SOLD_OUT", "Menu item " + m.name() + " is sold out");
+            }
+            int cumulativeQty = requestedByItem.merge(m.id(), it.quantity(), Integer::sum);
+            if (m.remainingServings() != null && cumulativeQty > m.remainingServings()) {
+                throw ApiException.badRequest(
+                        "MENU_ITEM_INSUFFICIENT_STOCK",
+                        "Món " + m.name() + " chỉ còn " + m.remainingServings() + " suất.");
             }
             String createdBy = requireGuestName(session.getId(), it.createdBy(), checkedNames);
             OrderItem oi = new OrderItem();
@@ -120,6 +127,7 @@ public class CustomerOrderService {
         String orderId = order.getId();
         items.forEach(i -> i.setOrderId(orderId));
         orderItemRepository.saveAll(items);
+        menuService.notifyQuotaStatus(restaurantId, branchId, requestedByItem.keySet());
 
         table.setIsAvailable(false);
         Table updatedTable = tableRepository.save(table);
@@ -199,6 +207,11 @@ public class CustomerOrderService {
         orderItemRepository.saveAll(changed);
         order.recalculate(new ArrayList<>(current.values()));
         Order saved = orderRepository.save(order);
+        Set<String> affectedMenuIds = changed.stream()
+                .map(OrderItem::getMenuItemId)
+                .filter(id -> id != null && !id.isBlank())
+                .collect(Collectors.toSet());
+        menuService.notifyQuotaStatus(order.getRestaurantId(), order.getBranchId(), affectedMenuIds);
 
         events.send(SocketEvents.ORDER_UPDATE, saved);
         return saved;

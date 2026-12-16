@@ -1,6 +1,7 @@
 package com.dineaura.restaurant;
 
 import com.dineaura.common.BaseDocument;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.data.mongodb.core.mapping.Document;
@@ -8,6 +9,7 @@ import org.springframework.data.mongodb.core.mapping.Field;
 import org.springframework.data.mongodb.core.mapping.FieldType;
 
 import java.time.Instant;
+import java.util.List;
 
 @Getter
 @Setter
@@ -30,6 +32,10 @@ public class Restaurant extends BaseDocument {
 
     private Instant subscriptionExpireTime;
     private Instant subscriptionPurchasedDate;
+    @JsonIgnore
+    private SubscriptionBilling.Pending subscriptionCheckout;
+    @JsonIgnore
+    private List<SubscriptionBilling.Paid> subscriptionPayments;
     private DefaultBankAccount defaultBankAccount;
     private RestaurantStatus status = RestaurantStatus.active;
     private RestaurantSettings settings = new RestaurantSettings();
