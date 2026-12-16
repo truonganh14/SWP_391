@@ -49,7 +49,9 @@ public class AdminDashboardService {
 
         Map<String, Object> users = new LinkedHashMap<>();
         users.put("total", count(new Criteria(), User.class));
+        users.put("active", count(where("status").is(User.STATUS_ACTIVE), User.class));
         users.put("banned", count(where("status").is(User.STATUS_BANNED), User.class));
+        users.put("inactive", count(where("status").is(User.STATUS_INACTIVE), User.class));
         Map<String, Long> byRole = new LinkedHashMap<>();
         for (Role role : Role.values()) byRole.put(role.name(), count(where("role").is(role), User.class));
         users.put("byRole", byRole);

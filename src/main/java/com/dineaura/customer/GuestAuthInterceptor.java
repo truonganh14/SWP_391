@@ -16,6 +16,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 public class GuestAuthInterceptor implements HandlerInterceptor {
     private final GuestTokenService guestTokenService;
     private final GuestSessionRepository sessionRepository;
+    private final CustomerGuard guard;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
@@ -28,13 +29,13 @@ public class GuestAuthInterceptor implements HandlerInterceptor {
                     "Token is required! Please register as guest first!");
         }
         GuestPrincipal guest = guestTokenService.parse(header.substring(7).trim());
-        boolean sessionOpen = guest.sessionId() != null && sessionRepository.findById(guest.sessionId())
-                .map(GuestSession::open)
-                .orElse(false);
-        if (!sessionOpen) {
+        GuestSession session = guest.sessionId() == null ? null
+                : sessionRepository.findById(guest.sessionId()).filter(GuestSession::open).orElse(null);
+        if (session == null) {
             throw ApiException.unauthorized("TOKEN_EXPIRED",
                     "Your session has expired! Please register as guest again!");
         }
+        guard.requireRestaurantActive(session.getRestaurantId());
         request.setAttribute(GuestPrincipal.REQUEST_ATTR, guest);
         return true;
     }
