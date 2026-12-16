@@ -21,6 +21,7 @@ public class BranchMenuItemSoldOut extends BaseDocument {
     private String branchId;
 
     private Boolean isSoldOut = true;
+    private String source;
     private Instant businessDay;
     private Boolean isSeed;
 }

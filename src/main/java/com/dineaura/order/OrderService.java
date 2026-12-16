@@ -56,6 +56,7 @@ public class OrderService {
     private final TableRepository tableRepository;
     private final TaskNotifService taskNotifService;
     private final OrderEvents events;
+    private final CookingService cooking;
 
     // ================================================================ nhan vien
 
@@ -160,7 +161,11 @@ public class OrderService {
         }
         item.setStatus(status);
         item.setUpdatedBy(me.name());
-        orderItemRepository.save(item);
+        if (OrderItemStatus.COOKING.equals(status)) {
+            cooking.start(me, order, item);
+        } else {
+            orderItemRepository.save(item);
+        }
         events.send(SocketEvents.ORDER_STATUS, order, item.getId(), status);
 
         String tableName = tableRepository.findById(order.getTableId()).map(Table::getName).orElse("");

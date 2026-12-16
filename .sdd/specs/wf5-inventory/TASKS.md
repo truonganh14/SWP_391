@@ -1,5 +1,7 @@
 # TASKS WF5
 
+Nhánh `feature/wf6` triển khai thử T502–T508 theo tài liệu Word và SPEC, bao gồm chuyển kho. T501 còn chờ chữ ký. Các task triển khai chờ kiểm thử và nghiệm thu trước khi đóng.
+
 Việc còn lại của spec này. Mỗi task: làm một PR, xong thì đổi trạng thái và cập nhật bảng truy vết ở `SPEC.md` mục 8.
 
 | ID | Việc | Yêu cầu | Ưu tiên | Trạng thái | Xong khi |

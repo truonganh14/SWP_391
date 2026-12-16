@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import CategorySidebar from "./components/CategorySidebar";
@@ -62,6 +63,7 @@ export default function MenuManagementPage({
           </p>
         </div>
         <div className="menu-header-actions">
+          <Link to="/inventory?tab=recipes">Định lượng món</Link>
           <button
             type="button"
             className="button"

@@ -1,6 +1,6 @@
 import {
   Building2, ChartNoAxesCombined, ChefHat, ClipboardList, CreditCard, FileSpreadsheet, History, KeyRound,
-  LayoutDashboard, ScrollText, Settings, SquareMenu, Store, UsersRound, Utensils,
+  LayoutDashboard, ScrollText, Settings, SquareMenu, Store, UsersRound, Utensils, Warehouse,
 } from "lucide-react";
 import { canAccessPage } from "./roleAccess";
 
@@ -19,6 +19,7 @@ export const navigationGroups = [
       { path: "/kds", label: "Màn Hình Bếp", icon: ChefHat },
       { path: "/order-history", label: "Lịch Sử Đơn", icon: History },
       { path: "/menu", label: "Thực Đơn Gốc", icon: SquareMenu },
+      { path: "/inventory", label: "Kho nguyên liệu", icon: Warehouse },
     ],
   },
   {

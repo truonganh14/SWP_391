@@ -3,7 +3,7 @@
 | Mục | Nội dung |
 |---|---|
 | Phiên bản | **0.1.0** |
-| Trạng thái | **DRAFT**: bản đề xuất, chưa có code. Nhóm duyệt mục 2 và mục 5 rồi người phụ trách ký mục 9; đủ chữ ký thì đổi thành **APPROVED**, gắn tag `spec/wf5-inventory/v0.1.0` |
+| Trạng thái | **DRAFT**. Bản triển khai thử trên `feature/wf6` theo tài liệu Word gọi là WF6. Nhóm duyệt mục 2 và 5, ký mục 9 trước khi chuyển APPROVED. |
 | Phụ trách | Linh |
 | Mức độ | Detailed (phần giá vốn đụng tiền: Formal) |
 | Phần chung | [`system-arch.md`](../../global/system-arch.md), [`constitution.md`](../../global/constitution.md) |
@@ -100,6 +100,18 @@ Không thêm vai trò mới.
 | POST | `/api/stock-transfers/{id}/receive`, `/cancel` | O, M | Nhận / huỷ phiếu chuyển |
 | GET | `/api/branches/{branchId}/inventory/report?from=&to=`, `/api/inventory/report?from=&to=` | O, M (chuỗi: O) | Nhập, xuất, tồn, hao hụt |
 | GET | `/api/inventory/menu-costs?branchId=` | O, M | Giá vốn và lãi gộp từng món |
+| GET | `/api/inventory/locations` | O, M | Mã và tên điểm nhận cùng nhà hàng, cờ accessible xác định nơi được thao tác |
+| GET | `/api/branches/{branchId}/stock-counts`, `/api/branches/{branchId}/stock-transfers` | O, M | Phiếu kiểm kê, chuyển đi và đến |
+
+Quy ước triển khai trên nhánh feature/wf6 theo [ADR-006](../../rfcs/ADR-006-inventory.md)
+
+- Màn hình admin `/inventory` dành cho OWNER, MANAGER, STAFF, KDS. Ẩn giá vốn với STAFF và KDS. Quyền từng thao tác theo bảng trên. Dùng lại tasknotifs và sự kiện WF3 hiện có.
+- Các phiếu gửi `lines[{ingredientId, quantity}]`. Tồn đầu kỳ thêm unitPrice theo đơn vị gốc. Phiếu nhập thêm supplierId, unitPrice theo đơn vị mua và expiryDate tùy chọn. Dùng ngày ISO. Không lặp nguyên liệu trong phiếu. Excel tồn đầu kỳ dùng ba cột tên, số lượng, đơn giá với hàng tiêu đề.
+- Kiểm kê ghi bookQty và giá vốn tại thời điểm mở phiếu. quantity của dòng kiểm kê là số thực đếm. Khi duyệt, cộng đúng chênh lệch vào tồn hiện tại. Trả 409 STOCK_COUNT_NEEDS_APPROVAL sau khi lưu trạng thái chờ duyệt.
+- Phiếu chuyển lưu branchId là nơi gửi, toBranchId là nơi nhận, quantity là lượng gửi. Nhận hàng gửi quantity thực nhận, lưu receivedQty. Khi nhận thiếu, hoàn phần thiếu bằng ADJUST rồi ghi WASTE tại nơi gửi. Hủy phiếu đang chuyển hoàn đủ bằng TRANSFER_IN ở nơi gửi.
+- Tồn trả rows và portions theo mã món. Báo cáo tính từ đầu ngày from đến hết ngày to theo giờ Việt Nam, lượng xuất mang dấu âm. Định lượng rỗng gỡ công thức. Báo hết món có source MANUAL hoặc INVENTORY.
+- Lỗi dữ liệu kho bổ sung gồm STOCK_NOT_FOUND (404), INGREDIENT_DUPLICATE và COUNT_CLOSED (400).
+- WF4 giữ ba trường nội bộ trên OrderItem khi trừ kho chưa hoàn tất, gồm stockPendingBranch, stockPendingBy và stockPlan (định lượng theo mã nguyên liệu). Các trường này không trả qua JSON. Lịch thử lại và điều kiện xử lý theo ADR-006.
 
 ### 5.1 Thiết lập
 
@@ -173,16 +185,16 @@ Không thêm vai trò mới.
 
 ## 8. Truy vết
 
-Chưa có code, nên mọi dòng đang **CHƯA CÓ TEST**. Thêm test thì cập nhật bảng này và [`TASKS.md`](TASKS.md).
+Các test backend thuộc `InventoryIntegrationTest` và `CookingServiceTest`. Test giao diện và quyền thao tác nằm trong `admin-fe/tests/inventory.test.mjs` và `admin-fe/tests/inventoryViews.test.mjs`. Xem [kịch bản nghiệm thu](../../../docs/WF6-kho.md). Các test liệt kê chưa bao phủ toàn bộ từng nhóm.
 
 | Yêu cầu | Test |
 |---|---|
-| INV5-1 | CHƯA CÓ TEST (test đối soát: tồn = tổng sổ kho sau chuỗi nhập, nấu, hủy, kiểm kê) |
-| BR5-1 → BR5-5 | CHƯA CÓ TEST |
-| BR5-6 → BR5-8 | CHƯA CÓ TEST |
-| BR5-9 → BR5-15 | CHƯA CÓ TEST |
-| BR5-16 → BR5-23 | CHƯA CÓ TEST |
-| BR5-24 → BR5-26 | CHƯA CÓ TEST |
+| INV5-1 | openingImportAndCookingReconcile, rollbackRemovesBothBalanceAndLedger |
+| BR5-1 → BR5-5 | hidesOtherRestaurants, rejectsInvalidOrDuplicateData |
+| BR5-6 → BR5-8 | openingImportAndCookingReconcile, ownerCanRecordOpeningAndReadStockThroughHttp |
+| BR5-9 → BR5-15 | openingImportAndCookingReconcile, ownerCanRecordOpeningAndReadStockThroughHttp, CookingServiceTest.kitchenStatusSurvivesStockFailureAndRetryUsesOriginalRecipe |
+| BR5-16 → BR5-23 | countingPreservesConcurrentSalesAndNeedsApproval, transferDoesNotDeductShortageTwice, ownerCanRecordOpeningAndReadStockThroughHttp |
+| BR5-24 → BR5-26 | ownerCanRecordOpeningAndReadStockThroughHttp (tồn cuối, giá vốn, lãi gộp và khoảng ngày đảo) |
 
 ## 9. Xác nhận
 
