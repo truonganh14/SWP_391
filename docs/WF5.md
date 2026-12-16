@@ -1,6 +1,18 @@
 # WF5 — Thanh toán và doanh thu
 
-Mở `/payments` trong `admin-fe` bằng phiên đăng nhập quản trị hiện có. Owner, Manager và Staff được thu tiền trong phạm vi chi nhánh của mình. Owner và Manager xem được báo cáo. Owner quản lý tài khoản ngân hàng mặc định. Tài khoản riêng được cấu hình trong cài đặt chi nhánh.
+Trong `admin-fe`, Owner mở **Cấu Hình Thanh Toán** (`/payment-settings`) để xem doanh thu và cấu hình ngân hàng. Trang mở ở **Ngân hàng mặc định**, nơi thiết lập tài khoản nhận tiền và khóa Casso của nhà hàng. Chọn **Ngân hàng & Casso chi nhánh**, sau đó chọn chi nhánh để thiết lập tài khoản và khóa riêng. Chi nhánh chưa có tài khoản riêng kế thừa cấu hình mặc định.
+
+Ở hai tab cấu hình ngân hàng, chọn **Ngân hàng** từ danh sách VietQR. Mã BIN được điền theo lựa chọn. Nếu danh sách tải lỗi, bấm **Tải lại danh sách ngân hàng**.
+
+Điền `CASSO_LOOKUP_APP_ID` và `CASSO_LOOKUP_APP_SECRET` trong môi trường backend bằng thông tin Casso Open Platform có quyền `paykit:lookup:read`. Ô **Tên chủ tài khoản** tự điền sau khi tra cứu thành công. Khi chưa có kết quả, Owner vẫn có thể nhập tay. [API tra cứu Casso](https://www.vietqr.io/tra-cuu-stk)
+
+Manager và Staff mở **Thanh Toán** (`/payments`) để thu tiền trong phạm vi chi nhánh được gán. Manager xem được doanh thu trong phạm vi đó. Owner mở **Gói Dịch Vụ** (`/subscriptions`) để xem gói, thời hạn và số suất chi nhánh đã dùng. Admin hệ thống quản lý danh mục gói.
+
+Owner đủ điều kiện có thể bấm **Kích hoạt dùng thử** tại **Gói Dịch Vụ**. Trial bắt đầu khi bấm kích hoạt và hết hạn sau 10 ngày, mỗi nhà hàng chỉ dùng được một lần.
+
+Nhà hàng chưa mua gói trả phí có thể xem các gói đang bán cùng giá theo kỳ, hạn mức chi nhánh và tính năng. Khi đã có gói trả phí, **Gói Dịch Vụ** hiển thị gói hiện tại, thời hạn và mục **Các gói khác** để tham khảo.
+
+Owner chọn kỳ và bấm **Đăng ký gói** hoặc **Gia hạn gói** để nhận VietQR. Mỗi nhà hàng có một yêu cầu chuyển khoản chờ xác nhận. Sau khi chuyển, bấm **Kiểm tra thanh toán** để tải lại thời hạn và lịch sử. Backend kích hoạt gói khi nhận webhook Casso khớp với yêu cầu. Cài các biến `PLATFORM_BILLING_BANK_BIN`, `PLATFORM_BILLING_ACCOUNT_NUMBER`, `PLATFORM_BILLING_ACCOUNT_NAME` và `PLATFORM_BILLING_CASSO_SECRET` trên backend. Trong Casso Flow, chọn tích hợp **Webhook V2**, chọn tài khoản nhận của nền tảng và cấu hình URL HTTPS công khai kết thúc bằng `/api/subscriptions/casso/webhook`. [Thiết lập Webhook Casso Flow](https://flow.casso.vn/docs/v3/webhook/thiet-lap-webhook-thu-cong/)
 
 ## Chạy local
 

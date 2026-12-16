@@ -16,6 +16,9 @@ public interface OrderRepository extends MongoRepository<Order, String> {
     List<Order> findByBranchIdAndIsPaidFalseOrderByCreatedAtAsc(String branchId);
 
     /** Lich su don cua chi nhanh trong mot khoang thoi gian, moi nhat truoc. */
+    /** Lich su co loc (BR4-20): lay ca ngay roi loc va phan trang trong bo nho. */
+    List<Order> findAllByBranchIdAndCreatedAtBetweenOrderByCreatedAtDesc(String branchId, Instant from, Instant to);
+
     Page<Order> findByBranchIdAndCreatedAtBetweenOrderByCreatedAtDesc(String branchId, Instant from, Instant to,
                                                                        Pageable pageable);
 }

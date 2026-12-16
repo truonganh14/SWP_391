@@ -552,12 +552,21 @@ function csvEscape(value: string | number | null | undefined): string {
   return str;
 }
 
-export function buildOperationalCsv(params: {
+export function buildAnalyticsCsv(params: {
   scopeLabel: string;
   dateRange: DateRange;
   groupBy: AnalyticsGroupBy;
   timezone: string;
   currency: string;
+  financialData?: {
+    revenueInRange: number;
+    revenueChangePercent: number | null;
+    paymentsInRange: number;
+    ordersChangePercent: number | null;
+    averageOrderValue: number;
+  } | null;
+  revenueTrendData?: RevenueTrendData | null;
+  paymentMixData?: PaymentMixData | null;
   branchSummary?: BranchOverviewSummary | null;
   tableSummary?: LiveTableOperationsSummary | null;
   branchItems?: readonly BranchComparisonItem[];
@@ -566,7 +575,9 @@ export function buildOperationalCsv(params: {
   operations?: HistoricalTableOperations | null;
   topItems?: readonly TopSellingItem[];
 }): string {
-  const hasFinancial = Boolean(params.revenueTrend || params.paymentMix);
+  const trend = params.revenueTrend ?? params.revenueTrendData ?? null;
+  const mix = params.paymentMix ?? params.paymentMixData ?? null;
+  const hasFinancial = Boolean(params.financialData || trend || mix);
   const lines: string[][] = [
     [hasFinancial ? "DineAura - Báo cáo doanh thu & vận hành" : "DineAura - Báo cáo vận hành & thống kê (Dữ liệu thật WF2)"],
     ["Phạm vi", params.scopeLabel],
@@ -580,18 +591,28 @@ export function buildOperationalCsv(params: {
     lines.push(["Ghi chú doanh thu/đơn hàng", "Chưa có API báo cáo WF4/WF5 trên Backend; file chỉ xuất dữ liệu vận hành đã xác minh."]);
   }
 
-  if (params.revenueTrend) {
+  if (params.financialData) {
     lines.push([]);
-    lines.push(["Chỉ số tài chính (WF5)", "Giá trị"]);
-    lines.push(["Tổng doanh thu kỳ", formatCurrency(params.revenueTrend.totalRevenue, params.currency)]);
-    lines.push(["Số hóa đơn đã thanh toán", String(params.revenueTrend.paidOrders)]);
-    lines.push(["Giá trị đơn trung bình", formatCurrency(params.revenueTrend.averageOrderValue, params.currency)]);
-    lines.push(["So với kỳ trước", formatPercentDelta(params.revenueTrend.changePercent)]);
+    lines.push(["Tổng quan tài chính", "Giá trị"]);
+    lines.push(["Doanh thu trong kỳ", formatCurrency(params.financialData.revenueInRange, params.currency)]);
+    lines.push(["Thay đổi doanh thu so với kỳ trước", formatPercentDelta(params.financialData.revenueChangePercent)]);
+    lines.push(["Số hóa đơn đã thanh toán", String(params.financialData.paymentsInRange)]);
+    lines.push(["Thay đổi giao dịch so với kỳ trước", formatPercentDelta(params.financialData.ordersChangePercent)]);
+    lines.push(["Giá trị đơn trung bình", formatCurrency(params.financialData.averageOrderValue, params.currency)]);
+  } else if (trend) {
+    lines.push([]);
+    lines.push(["Tổng quan tài chính", "Giá trị"]);
+    lines.push(["Tổng doanh thu kỳ", formatCurrency(trend.totalRevenue, params.currency)]);
+    lines.push(["Số hóa đơn đã thanh toán", String(trend.paidOrders)]);
+    lines.push(["Giá trị đơn trung bình", formatCurrency(trend.averageOrderValue, params.currency)]);
+    lines.push(["So với kỳ trước", formatPercentDelta(trend.changePercent)]);
   }
 
-  if (params.paymentMix) {
-    lines.push(["Tiền mặt", `${formatCurrency(params.paymentMix.cashAmount, params.currency)} (${params.paymentMix.cashPercent}%)`]);
-    lines.push(["Chuyển khoản", `${formatCurrency(params.paymentMix.transferAmount, params.currency)} (${params.paymentMix.transferPercent}%)`]);
+  if (mix) {
+    lines.push([]);
+    lines.push(["Cơ cấu thanh toán", "Số tiền", "Tỷ lệ"]);
+    lines.push(["Tiền mặt", formatCurrency(mix.cashAmount, params.currency), `${mix.cashPercent.toFixed(1)}%`]);
+    lines.push(["Chuyển khoản", formatCurrency(mix.transferAmount, params.currency), `${mix.transferPercent.toFixed(1)}%`]);
   }
 
   lines.push([]);
@@ -617,6 +638,14 @@ export function buildOperationalCsv(params: {
     lines.push(["Lượt phục vụ trong kỳ", String(params.operations.servedSessions)]);
     lines.push(["Vòng quay bàn (lượt/bàn/ngày)", params.operations.tableTurnover.toFixed(1)]);
     lines.push(["Thời lượng trung bình (phút)", String(Math.round(params.operations.averageDurationMinutes))]);
+  }
+
+  if (trend && trend.points.length > 0) {
+    lines.push([]);
+    lines.push(["Doanh thu theo thời gian", "Doanh thu", "Giao dịch"]);
+    for (const point of trend.points) {
+      lines.push([point.label, String(point.revenue), String(point.orders)]);
+    }
   }
 
   if (params.topItems && params.topItems.length > 0) {
@@ -645,3 +674,5 @@ export function buildOperationalCsv(params: {
 
   return `\uFEFF${lines.map((row) => row.map(csvEscape).join(",")).join("\r\n")}`;
 }
+
+export const buildOperationalCsv = buildAnalyticsCsv;

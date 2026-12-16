@@ -4,6 +4,11 @@ import type { Branch, BranchChanges, OpeningHour } from "./branch";
 export interface BranchDraft {
   name: string;
   address: string;
+  addressDetail: string;
+  provinceCode: string;
+  provinceName: string;
+  wardCode: string;
+  wardName: string;
   phone: string;
   hours: (OpeningHour & { enabled: boolean })[];
   useBank: boolean;
@@ -14,10 +19,26 @@ export interface BranchDraft {
 
 const normalizeTime = (time: string) => time.padStart(5, "0");
 
+function parseAddress(address: string) {
+  const parts = address.split(",").map((part) => part.trim()).filter(Boolean);
+  if (parts.length < 3) return { detail: address, wardName: "", provinceName: "" };
+  return {
+    detail: parts.slice(0, -2).join(", "),
+    wardName: parts.at(-2) ?? "",
+    provinceName: parts.at(-1) ?? "",
+  };
+}
+
 export function branchDraft(branch?: Branch): BranchDraft {
+  const parsedAddress = parseAddress(branch?.address ?? "");
   return {
     name: branch?.name ?? "",
     address: branch?.address ?? "",
+    addressDetail: parsedAddress.detail,
+    provinceCode: "",
+    provinceName: parsedAddress.provinceName,
+    wardCode: "",
+    wardName: parsedAddress.wardName,
     phone: branch?.phone ?? "",
     hours: days.map(([dayOfWeek]) => {
       const hour = branch?.openningHours?.find((entry) => entry.dayOfWeek === dayOfWeek);
@@ -42,8 +63,8 @@ function enabledHours(draft: BranchDraft) {
 export function prepareBranch(draft: BranchDraft, saved?: BranchDraft) {
   const changes: BranchChanges = {};
   const errors: Partial<Record<keyof BranchDraft, string>> = {};
-  const labels = { name: "tên chi nhánh", address: "địa chỉ", phone: "số điện thoại" };
-  for (const key of ["name", "address", "phone"] as const) {
+  const labels = { name: "tên chi nhánh", phone: "số điện thoại" };
+  for (const key of ["name", "phone"] as const) {
     const value = draft[key].trim();
     if (saved && saved[key].trim() === value) continue;
     if (!value) errors[key] = `Vui lòng nhập ${labels[key]}.`;
@@ -51,6 +72,19 @@ export function prepareBranch(draft: BranchDraft, saved?: BranchDraft) {
       errors.phone = "Số điện thoại không đúng định dạng.";
     }
     changes[key] = value;
+  }
+
+  const addressChanged = !saved
+    || draft.addressDetail.trim() !== saved.addressDetail.trim()
+    || draft.provinceName !== saved.provinceName
+    || draft.wardName !== saved.wardName;
+  if (addressChanged) {
+    if (!draft.provinceCode) errors.provinceCode = "Vui lòng chọn tỉnh/thành phố.";
+    if (!draft.wardCode) errors.wardCode = "Vui lòng chọn xã/phường.";
+    if (!draft.addressDetail.trim()) errors.addressDetail = "Vui lòng nhập địa chỉ chi tiết.";
+    if (draft.provinceCode && draft.wardCode && draft.addressDetail.trim()) {
+      changes.address = [draft.addressDetail.trim(), draft.wardName, draft.provinceName].join(", ");
+    }
   }
 
   const hours = enabledHours(draft);

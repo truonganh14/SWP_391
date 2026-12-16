@@ -35,6 +35,10 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
 
   const handleError = useCallback((err: unknown) => {
     if (err instanceof DOMException && err.name === "AbortError") return;
+    if (err instanceof DOMException && err.name === "TimeoutError") {
+      setError("Yêu cầu menu quá thời gian chờ. Vui lòng thử lại.");
+      return;
+    }
     if (err instanceof MenuApiError && err.status === 401) {
       onExpiredRef.current();
       return;

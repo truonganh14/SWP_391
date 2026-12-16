@@ -1,7 +1,5 @@
 import { Clock, LayoutGrid } from "lucide-react";
-import type {
-  HistoricalTableOperations, LiveTableOperationsSummary, SectionStatus,
-} from "../analytics";
+import type { HistoricalTableOperations, LiveTableOperationsSummary, SectionStatus } from "../analytics";
 import AnalyticsSectionShell from "./AnalyticsSectionShell";
 
 interface Props {
@@ -27,13 +25,7 @@ export default function ReportOperationsCard({
   return (
     <AnalyticsSectionShell
       title="Vận hành bàn"
-      subtitle="Trạng thái bàn realtime (WF2) & hiệu suất lượt phục vụ theo kỳ (WF4)"
       icon={<LayoutGrid size={17} aria-hidden="true" />}
-      badge={
-        liveStatus === "ready"
-          ? <span className="an-badge an-badge-live">Realtime WF2</span>
-          : undefined
-      }
       status={liveStatus}
       errorMessage={liveError}
       emptyTitle="Chưa có bàn nào trong phạm vi đã chọn"

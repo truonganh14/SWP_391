@@ -141,6 +141,7 @@ export default function AuditTrailTable({
                           <span className={`act-badge ${roleMeta.badgeClass}`}>
                             {roleMeta.label}
                           </span>
+                          {item.isDemo && <span className="act-badge act-demo-badge">Demo</span>}
                         </div>
                       </td>
                       <td>
@@ -200,6 +201,7 @@ export default function AuditTrailTable({
                       <span className={`act-badge ${roleMeta.badgeClass}`}>
                         {roleMeta.label}
                       </span>
+                      {item.isDemo && <span className="act-badge act-demo-badge">Demo</span>}
                     </div>
                     <span className="act-mono">{formatIpAddress(item.ipAddress)}</span>
                   </div>

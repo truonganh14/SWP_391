@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.2.0** |
+| Phiên bản | **1.3.0** |
 | Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf4-ordering/v1.2.0` |
 | Phụ trách | Trường Anh |
 | Căn cứ | Code `main` commit `282d662` (sau PR #13) |
@@ -26,6 +26,7 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 | PUT | `/api/customer/cart/items/{menuItemId}` | Đặt số lượng (0 = bỏ) |
 | POST | `/api/customer/orders/{restaurantId}/{branchId}` | Đặt đơn: `{ tableId, note, orderItems: [{ menuItemId, quantity≥1, note, createdBy }] }` |
 | GET | `/api/customer/orders/{tableId}` | Các đơn của phiên hiện tại |
+| PUT | `/api/customer/orders/items/{orderItemId}/received` | Khách xác nhận đã nhận món `served` (BR4-21) |
 | PUT | `/api/customer/orders/{orderId}` | Sửa món chưa nấu: `{ orderItems: [{ orderItemId, quantity≥0, note, updatedBy }] }`; `quantity = 0` là huỷ món (BR4-18) |
 | POST | `/api/customer/call-staff` | Gọi nhân viên: `{ requestType, note }` |
 
@@ -37,7 +38,8 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 | PUT | `/orders/{orderId}/confirm` | O, M, S | Duyệt: mọi món `pending` → `confirmed` |
 | PUT | `/orders/items/{itemId}` | O, M, S | Sửa số lượng / ghi chú món chưa nấu |
 | PUT | `/orders/items/{itemId}/cancel` | O, M, S | Huỷ món chưa nấu |
-| GET | `/orders?date=yyyy-MM-dd` | O, M, S | Lịch sử đơn theo ngày (mặc định hôm nay) |
+| GET | `/orders?date=yyyy-MM-dd&tableId=&paid=&guest=` | O, M, S | Lịch sử đơn theo ngày (mặc định hôm nay); lọc thêm theo bàn, đã/chưa thanh toán, tên khách (BR4-20) |
+| GET | `/orders/{orderId}` | O, M, S | Chi tiết một đơn: món, người đặt, người sửa, giờ, tiền trước thuế, thuế, tổng (BR4-20) |
 | GET | `/kitchen/items` | O, M, S, K | Hàng đợi bếp: món `confirmed`/`cooking`/`ready`, đặt trước lên trước |
 | PUT | `/kitchen/items/{itemId}/status` | O, M, S, K | `{ "status": "cooking" \| "ready" \| "served" }` |
 
@@ -54,6 +56,10 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 - **BR4-11 [X]:** IF phiên bàn đã thanh toán, THEN THE hệ thống SHALL từ chối mọi thao tác thêm, sửa, xoá món với `NOT_ALLOW_UPDATE` hoặc `ORDER_PAID`.
 - **BR4-18 [E]:** WHEN khách đặt số lượng một món chưa nấu về 0, THE hệ thống SHALL chuyển món sang `cancelled` (xoá mềm, giữ số lượng gốc), tính lại tổng đơn và phát `order:update`; không xoá món hay đơn khỏi cơ sở dữ liệu.
 - **BR4-19 [U]:** THE API cho khách SHALL chỉ trả bàn của chính khách (qua `?tableId=`), không trả danh sách mọi bàn của chi nhánh.
+- **BR4-20 [O]:** WHERE nhân viên xem lịch sử đơn có truyền `tableId`, `paid` hoặc `guest`, THE hệ thống SHALL chỉ trả đơn trong ngày đã chọn khớp **mọi** điều kiện; `guest` khớp khi tên người đặt một món chứa chuỗi đó (không phân biệt hoa thường). Đơn ngoài chi nhánh trả `ORDER_NOT_FOUND` (404).
+- **BR4-21 [E]:** WHEN khách bấm "Đã nhận" ở món `served` của phiên mình, THE hệ thống SHALL ghi `receivedAt` cho món (bấm lại không đổi giờ đã ghi), **không** đổi trạng thái món, và phát `order:update`. IF món chưa `served`, THEN trả `ITEM_NOT_SERVED` (400).
+- **BR4-22 [U]:** THE nút "Báo món sai" của khách SHALL dùng lại API gọi nhân viên (`GENERAL_ASSISTANCE`, ghi chú kèm tên món), chịu cùng giới hạn 60 giây ở BR4-15.
+- **BR4-23 [U]:** THE màn "Đơn theo bàn" SHALL cho lọc theo bàn và chỉ đơn còn món chờ duyệt; màn bếp SHALL cho gom món cùng tên và ghi chú trong mỗi cột (lọc, gom ở giao diện, không thêm API).
 - **BR4-12 [E]:** WHEN nhân viên duyệt đơn, THE hệ thống SHALL chuyển mọi món `pending` của đơn sang `confirmed` và phát `order:confirm`.
 - **BR4-13 [U]:** THE hàng đợi bếp SHALL gồm món `confirmed`, `cooking`, `ready` của chi nhánh, món đặt trước đứng trước.
 - **BR4-14 [U]:** THE hệ thống SHALL phát mọi sự kiện đơn hàng qua **một chỗ duy nhất** là `OrderEvents.send` ([system-arch mục 9.1](../../global/system-arch.md)).
@@ -70,6 +76,8 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC4-3** (BR4-9): **Given** món `cooking`, **When** khách sửa số lượng, **Then** nhận `NOT_ALLOW_UPDATE`.
 - **AC4-4** (BR4-10, INV-4): **Given** đơn 2 món 100.000đ và 50.000đ, thuế 10%, **When** huỷ món 50.000đ, **Then** tổng đơn là 110.000đ.
 - **AC4-5** (BR4-11): **Given** phiên đã thanh toán, **When** khách đặt thêm món, **Then** bị từ chối.
+- **AC4-7** (BR4-20): **Given** hôm nay bàn A có 1 đơn chưa trả, bàn B có 1 đơn đã trả, **When** lọc `paid=false`, **Then** chỉ thấy đơn bàn A.
+- **AC4-8** (BR4-21): **Given** món đang `ready`, **When** khách bấm "Đã nhận", **Then** nhận `ITEM_NOT_SERVED`; khi món `served` thì được và trạng thái vẫn là `served`.
 - **AC4-6** (BR4-15): **Given** khách vừa gọi nhân viên, **When** gọi lần nữa sau 30 giây, **Then** nhận 429.
 
 ## 3. Truy vết (yêu cầu → test)
@@ -88,6 +96,9 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR4-11 | **CHƯA CÓ TEST** |
 | BR4-12, BR4-13, BR4-14 | **CHƯA CÓ TEST** (`OrderService`) |
 | BR4-15, BR4-16 | **CHƯA CÓ TEST** (`CallStaffThrottle`) |
+| BR4-20 | `order/OrderHistoryFilterTest` |
+| BR4-21 | `customer/CustomerOrderReceivedTest` |
+| BR4-22, BR4-23 | **CHƯA CÓ TEST** ✋ (giao diện) |
 | BR4-17 | `customer/GuestTokenServiceTest` (ký và kiểm token), `payment/GuestPaymentStatusTest` |
 
 ## 4. Lịch sử

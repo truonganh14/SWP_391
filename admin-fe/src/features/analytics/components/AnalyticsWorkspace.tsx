@@ -93,7 +93,7 @@ export default function AnalyticsWorkspace({
   const [topItemsStatus, setTopItemsStatus] = useState<SectionStatus>("loading");
   const [topItemsError, setTopItemsError] = useState("");
 
-  // Financial & historical operations state (WF5 real API)
+  // Financial, heatmap, payment mix, branch revenue & historical operations (WF5 real API)
   const [analyticsReport, setAnalyticsReport] = useState<PaymentAnalyticsReport | null>(null);
   const [financialStatus, setFinancialStatus] = useState<SectionStatus>("loading");
   const [financialError, setFinancialError] = useState("");
@@ -419,20 +419,18 @@ export default function AnalyticsWorkspace({
     [branches, snapshotsByBranchId, branchRevenueById],
   );
 
-  const financialTodayData = useMemo(() => {
+  const financialData = useMemo(() => {
     if (!analyticsReport) return null;
-    const todayRev = analyticsReport.today?.revenue ?? 0;
-    const yesterdayRev = analyticsReport.yesterday?.revenue ?? 0;
-    const todayOrders = analyticsReport.today?.payments ?? 0;
-    const yesterdayOrders = analyticsReport.yesterday?.payments ?? 0;
-    const periodOrders = analyticsReport.totals?.payments ?? 0;
-    const periodRev = analyticsReport.totals?.revenue ?? 0;
+    const rev = analyticsReport.totals?.revenue ?? 0;
+    const prevRev = analyticsReport.previousTotals?.revenue ?? 0;
+    const payments = analyticsReport.totals?.payments ?? 0;
+    const prevPayments = analyticsReport.previousTotals?.payments ?? 0;
     return {
-      revenueToday: todayRev,
-      revenueChangePercent: computePercentChange(todayRev, yesterdayRev),
-      ordersToday: todayOrders,
-      ordersChangePercent: computePercentChange(todayOrders, yesterdayOrders),
-      averageOrderValue: periodOrders > 0 ? Math.round(periodRev / periodOrders) : 0,
+      revenueInRange: rev,
+      revenueChangePercent: computePercentChange(rev, prevRev),
+      paymentsInRange: payments,
+      ordersChangePercent: computePercentChange(payments, prevPayments),
+      averageOrderValue: payments > 0 ? Math.round(rev / payments) : 0,
     };
   }, [analyticsReport]);
 
@@ -473,6 +471,9 @@ export default function AnalyticsWorkspace({
   const showBranchComparison = scope === "chain" && selectedBranchId === "ALL";
   const scopeLabel = activeBranchObj ? `Chi nhánh: ${activeBranchObj.name}` : "Toàn chuỗi nhà hàng";
   const isRefreshing = branchesStatus === "loading" || tableStatus === "loading" || topItemsStatus === "loading" || financialStatus === "loading";
+  const comparisonStatus = branchesStatus === "error" || branchesStatus === "empty"
+    ? branchesStatus
+    : financialStatus;
 
   return (
     <div className="an-page">
@@ -601,7 +602,7 @@ export default function AnalyticsWorkspace({
             </div>
             <span className="an-meta-item">
               <Globe size={14} aria-hidden="true" />
-              Múi giờ: <strong>{timezone}</strong> · Tiền tệ: <strong>{currency}</strong>
+              Múi giờ: <strong>{effectiveTimezone}</strong> · Tiền tệ: <strong>{currency}</strong>
             </span>
           </div>
         )}
@@ -612,7 +613,7 @@ export default function AnalyticsWorkspace({
         scope={effectiveScopeForCard4}
         currency={currency}
         financialStatus={financialStatus}
-        financialData={financialTodayData}
+        financialData={financialData}
         financialError={financialError}
         onRetryFinancial={handleRefresh}
         operationalStatus={effectiveScopeForCard4 === "chain" ? branchesStatus : tableStatus}
@@ -675,14 +676,14 @@ export default function AnalyticsWorkspace({
       {showBranchComparison && (
         <BranchComparison
           currency={currency}
-          status={branchesStatus}
+          status={comparisonStatus}
           items={branchComparisonItems}
-          errorMessage={branchesError}
+          errorMessage={branchesStatus === "error" ? branchesError : financialError}
           onRetry={handleRefresh}
         />
       )}
 
-      {/* SECTION G: EXPORT DIALOG & SECTION D: CELL PAYMENTS DIALOG */}
+      {/* SECTION G: EXPORT DIALOG & CELL PAYMENTS DIALOG */}
       <ReportExportDialog
         open={exportOpen}
         canExport={canExport}
@@ -691,11 +692,12 @@ export default function AnalyticsWorkspace({
         groupBy={groupBy}
         timezone={effectiveTimezone}
         currency={currency}
+        financialData={financialData}
+        revenueTrendData={revenueTrendData}
+        paymentMixData={paymentMixData}
         branchSummary={branchSummary}
         tableSummary={tableSummary}
         branchItems={showBranchComparison ? branchComparisonItems : undefined}
-        revenueTrend={revenueTrendData}
-        paymentMix={paymentMixData}
         operations={historicalOperations}
         topItems={topItems}
         onClose={() => setExportOpen(false)}

@@ -1,5 +1,6 @@
 package com.dineaura.branch;
 
+import com.dineaura.activity.AuditLogWriter;
 import com.dineaura.common.ApiException;
 import com.dineaura.common.Ids;
 import com.dineaura.common.PageResult;
@@ -14,6 +15,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.bson.types.ObjectId;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.index.MongoPersistentEntityIndexResolver;
@@ -48,7 +50,7 @@ import static org.springframework.data.mongodb.core.query.Query.query;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
+@RequiredArgsConstructor(onConstructor_ = @Autowired)
 public class BranchStaffService {
     private static final List<Role> OPERATIONAL_ROLES = List.of(Role.MANAGER, Role.STAFF, Role.KDS);
 
@@ -58,6 +60,12 @@ public class BranchStaffService {
     private final BranchMutationLock mutations;
     private final UserService userService;
     private final AtomicBoolean assignmentIndexesEnsured = new AtomicBoolean(false);
+    private final AuditLogWriter auditLogs;
+
+    BranchStaffService(MongoTemplate mongo, TenantService tenants, BranchSubscription subscriptions,
+                       BranchMutationLock mutations, UserService userService) {
+        this(mongo, tenants, subscriptions, mutations, userService, new AuditLogWriter(null));
+    }
 
     public PageResult<BranchStaffResponse> list(String branchId, String roleFilter, String statusFilter,
                                                 String assignmentStatusFilter, String search,
@@ -247,6 +255,9 @@ public class BranchStaffService {
                 }
                 throw ex;
             }
+            auditLogs.record(tenant, branch, "account", "STAFF_ASSIGNED",
+                    "Thêm " + created.getRole().name() + " " + created.getName() + " vào chi nhánh.",
+                    "account", created.getId(), created.getName(), Map.of(), staffSnapshot(created, branch.getId(), "ACTIVE"));
             return BranchStaffResponse.from(created, branch.getId(), BranchAssignmentStatus.ACTIVE.name(), now, null);
         }
     }
@@ -375,6 +386,19 @@ public class BranchStaffService {
                 assignedAt = activeAssignedAt(meta, updated);
             }
 
+            if (!sameStaffSnapshot(existing, updated, branch.getId(), destinationBranch.getId())) {
+                if (transferring) {
+                    Branch source = requireBranch(branch.getId());
+                    auditLogs.record(tenant, source, "account", "STAFF_TRANSFERRED_OUT",
+                            "Chuyển nhân sự " + updated.getName() + " sang chi nhánh " + destinationBranch.getName() + ".",
+                            "staff", updated.getId(), updated.getName(), staffSnapshot(existing, branch.getId(), "ACTIVE"),
+                            staffSnapshot(updated, destinationBranch.getId(), "ACTIVE"));
+                }
+                auditLogs.record(tenant, destinationBranch, "account", transferring ? "STAFF_TRANSFERRED" : "STAFF_UPDATED",
+                        (transferring ? "Chuyển nhân sự " : "Cập nhật nhân sự ") + updated.getName() + ".",
+                        "account", updated.getId(), updated.getName(), staffSnapshot(existing, branch.getId(), "ACTIVE"),
+                        staffSnapshot(updated, destinationBranch.getId(), "ACTIVE"));
+            }
             return BranchStaffResponse.from(updated, destinationBranch.getId(),
                     BranchAssignmentStatus.ACTIVE.name(), assignedAt, null);
         }
@@ -400,7 +424,10 @@ public class BranchStaffService {
             requireAssignableAccountStatus(user);
 
             lease.checkpoint();
-            return attachManagerToBranch(tenant, branch, user);
+            BranchStaffResponse assigned = attachManagerToBranch(tenant, branch, user);
+            auditLogs.record(tenant, branch, "account", "MANAGER_ASSIGNED", "Gán Manager " + user.getName() + " cho chi nhánh.",
+                    "account", user.getId(), user.getName(), Map.of(), staffSnapshot(user, branch.getId(), "ACTIVE"));
+            return assigned;
         }
     }
 
@@ -430,7 +457,10 @@ public class BranchStaffService {
 
             if (user.getRole() == Role.MANAGER) {
                 lease.checkpoint();
-                return attachManagerToBranch(tenant, branch, user);
+                BranchStaffResponse assigned = attachManagerToBranch(tenant, branch, user);
+                auditLogs.record(tenant, branch, "account", "MANAGER_ASSIGNED", "Gán Manager " + user.getName() + " cho chi nhánh.",
+                        "staff", user.getId(), user.getName(), Map.of(), staffSnapshot(user, branch.getId(), "ACTIVE"));
+                return assigned;
             }
 
             // STAFF or KDS: single-branch assignment via User.branchId.
@@ -476,6 +506,18 @@ public class BranchStaffService {
                         branch.getId(), currentBranchId);
                 throw ex;
             }
+            if (currentBranchId != null) {
+                Branch source = requireBranch(currentBranchId);
+                auditLogs.record(tenant, source, "account", "STAFF_TRANSFERRED_OUT",
+                        "Chuyển nhân sự " + updated.getName() + " sang chi nhánh " + branch.getName() + ".",
+                        "account", updated.getId(), updated.getName(), staffSnapshot(user, currentBranchId, "ACTIVE"),
+                        staffSnapshot(updated, branch.getId(), "ACTIVE"));
+            }
+            auditLogs.record(tenant, branch, "account", "STAFF_ASSIGNED",
+                    "Gán " + updated.getRole().name() + " " + updated.getName() + " vào chi nhánh.",
+                    "account", updated.getId(), updated.getName(),
+                    staffSnapshot(user, currentBranchId, currentBranchId == null ? "UNASSIGNED" : "ACTIVE"),
+                    staffSnapshot(updated, branch.getId(), "ACTIVE"));
             return BranchStaffResponse.from(updated, branch.getId(), BranchAssignmentStatus.ACTIVE.name(), now, null);
         }
     }
@@ -530,6 +572,9 @@ public class BranchStaffService {
             }
             Instant assignedAt = record != null && record.getAssignedAt() != null
                     ? record.getAssignedAt() : fallbackAssignedAt(user);
+            auditLogs.record(tenant, branch, "account", "STAFF_REMOVED", "Gỡ " + user.getRole().name() + " " + user.getName() + " khỏi chi nhánh.",
+                    "account", user.getId(), user.getName(), staffSnapshot(user, branch.getId(), "ACTIVE"),
+                    staffSnapshot(user, branch.getId(), "REMOVED"));
             return BranchStaffResponse.from(user, branch.getId(), BranchAssignmentStatus.REMOVED.name(),
                     assignedAt, now);
         }
@@ -576,6 +621,10 @@ public class BranchStaffService {
                     .orElseThrow(() -> resolveConcurrentUserMutationError(
                             tenant.restaurantId(), existing.getId(), branch.getId(), existing.getRole(), false));
 
+            auditLogs.record(tenant, branch, "account", "STAFF_STATUS_UPDATED", "Cập nhật trạng thái tài khoản " + updated.getName() + ".",
+                    "account", updated.getId(), updated.getName(), staffSnapshot(existing, branch.getId(), "ACTIVE"),
+                    staffSnapshot(updated, branch.getId(), "ACTIVE"));
+
             BranchStaffAssignment meta = findAssignment(tenant.restaurantId(), branch.getId(), updated.getId());
             Instant assignedAt = activeAssignedAt(meta, updated);
             return BranchStaffResponse.from(updated, branch.getId(),
@@ -589,6 +638,23 @@ public class BranchStaffService {
             throw ApiException.forbidden("Only an owner or assigned manager can manage branch personnel.");
         }
         return tenant;
+    }
+
+    private static Map<String, Object> staffSnapshot(User user, String branchId, String assignmentStatus) {
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("Họ tên", user.getName());
+        snapshot.put("Email", user.getEmail());
+        snapshot.put("Số điện thoại", user.getPhone());
+        snapshot.put("Ảnh đại diện", user.getAvatar());
+        snapshot.put("Vai trò", user.getRole() == null ? null : user.getRole().name());
+        snapshot.put("Trạng thái tài khoản", BranchStaffResponse.normalizeAccountStatus(user.getStatus()));
+        snapshot.put("Chi nhánh", branchId);
+        snapshot.put("Phân công", assignmentStatus);
+        return snapshot;
+    }
+
+    private static boolean sameStaffSnapshot(User left, User right, String leftBranch, String rightBranch) {
+        return staffSnapshot(left, leftBranch, "ACTIVE").equals(staffSnapshot(right, rightBranch, "ACTIVE"));
     }
 
     private Branch requireBranch(String branchId) {

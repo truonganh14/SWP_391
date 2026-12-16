@@ -2,7 +2,6 @@ import { SlidersHorizontal } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import type { MenuCategory } from "../../types/menu.type";
-import { getCategoryLabel } from "@/i18n/menuLabels";
 
 interface CategorySliderProps {
   categories: MenuCategory[];
@@ -37,7 +36,7 @@ export default function CategorySlider({
               onClick={() => onSelectCategory(category.id)}
               className={"h-10 shrink-0 rounded-full px-5 text-sm font-extrabold transition active:scale-[0.98] " + buttonClassName}
             >
-              {getCategoryLabel(t, category.label)}
+              {category.label === "All" ? t("filters.all") : category.label}
             </button>
           );
         })}

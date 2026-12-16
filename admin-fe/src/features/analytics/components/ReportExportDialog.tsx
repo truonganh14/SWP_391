@@ -1,6 +1,6 @@
 import { AlertTriangle, Download, FileSpreadsheet, FileText, LoaderCircle, X } from "lucide-react";
 import { useState } from "react";
-import { ANALYTICS_GROUP_OPTIONS, buildOperationalCsv, formatDisplayDate } from "../analytics";
+import { ANALYTICS_GROUP_OPTIONS, buildAnalyticsCsv, formatDisplayDate } from "../analytics";
 import type {
   AnalyticsGroupBy,
   BranchComparisonItem,
@@ -23,11 +23,18 @@ interface Props {
   groupBy: AnalyticsGroupBy;
   timezone: string;
   currency: string;
+  financialData?: {
+    revenueInRange: number;
+    revenueChangePercent: number | null;
+    paymentsInRange: number;
+    ordersChangePercent: number | null;
+    averageOrderValue: number;
+  } | null;
+  revenueTrendData?: RevenueTrendData | null;
+  paymentMixData?: PaymentMixData | null;
   branchSummary?: BranchOverviewSummary | null;
   tableSummary?: LiveTableOperationsSummary | null;
   branchItems?: readonly BranchComparisonItem[];
-  revenueTrend?: RevenueTrendData | null;
-  paymentMix?: PaymentMixData | null;
   operations?: HistoricalTableOperations | null;
   topItems?: readonly TopSellingItem[];
   onClose: () => void;
@@ -42,11 +49,12 @@ export default function ReportExportDialog({
   groupBy,
   timezone,
   currency,
+  financialData,
+  revenueTrendData,
+  paymentMixData,
   branchSummary,
   tableSummary,
   branchItems,
-  revenueTrend,
-  paymentMix,
   operations,
   topItems,
   onClose,
@@ -78,17 +86,18 @@ export default function ReportExportDialog({
         return;
       }
 
-      const csv = buildOperationalCsv({
+      const csv = buildAnalyticsCsv({
         scopeLabel,
         dateRange,
         groupBy,
         timezone,
         currency,
+        financialData,
+        revenueTrendData,
+        paymentMixData,
         branchSummary,
         tableSummary,
         branchItems,
-        revenueTrend,
-        paymentMix,
         operations,
         topItems,
       });

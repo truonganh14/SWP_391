@@ -3,22 +3,14 @@ package com.dineaura.payment;
 import com.dineaura.common.ApiException;
 import com.dineaura.common.ApiResponse;
 import com.dineaura.common.BankAccount;
+import com.dineaura.common.CassoSignature;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.SerializationFeature;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.web.bind.annotation.*;
 
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
-import java.nio.charset.StandardCharsets;
-import java.security.GeneralSecurityException;
-import java.security.MessageDigest;
-import java.time.Duration;
-import java.time.Instant;
-import java.util.HexFormat;
 import java.util.Locale;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -27,7 +19,6 @@ import java.util.regex.Pattern;
 @ConditionalOnProperty(name = "WF5_CASSO_ENABLED", havingValue = "true")
 @RequiredArgsConstructor
 class CassoWebhook {
-    private static final Pattern HEADER = Pattern.compile("t=([0-9]{13}),\\s*v1=([a-fA-F0-9]{128})");
     private static final Pattern CODE = Pattern.compile("(?<![A-Z0-9])DA[A-F0-9]{10}(?![A-Z0-9])");
     private final ObjectMapper json;
     private final PaymentQueryService queries;
@@ -70,25 +61,6 @@ class CassoWebhook {
     }
 
     void verify(String header, JsonNode body, String secret) throws Exception {
-        var parsed = HEADER.matcher(header == null ? "" : header);
-        if (!parsed.matches() || secret.isBlank()) throw signatureError();
-        Instant timestamp = Instant.ofEpochMilli(Long.parseLong(parsed.group(1)));
-        if (Duration.between(timestamp, Instant.now()).abs().compareTo(Duration.ofMinutes(10)) > 0) {
-            throw signatureError();
-        }
-        String canonical = json.writer(SerializationFeature.ORDER_MAP_ENTRIES_BY_KEYS)
-                .writeValueAsString(json.treeToValue(body, Object.class));
-        byte[] expected = signature(secret, parsed.group(1) + "." + canonical);
-        if (!MessageDigest.isEqual(expected, HexFormat.of().parseHex(parsed.group(2)))) throw signatureError();
-    }
-
-    private static byte[] signature(String key, String value) throws GeneralSecurityException {
-        Mac mac = Mac.getInstance("HmacSHA512");
-        mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA512"));
-        return mac.doFinal(value.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private static ApiException signatureError() {
-        return ApiException.unauthorized("INVALID_CASSO_SIGNATURE", "Chữ ký Casso không hợp lệ hoặc đã hết hạn.");
+        CassoSignature.verify(json, header, body, secret);
     }
 }

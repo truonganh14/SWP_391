@@ -60,7 +60,8 @@ export const adminNavigationGroups = [
 export function navigationFor(role?: string) {
   if (role === "ADMIN") return adminNavigationGroups;
   return navigationGroups
-    .map((group) => ({ ...group, items: group.items.filter(({ path }) => canAccessPage(path, role)) }))
+    .map((group) => ({ ...group, items: group.items.filter(({ path }) =>
+      canAccessPage(path, role) && !(role === "OWNER" && path === "/payments")) }))
     .filter((group) => group.items.length > 0);
 }
 

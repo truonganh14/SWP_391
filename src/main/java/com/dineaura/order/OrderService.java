@@ -3,7 +3,9 @@ package com.dineaura.order;
 import com.dineaura.common.ApiException;
 import com.dineaura.common.PageResult;
 import com.dineaura.order.dto.KitchenTicket;
+import com.dineaura.order.dto.HistoryFilter;
 import com.dineaura.order.dto.OrderCard;
+import com.dineaura.order.dto.OrderDetail;
 import com.dineaura.order.dto.StaffUpdateItemRequest;
 import com.dineaura.realtime.SocketEvents;
 import com.dineaura.security.AuthUser;
@@ -97,14 +99,40 @@ public class OrderService {
     }
 
     public PageResult<OrderCard> history(AuthUser me, String branchId, LocalDate date, Integer page, Integer limit) {
+        return history(me, branchId, date, HistoryFilter.NONE, page, limit);
+    }
+
+    /** Lich su theo ngay; co loc (ban / da tra / ten khach) thi loc tren ca ngay roi moi phan trang (BR4-20). */
+    public PageResult<OrderCard> history(AuthUser me, String branchId, LocalDate date, HistoryFilter filter,
+                                         Integer page, Integer limit) {
         branchAccess.check(me, branchId);
         LocalDate day = date == null ? LocalDate.now(VN) : date;
+        Instant from = day.atStartOfDay(VN).toInstant();
+        Instant to = day.plusDays(1).atStartOfDay(VN).toInstant();
         int p = PageResult.safePage(page);
         int l = PageResult.safeLimit(limit);
-        Page<Order> result = orderRepository.findByBranchIdAndCreatedAtBetweenOrderByCreatedAtDesc(branchId,
-                day.atStartOfDay(VN).toInstant(), day.plusDays(1).atStartOfDay(VN).toInstant(),
-                PageRequest.of(p - 1, l));
-        return new PageResult<>(toCards(result.getContent()), result.getTotalElements(), p, l);
+        if (filter == null || filter.isEmpty()) {
+            Page<Order> result = orderRepository.findByBranchIdAndCreatedAtBetweenOrderByCreatedAtDesc(branchId,
+                    from, to, PageRequest.of(p - 1, l));
+            return new PageResult<>(toCards(result.getContent()), result.getTotalElements(), p, l);
+        }
+        List<OrderCard> matched = toCards(
+                orderRepository.findAllByBranchIdAndCreatedAtBetweenOrderByCreatedAtDesc(branchId, from, to)).stream()
+                .filter(filter::matches)
+                .toList();
+        int start = Math.min((p - 1) * l, matched.size());
+        return new PageResult<>(matched.subList(start, Math.min(start + l, matched.size())), matched.size(), p, l);
+    }
+
+    /** Chi tiet 1 don cua chi nhanh: mon, nguoi dat, tien truoc thue, thue (BR4-20). */
+    public OrderDetail detail(AuthUser me, String branchId, String orderId) {
+        branchAccess.check(me, branchId);
+        Order order = findOrder(branchId, orderId);
+        OrderCard card = toCards(List.of(order)).get(0);
+        List<String> guests = card.items().stream().map(OrderItem::getCreatedBy)
+                .filter(n -> n != null && !n.isBlank()).distinct().toList();
+        return new OrderDetail(card.orderId(), card.tableId(), card.tableName(), card.createdAt(),
+                order.getSubtotal(), order.getTaxAmount(), card.total(), card.isPaid(), card.note(), guests, card.items());
     }
 
     // ================================================================ bep

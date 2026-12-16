@@ -3,6 +3,7 @@ package com.dineaura.order;
 import com.dineaura.common.BaseDocument;
 import com.dineaura.common.ApiException;
 import lombok.Getter;
+import java.time.Instant;
 import lombok.Setter;
 import org.springframework.data.mongodb.core.mapping.Document;
 import org.springframework.data.mongodb.core.mapping.Field;
@@ -27,6 +28,8 @@ public class OrderItem extends BaseDocument {
     private String status = OrderItemStatus.PENDING;
     private String createdBy;
     private String updatedBy;
+    /** Luc khach bam "Da nhan" mon da mang ra (BR4-21); null = chua xac nhan. */
+    private Instant receivedAt;
     private Boolean isSeed;
 
     /** Chan sua/huy/xoa mon da vao bep (dung chung cho khach va nhan vien). */

@@ -40,7 +40,7 @@ export default function RevenueChart({
   return (
     <AnalyticsSectionShell
       title="Xu hướng doanh thu"
-      subtitle={branchView ? "Theo kỳ đã chọn" : isLine ? "Biểu đồ đường theo ngày (so sánh kỳ trước)" : "Biểu đồ cột theo tuần/tháng (so sánh kỳ trước)"}
+      subtitle={branchView ? "Theo kỳ đã chọn" : isLine ? "Doanh thu theo từng ngày" : `Doanh thu ${groupBy === "week" ? "theo tuần" : "theo tháng"}`}
       icon={branchView ? undefined : isLine ? <TrendingUp size={17} aria-hidden="true" /> : <BarChart3 size={17} aria-hidden="true" />}
       badge={branchView ? undefined :
         status === "pending_backend"
@@ -74,7 +74,7 @@ export default function RevenueChart({
             </div>}
           </div>
 
-          {branchView && data.paidOrders === 0 ? (
+          {data.paidOrders === 0 ? (
             <p className="an-chart-empty">Chưa có dữ liệu doanh thu trong kỳ này.</p>
           ) : <div className="an-chart-wrap" onMouseLeave={() => setHoveredIndex(null)}>
             <svg className="an-chart-svg" viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Biểu đồ xu hướng doanh thu">

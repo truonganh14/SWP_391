@@ -59,16 +59,19 @@ async function requestJson<T>(
   token: string,
   options: { method?: string; body?: unknown; signal?: AbortSignal } = {},
 ): Promise<{ data: T; pagination?: MenuPagination; message?: string }> {
+  const timeout = AbortSignal.timeout(15_000);
+  const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   const response = await authenticatedRequest(path, token, {
     method: options.method ?? (options.body === undefined ? "GET" : "POST"),
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
-    signal: options.signal ?? AbortSignal.timeout(15_000),
+    signal,
   });
 
   let parsed: Record<string, unknown> | null = null;
   try {
     parsed = (await response.json()) as Record<string, unknown>;
   } catch {
+    signal.throwIfAborted();
     parsed = null;
   }
 
@@ -186,6 +189,27 @@ export const menuService = {
     return res.data ?? [];
   },
 
+  async listUnassignedBranchMenu(token: string, branchId: string): Promise<DefaultMenuItem[]> {
+    const res = await requestJson<DefaultMenuItem[]>(
+      `/api/branches/${encodeURIComponent(branchId)}/menu/unassigned`,
+      token,
+    );
+    return res.data ?? [];
+  },
+
+  async assignBranchMenuItem(
+    token: string,
+    branchId: string,
+    menuItemId: string,
+    customPrice: number,
+  ): Promise<void> {
+    await requestJson<unknown>(
+      `/api/branches/${encodeURIComponent(branchId)}/menu/${encodeURIComponent(menuItemId)}`,
+      token,
+      { method: "POST", body: { customPrice } },
+    );
+  },
+
   async updateBranchPrice(token: string, branchId: string, menuItemId: string, customPrice: number): Promise<void> {
     await requestJson<unknown>(
       `/api/branches/${encodeURIComponent(branchId)}/menu/${encodeURIComponent(menuItemId)}/price`,
@@ -215,14 +239,6 @@ export const menuService = {
       `/api/branches/${encodeURIComponent(branchId)}/menu/${encodeURIComponent(menuItemId)}/sold-out`,
       token,
       { method: "PUT", body: { isSoldOut } },
-    );
-  },
-
-  async assignBranchMenuItem(token: string, branchId: string, menuItemId: string, customPrice: number): Promise<void> {
-    await requestJson<unknown>(
-      `/api/branches/${encodeURIComponent(branchId)}/menu/${encodeURIComponent(menuItemId)}`,
-      token,
-      { method: "POST", body: { customPrice } },
     );
   },
 
