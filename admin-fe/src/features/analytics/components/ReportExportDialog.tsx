@@ -2,8 +2,15 @@ import { AlertTriangle, Download, FileSpreadsheet, FileText, LoaderCircle, X } f
 import { useState } from "react";
 import { ANALYTICS_GROUP_OPTIONS, buildAnalyticsCsv, formatDisplayDate } from "../analytics";
 import type {
-  AnalyticsGroupBy, BranchComparisonItem, BranchOverviewSummary, DateRange, LiveTableOperationsSummary,
-  PaymentMixData, RevenueTrendData, TopSellingItem,
+  AnalyticsGroupBy,
+  BranchComparisonItem,
+  BranchOverviewSummary,
+  DateRange,
+  HistoricalTableOperations,
+  LiveTableOperationsSummary,
+  PaymentMixData,
+  RevenueTrendData,
+  TopSellingItem,
 } from "../analytics";
 
 type ExportFormat = "csv" | "pdf";
@@ -24,11 +31,12 @@ interface Props {
     averageOrderValue: number;
   } | null;
   revenueTrendData?: RevenueTrendData | null;
-  topItems?: readonly TopSellingItem[];
   paymentMixData?: PaymentMixData | null;
   branchSummary?: BranchOverviewSummary | null;
   tableSummary?: LiveTableOperationsSummary | null;
   branchItems?: readonly BranchComparisonItem[];
+  operations?: HistoricalTableOperations | null;
+  topItems?: readonly TopSellingItem[];
   onClose: () => void;
   onExported?: (message: string) => void;
 }
@@ -43,11 +51,12 @@ export default function ReportExportDialog({
   currency,
   financialData,
   revenueTrendData,
-  topItems,
   paymentMixData,
   branchSummary,
   tableSummary,
   branchItems,
+  operations,
+  topItems,
   onClose,
   onExported,
 }: Props) {
@@ -69,8 +78,11 @@ export default function ReportExportDialog({
     setExporting(true);
     try {
       if (format === "pdf") {
-        // Backend chưa có endpoint xuất PDF báo cáo tài chính WF5.
-        setError("Backend chưa hỗ trợ API xuất PDF báo cáo doanh thu (WF5). Bạn có thể xuất file CSV dữ liệu vận hành WF2 hiện có.");
+        onClose();
+        setTimeout(() => {
+          window.print();
+          onExported?.("Đã mở hộp thoại in / lưu PDF báo cáo.");
+        }, 120);
         return;
       }
 
@@ -82,11 +94,12 @@ export default function ReportExportDialog({
         currency,
         financialData,
         revenueTrendData,
-        topItems,
         paymentMixData,
         branchSummary,
         tableSummary,
         branchItems,
+        operations,
+        topItems,
       });
 
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
@@ -99,7 +112,7 @@ export default function ReportExportDialog({
       document.body.removeChild(anchor);
       URL.revokeObjectURL(url);
 
-      onExported?.("Đã xuất dữ liệu báo cáo hiện có thành CSV, có thể mở bằng Excel.");
+      onExported?.("Đã xuất file CSV báo cáo doanh thu và vận hành.");
       onClose();
     } catch {
       setError("Không thể tạo file xuất báo cáo. Vui lòng thử lại.");
@@ -140,7 +153,7 @@ export default function ReportExportDialog({
             <strong style={{ display: "flex", alignItems: "center", gap: 6 }}>
               <FileSpreadsheet size={16} aria-hidden="true" /> Excel / CSV
             </strong>
-            <span className="an-subtitle">Xuất các số liệu doanh thu, giao dịch, món bán chạy, thanh toán và vận hành thành CSV mở được bằng Excel.</span>
+            <span className="an-subtitle">Xuất đầy đủ số liệu doanh thu, thanh toán, top món và vận hành bàn (UTF-8 CSV).</span>
           </button>
 
           <button
@@ -151,9 +164,9 @@ export default function ReportExportDialog({
             onClick={() => { setFormat("pdf"); setError(""); }}
           >
             <strong style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <FileText size={16} aria-hidden="true" /> PDF (Chờ WF5)
+              <FileText size={16} aria-hidden="true" /> PDF / In báo cáo
             </strong>
-            <span className="an-subtitle">Báo cáo doanh thu PDF yêu cầu endpoint từ Backend WF5.</span>
+            <span className="an-subtitle">Mở bản in trình duyệt để lưu trực tiếp thành file PDF.</span>
           </button>
         </div>
 
@@ -168,7 +181,7 @@ export default function ReportExportDialog({
           <button type="button" className="an-btn" onClick={onClose} disabled={exporting}>Hủy</button>
           <button type="button" className="an-btn an-btn-primary" onClick={() => void handleExport()} disabled={exporting || !canExport}>
             {exporting ? <LoaderCircle size={15} className="an-spin" aria-hidden="true" /> : <Download size={15} aria-hidden="true" />}
-            {exporting ? "Đang xuất..." : format === "csv" ? "Tải xuống CSV" : "Xuất PDF"}
+            {exporting ? "Đang xuất..." : format === "csv" ? "Tải xuống CSV" : "In / Lưu PDF"}
           </button>
         </div>
       </div>

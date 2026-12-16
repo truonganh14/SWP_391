@@ -1,25 +1,56 @@
-import { ReceiptText, X } from "lucide-react";
+import { AlertTriangle, LoaderCircle, ReceiptText, RefreshCw, X } from "lucide-react";
 import { formatCurrency, HEATMAP_DAYS } from "../analytics";
-import type { HeatmapCell } from "../analytics";
+import type { CellPaymentDetail, HeatmapCell } from "../analytics";
 
 interface Props {
   cell: HeatmapCell | null;
   currency: string;
   timezone: string;
+  payments?: readonly CellPaymentDetail[];
+  loading?: boolean;
+  error?: string;
+  onRetry?: () => void;
   onClose: () => void;
 }
 
 function methodLabel(method: string): string {
-  if (method === "CASH") return "Tiền mặt";
-  if (method === "TRANSFER") return "Chuyển khoản";
-  return method;
+  const normalized = (method || "").toUpperCase();
+  if (normalized === "CASH") return "Tiền mặt";
+  if (normalized === "TRANSFER" || normalized === "ONLINE") return "Chuyển khoản";
+  return method || "—";
 }
 
-export default function ReportCellPaymentsDialog({ cell, currency, timezone, onClose }: Props) {
+function formatPaidAt(iso: string, timezone: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  try {
+    return new Intl.DateTimeFormat("vi-VN", {
+      timeZone: timezone,
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(date);
+  } catch {
+    return date.toLocaleString("vi-VN");
+  }
+}
+
+export default function ReportCellPaymentsDialog({
+  cell,
+  currency,
+  timezone,
+  payments: loadedPayments,
+  loading = false,
+  error = "",
+  onRetry,
+  onClose,
+}: Props) {
   if (!cell) return null;
   const dayLabel = HEATMAP_DAYS[cell.dayIndex] ?? `Ngày ${cell.dayIndex + 1}`;
   const hourLabel = `${String(cell.hour).padStart(2, "0")}:00 - ${String(cell.hour + 1).padStart(2, "0")}:00`;
-  const payments = cell.payments ?? [];
+  const payments = loadedPayments ?? cell.payments ?? [];
 
   return (
     <div className="an-dialog-backdrop" role="presentation" onClick={onClose}>
@@ -44,10 +75,25 @@ export default function ReportCellPaymentsDialog({ cell, currency, timezone, onC
           </button>
         </div>
 
-        {payments.length === 0 ? (
+        {loading ? (
           <div className="an-state-box">
-            <strong>Chưa có danh sách hóa đơn chi tiết</strong>
-            <span>API Backend chưa trả về chi tiết thanh toán cho khung giờ này.</span>
+            <strong><LoaderCircle size={15} className="an-spin" aria-hidden="true" /> Đang tải danh sách hóa đơn...</strong>
+            <span>Đang lấy dữ liệu giao dịch đã thanh toán trong khung giờ này.</span>
+          </div>
+        ) : error ? (
+          <div className="an-state-box an-state-error" role="alert">
+            <strong><AlertTriangle size={15} aria-hidden="true" /> Không thể tải chi tiết hóa đơn</strong>
+            <span>{error}</span>
+            {onRetry && (
+              <button type="button" className="an-btn" onClick={onRetry}>
+                <RefreshCw size={13} aria-hidden="true" /> Thử lại
+              </button>
+            )}
+          </div>
+        ) : payments.length === 0 ? (
+          <div className="an-state-box">
+            <strong>Không có hóa đơn nào trong khung giờ này</strong>
+            <span>Chưa ghi nhận giao dịch đã thanh toán khớp bộ lọc hiện tại.</span>
           </div>
         ) : (
           <div style={{ overflowX: "auto" }}>
@@ -66,9 +112,9 @@ export default function ReportCellPaymentsDialog({ cell, currency, timezone, onC
               <tbody>
                 {payments.map((payment) => (
                   <tr key={payment.id}>
-                    <td>{payment.paidAt}</td>
-                    <td>{payment.tableName}</td>
-                    <td>{payment.branchName}</td>
+                    <td>{formatPaidAt(payment.paidAt, timezone)}</td>
+                    <td>{payment.tableName || "—"}</td>
+                    <td>{payment.branchName || "—"}</td>
                     <td>{methodLabel(payment.paymentMethod)}</td>
                     <td><strong>{formatCurrency(payment.amount, currency)}</strong></td>
                     <td>{payment.cashierName || "—"}</td>

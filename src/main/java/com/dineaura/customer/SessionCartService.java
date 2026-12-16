@@ -42,14 +42,16 @@ public class SessionCartService {
     public Map<String, Object> add(GuestPrincipal guest, String menuItemId, Integer quantity) {
         GuestSession session = currentSession(guest);
         int delta = quantity == null ? 1 : quantity;
-        requireOrderable(session, menuItemId);
+        MenuItemView item = requireOrderable(session, menuItemId);
         return mutate(session.getId(), guest.guestName(), cart -> {
             SessionCart.Line line = find(cart, menuItemId);
+            int nextQty = Math.min(MAX_QUANTITY, (line == null ? 0 : line.getQuantity()) + delta);
+            requireEnoughStock(item, nextQty);
             if (line == null) {
                 line = newLine(menuItemId, guest.guestName());
                 cart.getItems().add(line);
             }
-            line.setQuantity(Math.min(MAX_QUANTITY, line.getQuantity() + delta));
+            line.setQuantity(nextQty);
             line.setUpdatedAt(Instant.now());
         });
     }
@@ -57,8 +59,9 @@ public class SessionCartService {
     /** Dat so luong tuyet doi; 0 = bo mon khoi gio. */
     public Map<String, Object> setQuantity(GuestPrincipal guest, String menuItemId, int quantity) {
         GuestSession session = currentSession(guest);
-        if (quantity > 0) {
-            requireOrderable(session, menuItemId);
+        MenuItemView item = quantity > 0 ? requireOrderable(session, menuItemId) : null;
+        if (item != null) {
+            requireEnoughStock(item, quantity);
         }
         return mutate(session.getId(), guest.guestName(), cart -> {
             SessionCart.Line line = find(cart, menuItemId);
@@ -122,13 +125,22 @@ public class SessionCartService {
         }
     }
 
-    private void requireOrderable(GuestSession session, String menuItemId) {
+    private MenuItemView requireOrderable(GuestSession session, String menuItemId) {
         MenuItemView item = menuService
                 .branchMenu(session.getRestaurantId(), session.getBranchId(), true, CustomerMenuService.Filter.NONE)
                 .stream().filter(m -> m.id().equals(menuItemId)).findFirst()
                 .orElseThrow(() -> ApiException.badRequest("MENU_ITEM_NOT_FOUND", "Menu item not found"));
-        if (item.isSoldOut() || menuService.soldOutToday(session.getBranchId()).contains(item.id())) {
+        if (item.isSoldOut() || item.quotaExhausted() || menuService.soldOutToday(session.getBranchId()).contains(item.id())) {
             throw ApiException.badRequest("MENU_ITEM_SOLD_OUT", "Menu item " + item.name() + " is sold out");
+        }
+        return item;
+    }
+
+    private static void requireEnoughStock(MenuItemView item, int requestedQuantity) {
+        if (item.remainingServings() != null && requestedQuantity > item.remainingServings()) {
+            throw ApiException.badRequest(
+                    "MENU_ITEM_INSUFFICIENT_STOCK",
+                    "Món " + item.name() + " chỉ còn " + item.remainingServings() + " suất.");
         }
     }
 

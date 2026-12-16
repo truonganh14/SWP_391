@@ -19,4 +19,7 @@ public interface MenuAvailabilityService {
     double resolveEffectivePrice(DefaultMenuItem item, BranchMenuItem branchOverride);
 
     MenuItemView checkOrderableItem(String restaurantId, String branchId, String defaultMenuItemId);
+
+    default void notifyQuotaStatus(String restaurantId, String branchId, Set<String> menuItemIds) {
+    }
 }

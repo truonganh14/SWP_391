@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { MenuApiError, menuService, menuSocketUrl } from "../menuService";
-import type { BranchMenuFilter, BranchMenuItemView, DefaultMenuItem, MenuCategory } from "../types";
+import type { BranchMenuFilter, BranchMenuItemView, BranchMenuQuotaPayload, DefaultMenuItem, MenuCategory } from "../types";
 
 interface UseBranchMenuParams {
   token: string;
@@ -19,6 +19,8 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
   const [unassignedLoading, setUnassignedLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState("");
+  const onExpiredRef = useRef(onExpired);
+  onExpiredRef.current = onExpired;
 
   const handleError = useCallback((err: unknown) => {
     if (err instanceof DOMException && err.name === "AbortError") return;
@@ -27,11 +29,11 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
       return;
     }
     if (err instanceof MenuApiError && err.status === 401) {
-      onExpired?.();
+      onExpiredRef.current?.();
       return;
     }
     setError(err instanceof Error ? err.message : "Không thể tải thực đơn chi nhánh.");
-  }, [onExpired]);
+  }, []);
 
   const loadCategories = useCallback(async (signal?: AbortSignal) => {
     try {
@@ -145,6 +147,12 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
     item.isSoldOut ? `Đã mở bán lại "${item.name}".` : `Đã báo hết món "${item.name}" trong ngày.`,
   );
 
+  const updateQuota = (menuItemId: string, payload: BranchMenuQuotaPayload) => runMutation(
+    menuItemId,
+    () => menuService.updateBranchQuota(token, branchId, menuItemId, payload),
+    "Đã cập nhật định mức suất bán (ngày/tuần/tháng).",
+  );
+
   return {
     categories,
     items,
@@ -163,5 +171,6 @@ export function useBranchMenu({ token, branchId, onExpired, onNotice }: UseBranc
     resetPrice,
     toggleHidden,
     toggleSoldOut,
+    updateQuota,
   };
 }

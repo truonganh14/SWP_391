@@ -26,6 +26,7 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 | PUT / DELETE | `/api/branches/{branchId}/menu/{id}/price` | O, M | Đặt / bỏ giá riêng chi nhánh |
 | PUT | `/api/branches/{branchId}/menu/{id}/hidden` | O, M, K | Ẩn / hiện món tại chi nhánh |
 | PUT | `/api/branches/{branchId}/menu/{id}/sold-out` | O, M, K | Báo hết món trong ngày (phát `menuItem:soldOut`) |
+| PUT | `/api/branches/{branchId}/menu/{id}/quota` | O, M | Đặt / xóa định mức suất bán theo ngày, tuần, tháng cho món tại chi nhánh |
 | GET | `/api/branches/{branchId}/menu/top-items`, `/api/menu/top-items` | O, M | Món bán chạy |
 
 - **BR3-1 [U]:** THE giá hiệu lực của món tại chi nhánh SHALL là giá riêng chi nhánh nếu có (> 0), ngược lại là giá gốc.
@@ -42,6 +43,8 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 - **BR3-12 [U]:** THE món gốc SHALL chỉ xuất hiện trong menu của khách tại một chi nhánh khi món đã được gán cho chi nhánh đó; tạo món gốc không tự động áp dụng món cho các chi nhánh.
 - **BR3-13 [E]:** WHEN Owner hoặc Manager gán món gốc đang bán cho chi nhánh, THE hệ thống SHALL tạo cấu hình món chi nhánh với giá được xác nhận và món SHALL xuất hiện trong danh sách thực đơn chi nhánh; menu khách SHALL tuân theo BR3-2 và BR3-7.
 - **BR3-14 [E]:** WHEN OWNER hoặc MANAGER thay đổi thành công cấu hình menu của chi nhánh (gán món, giá riêng, ẩn/hiện hoặc trạng thái hết món), THE hệ thống SHALL ghi nhật ký hoạt động thuộc chi nhánh đó với dữ liệu trước/sau; thao tác không đổi giá trị SHALL NOT tạo nhật ký.
+- **BR3-15 [U]:** THE định mức suất bán (`dailyQuota`, `weeklyQuota`, `monthlyQuota`) nếu khai báo SHALL là số nguyên dương và thoả mãn `ngày ≤ tuần ≤ tháng`; vi phạm trả `400 INVALID_MENU_QUOTA`.
+- **BR3-16 [E]:** WHEN tổng số suất đã đặt (không tính món `cancelled`) chạm định mức ngày, tuần hoặc tháng (`remainingServings == 0`), THE hệ thống SHALL tự ẩn món khỏi menu khách và phát `menuItem:soldOut` (`hidden: true`); IF khách thêm giỏ/đặt vượt số suất còn lại, THEN THE hệ thống SHALL trả `400 MENU_ITEM_INSUFFICIENT_STOCK`; WHEN huỷ món làm số suất còn lại > 0, THE hệ thống SHALL tự hiện lại món (nếu không bị ẩn thủ công).
 
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
 
@@ -69,6 +72,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR3-10, BR3-11 | `menu/MenuAnalyticsServiceTest` (3 test) |
 | BR3-12, BR3-13 | `menu/Wf3MenuApiIntegrationTest#branchMenuListsUnassignedItemsAndAssignsWithAValidPrice`, kiểm tra tay AC3-4 trên admin-fe và customer-fe |
 | BR3-14 | CHƯA CÓ TEST |
+| BR3-15, BR3-16 | `menu/MenuQuotaServiceTest` (4 test) |
 
 ## 4. Lịch sử
 

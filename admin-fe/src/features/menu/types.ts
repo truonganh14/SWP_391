@@ -39,8 +39,22 @@ export interface BranchMenuItemView {
   branchMenuItemId?: string | null;
   hidden: boolean;
   isSoldOut: boolean;
+  dailyQuota?: number | null;
+  weeklyQuota?: number | null;
+  monthlyQuota?: number | null;
+  soldToday?: number;
+  soldThisWeek?: number;
+  soldThisMonth?: number;
+  remainingServings?: number | null;
+  quotaExhausted?: boolean;
   createdAt?: string;
   updatedAt?: string;
+}
+
+export interface BranchMenuQuotaPayload {
+  dailyQuota: number | null;
+  weeklyQuota: number | null;
+  monthlyQuota: number | null;
 }
 
 export interface DefaultMenuFilter {
@@ -71,8 +85,16 @@ export interface DefaultMenuPayload {
   description?: string;
   images: string[];
   basePrice: number;
+  tags?: string[];
+  ingredients?: string[];
   isVegetarian: boolean;
   customTaxRate: number | null;
+}
+
+export interface PendingMenuImage {
+  id: string;
+  file: File;
+  previewUrl: string;
 }
 
 export interface TopMenuItem {

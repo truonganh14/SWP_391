@@ -1,8 +1,9 @@
 import { X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { isCloudinaryConfigured } from "../cloudinaryService";
 import { validateMenuItemInput } from "../menuValidation";
-import type { DefaultMenuItem, DefaultMenuPayload, MenuCategory } from "../types";
+import type { DefaultMenuItem, DefaultMenuPayload, MenuCategory, PendingMenuImage } from "../types";
 import MenuImageUploader from "./MenuImageUploader";
 
 interface MenuItemDialogProps {
@@ -12,7 +13,7 @@ interface MenuItemDialogProps {
   defaultCategoryId?: string;
   busy: boolean;
   onClose: () => void;
-  onSubmit: (payload: DefaultMenuPayload, editingId?: string) => Promise<boolean>;
+  onSubmit: (payload: DefaultMenuPayload, pendingFiles: File[], editingId?: string) => Promise<boolean>;
 }
 
 export default function MenuItemDialog({
@@ -30,14 +31,32 @@ export default function MenuItemDialog({
   const [customTaxRate, setCustomTaxRate] = useState("");
   const [description, setDescription] = useState("");
   const [isVegetarian, setIsVegetarian] = useState(false);
-  const [imageUrls, setImageUrls] = useState<string[]>([""]);
-  const [uploadingImage, setUploadingImage] = useState(false);
+  const [existingImageUrls, setExistingImageUrls] = useState<string[]>([]);
+  const [pendingImages, setPendingImages] = useState<PendingMenuImage[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const pendingRef = useRef<PendingMenuImage[]>([]);
+  pendingRef.current = pendingImages;
 
   const fallbackCategoryId = defaultCategoryId || categories[0]?._id || "";
 
+  const revokeAllPending = (list: PendingMenuImage[]) => {
+    for (const item of list) {
+      URL.revokeObjectURL(item.previewUrl);
+    }
+  };
+
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (pendingRef.current.length > 0) {
+        revokeAllPending(pendingRef.current);
+        setPendingImages([]);
+      }
+      return;
+    }
+    if (pendingRef.current.length > 0) {
+      revokeAllPending(pendingRef.current);
+      setPendingImages([]);
+    }
     if (editingItem) {
       setName(editingItem.name ?? "");
       setCategoryId(editingItem.categoryId ?? editingItem.category?._id ?? "");
@@ -45,7 +64,7 @@ export default function MenuItemDialog({
       setCustomTaxRate(editingItem.customTaxRate != null ? String(editingItem.customTaxRate) : "");
       setDescription(editingItem.description ?? "");
       setIsVegetarian(Boolean(editingItem.isVegetarian));
-      setImageUrls(editingItem.images && editingItem.images.length > 0 ? editingItem.images : [""]);
+      setExistingImageUrls(editingItem.images ? [...editingItem.images] : []);
     } else {
       setName("");
       setCategoryId(fallbackCategoryId);
@@ -53,25 +72,59 @@ export default function MenuItemDialog({
       setCustomTaxRate("");
       setDescription("");
       setIsVegetarian(false);
-      setImageUrls([""]);
+      setExistingImageUrls([]);
     }
     setErrors({});
   }, [open, editingItem, fallbackCategoryId]);
 
+  useEffect(() => () => {
+    revokeAllPending(pendingRef.current);
+  }, []);
+
   if (!open) return null;
+
+  const handleAddFiles = (files: File[]) => {
+    const added: PendingMenuImage[] = files.map((file, idx) => ({
+      id: `${Date.now()}-${idx}-${file.name}`,
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+    setPendingImages((prev) => [...prev, ...added]);
+    setErrors((prev) => {
+      if (!prev.images) return prev;
+      const next = { ...prev };
+      delete next.images;
+      return next;
+    });
+  };
+
+  const handleRemoveExisting = (url: string) => {
+    setExistingImageUrls((prev) => prev.filter((item) => item !== url));
+  };
+
+  const handleRemovePending = (id: string) => {
+    setPendingImages((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((item) => item.id !== id);
+    });
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (uploadingImage) return;
     const check = validateMenuItemInput({
       name,
       categoryId,
       basePrice,
       customTaxRate,
-      images: imageUrls,
+      images: existingImageUrls,
     });
-    if (!check.valid || !check.payload) {
-      setErrors(check.errors);
+    const nextErrors = { ...check.errors };
+    if (pendingImages.length > 0 && !isCloudinaryConfigured()) {
+      nextErrors.images = "Chưa cấu hình Cloudinary trong admin-fe/.env.local. Hãy kiểm tra và khởi động lại npm run dev.";
+    }
+    if (Object.keys(nextErrors).length > 0 || !check.payload) {
+      setErrors(nextErrors);
       return;
     }
     setErrors({});
@@ -82,7 +135,11 @@ export default function MenuItemDialog({
       isVegetarian,
     };
 
-    const ok = await onSubmit(payload, editingItem?._id);
+    const ok = await onSubmit(
+      payload,
+      pendingImages.map((item) => item.file),
+      editingItem?._id,
+    );
     if (ok) onClose();
   };
 
@@ -91,7 +148,7 @@ export default function MenuItemDialog({
       <form className="surface menu-dialog" onSubmit={handleSubmit}>
         <div className="menu-dialog-head">
           <h2 id="menu-dialog-title">{editingItem ? "Chỉnh sửa món ăn gốc" : "Thêm món ăn mới"}</h2>
-          <button type="button" className="menu-icon-btn" onClick={onClose} aria-label="Đóng hộp thoại">
+          <button type="button" className="menu-icon-btn" onClick={onClose} disabled={busy} aria-label="Đóng hộp thoại">
             <X size={16} />
           </button>
         </div>
@@ -186,20 +243,24 @@ export default function MenuItemDialog({
           </div>
 
           <MenuImageUploader
-            imageUrls={imageUrls}
+            existingUrls={existingImageUrls}
+            pendingImages={pendingImages}
             disabled={busy}
             error={errors.images}
-            onChange={setImageUrls}
-            onUploadingChange={setUploadingImage}
+            onAddFiles={handleAddFiles}
+            onRemoveExisting={handleRemoveExisting}
+            onRemovePending={handleRemovePending}
           />
         </div>
 
         <div className="menu-dialog-foot">
-          <button type="button" className="button" onClick={onClose} disabled={busy || uploadingImage}>
+          <button type="button" className="button" onClick={onClose} disabled={busy}>
             Hủy
           </button>
-          <button type="submit" className="button menu-primary" disabled={busy || uploadingImage}>
-            {uploadingImage ? "Đang tải ảnh..." : busy ? "Đang lưu..." : editingItem ? "Lưu thay đổi" : "Tạo món ăn"}
+          <button type="submit" className="button menu-primary" disabled={busy}>
+            {busy
+              ? (pendingImages.length > 0 ? "Đang lưu & tải ảnh..." : "Đang lưu...")
+              : editingItem ? "Lưu thay đổi" : "Tạo món ăn"}
           </button>
         </div>
       </form>

@@ -122,3 +122,43 @@ export async function uploadMenuImageToCloudinary(
     bytes: typeof parsed?.bytes === "number" ? parsed.bytes : undefined,
   };
 }
+
+/**
+ * Deferred upload coordinator (SRP/DIP):
+ * 1. Runs `saveDish()` first so backend validation (duplicate name, price, category) succeeds before touching Cloudinary.
+ * 2. Only AFTER `saveDish()` succeeds, uploads `pendingFiles` to Cloudinary and persists the returned HTTPS URLs.
+ */
+export async function saveDishThenUploadImages<T extends { _id: string; name?: string }>(params: {
+  existingUrls: readonly string[];
+  pendingFiles: readonly File[];
+  saveDish: () => Promise<T>;
+  attachImages: (dishId: string, finalUrls: string[]) => Promise<unknown>;
+  uploadFile?: (file: File) => Promise<CloudinaryUploadResult>;
+}): Promise<{ dish: T; uploadedCount: number; uploadError?: string }> {
+  const dish = await params.saveDish();
+  if (params.pendingFiles.length === 0) {
+    return { dish, uploadedCount: 0 };
+  }
+
+  const uploader = params.uploadFile ?? ((file: File) => uploadMenuImageToCloudinary(file));
+  const uploadedUrls: string[] = [];
+  try {
+    for (const file of params.pendingFiles) {
+      const uploaded = await uploader(file);
+      if (!uploadedUrls.includes(uploaded.secureUrl)) {
+        uploadedUrls.push(uploaded.secureUrl);
+      }
+    }
+    const merged = [...params.existingUrls];
+    for (const url of uploadedUrls) {
+      if (!merged.includes(url)) {
+        merged.push(url);
+      }
+    }
+    await params.attachImages(dish._id, merged);
+    return { dish, uploadedCount: uploadedUrls.length };
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : "Tải ảnh lên Cloudinary thất bại.";
+    return { dish, uploadedCount: uploadedUrls.length, uploadError: detail };
+  }
+}
