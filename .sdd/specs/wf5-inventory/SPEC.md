@@ -1,0 +1,194 @@
+# SPEC WF5: Quản lý kho nguyên liệu
+
+| Mục | Nội dung |
+|---|---|
+| Phiên bản | **0.1.0** |
+| Trạng thái | **DRAFT**: bản đề xuất, chưa có code. Nhóm duyệt mục 2 và mục 5 rồi người phụ trách ký mục 9; đủ chữ ký thì đổi thành **APPROVED**, gắn tag `spec/wf5-inventory/v0.1.0` |
+| Phụ trách | Linh |
+| Mức độ | Detailed (phần giá vốn đụng tiền: Formal) |
+| Phần chung | [`system-arch.md`](../../global/system-arch.md), [`constitution.md`](../../global/constitution.md) |
+
+> Từ 2026-12-16, **WF5 là Quản lý kho**. Phần thanh toán và doanh thu (WF5 cũ) đã gộp vào [WF3](../wf3-menu-payment/SPEC.md). Code cũ ghi "WF5" (comment, class CSS `wf5-…`, biến `WF5_CASSO_ENABLED`) là phần thanh toán, không phải kho.
+
+Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, M, S, K, A, G): xem đầu [`system-arch.md`](../../global/system-arch.md).
+
+## 1. Bối cảnh và mục tiêu
+
+Nhà hàng chưa biết mỗi chi nhánh còn bao nhiêu nguyên liệu, món nào sắp không nấu được và mỗi món tốn bao nhiêu tiền vốn. WF5 theo dõi tồn kho nguyên liệu theo chi nhánh, tự trừ kho khi bếp nấu, tự báo hết món khi thiếu nguyên liệu và tính giá vốn, lãi gộp từng món.
+
+Đo thành công:
+- Tồn trên hệ thống khớp sổ kho 100% (test đối soát, mục 8).
+- Bếp bấm "Bắt đầu nấu" thì tồn đổi trong ≤ 2 giây; hết nguyên liệu thì khách thấy "Hết món" không cần F5.
+- Kiểm kê một chi nhánh 50 nguyên liệu xong trong ≤ 15 phút.
+
+## 2. Phạm vi
+
+- **Trong phạm vi (đợt 1, đủ để demo):** danh mục nguyên liệu, nhà cung cấp, định lượng món, tồn đầu kỳ, phiếu nhập, tự trừ kho khi nấu, tự báo hết món, báo cáo tồn.
+- **Trong phạm vi (đợt 2):** cảnh báo tồn thấp, hủy hàng, kiểm kê, giá vốn và lãi gộp món.
+- **Trong phạm vi (đợt 3, tuỳ chọn):** chuyển kho giữa chi nhánh.
+- **Ngoài phạm vi (và lý do):** đặt hàng tự động với nhà cung cấp, công nợ nhà cung cấp, quản lý theo lô và FIFO theo hạn dùng (chỉ lưu hạn dùng để xem), mã vạch, nhà cung cấp đăng nhập hệ thống. Lý do: vượt khối lượng đồ án; giá vốn dùng bình quân gia quyền là đủ.
+- **Không được tự quyết (người hoặc AI):** đổi luật trạng thái món WF4 (`OrderItemStatus.canMove`), đổi sự kiện `menuItem:soldOut` của WF3, thêm vai trò. Móc vào WF3/WF4 theo hợp đồng mục 4.3, đổi thì hỏi người phụ trách WF đó.
+
+## 3. Vai trò và quyền
+
+Không thêm vai trò mới.
+
+| Vai trò | Được làm |
+|---|---|
+| OWNER | Khai báo nguyên liệu, nhà cung cấp, định lượng món; mọi thao tác kho ở mọi chi nhánh; duyệt kiểm kê lệch lớn; xem báo cáo toàn chuỗi |
+| MANAGER | Tồn đầu kỳ, phiếu nhập, hủy hàng, kiểm kê, chuyển kho, báo cáo ở chi nhánh được gán |
+| KDS | Xem tồn, ghi hủy hàng ở chi nhánh được gán |
+| STAFF | Xem tồn ở chi nhánh được gán |
+
+## 4. Dữ liệu
+
+### 4.1 Collection mới
+
+| Collection | Trường chính | Ghi chú |
+|---|---|---|
+| `ingredients` | `restaurantId`, `name`, `baseUnit` (g, ml, cái), `purchaseUnit`, `purchaseFactor`, `minStock`, `isActive`, `isDeleted` | Dùng chung cả nhà hàng; tên duy nhất trong nhà hàng |
+| `suppliers` | `restaurantId`, `name`, `phone`, `address`, `isDeleted` | Chỉ là dữ liệu |
+| `recipes` | `restaurantId`, `menuItemId`, `lines[{ingredientId, quantity}]`, `updatedAt` | Định lượng cho 1 phần, theo `baseUnit` |
+| `branch_stocks` | `branchId`, `ingredientId`, `quantity`, `avgCost` (VND / `baseUnit`), `lowStockNotified` | Bản tính sẵn để đọc nhanh; duy nhất theo (`branchId`, `ingredientId`) |
+| `stock_movements` | `restaurantId`, `branchId`, `ingredientId`, `type`, `quantity` (±), `unitCost`, `refType`, `refId`, `reason`, `createdBy`, `createdAt` (UTC) | **Sổ kho, nguồn sự thật.** `type` ∈ `OPENING`, `IMPORT`, `CONSUME`, `WASTE`, `ADJUST`, `TRANSFER_OUT`, `TRANSFER_IN` |
+| `stock_receipts` | `branchId`, `supplierId`, `status`, `lines[{ingredientId, quantity, unitPrice, expiryDate}]`, `confirmedAt` | Phiếu nhập |
+| `stock_counts` | `branchId`, `status`, `startedAt`, `lines[{ingredientId, bookQty, countedQty}]`, `approvedBy` | Phiếu kiểm kê |
+| `stock_transfers` | `fromBranchId`, `toBranchId`, `status`, `lines[{ingredientId, sentQty, receivedQty}]` | Phiếu chuyển kho |
+
+### 4.2 Bất biến
+
+- **INV5-1:** Với mọi (`branchId`, `ingredientId`): `branch_stocks.quantity` = tổng `stock_movements.quantity`.
+- **INV5-2:** Mỗi `orderItemId` có tối đa một dòng `CONSUME` (index duy nhất `refType + refId + type + ingredientId`).
+- **INV5-3:** Dòng `stock_movements` không sửa, không xoá; sai thì ghi dòng điều chỉnh.
+- **INV5-4:** Số lượng lưu theo `baseUnit`, tối đa 3 chữ số thập phân; tiền là VND số nguyên (làm tròn half-up).
+
+### 4.3 Hợp đồng với WF khác
+
+| Điểm móc | WF | Cách dùng |
+|---|---|---|
+| Món chuyển `confirmed` → `cooking` | WF4 | Sau khi đổi trạng thái thành công (không viết lại `OrderItemStatus.canMove`), gọi `InventoryService.consumeFor(orderItem)` |
+| Báo hết / còn món | WF3 | Gọi cơ chế báo hết món sẵn có, phát `menuItem:soldOut`; ghi nguồn `INVENTORY` để chỉ tự mở lại món do kho đóng |
+| Thông báo | chung | Dùng `tasknotifs` sẵn có cho cảnh báo tồn thấp |
+| Nhật ký | chung | Ghi `audit_logs` của chi nhánh |
+
+### 4.4 Máy trạng thái phiếu
+
+- Phiếu nhập: `DRAFT` → `CONFIRMED`; `DRAFT` → `CANCELLED`.
+- Kiểm kê: `COUNTING` → `SUBMITTED` → `APPLIED`; `SUBMITTED` → `PENDING_APPROVAL` → `APPLIED` khi lệch lớn.
+- Chuyển kho: `IN_TRANSIT` → `RECEIVED`; `IN_TRANSIT` → `CANCELLED` (hoàn lại bên gửi).
+
+## 5. Yêu cầu
+
+| Method | Đường dẫn | Quyền | Chức năng |
+|---|---|---|---|
+| GET | `/api/ingredients` | O, M, S, K | Danh sách nguyên liệu |
+| POST / PUT / DELETE | `/api/ingredients/**` | O | Quản lý nguyên liệu (xoá mềm) |
+| GET / POST / PUT / DELETE | `/api/suppliers/**` | O (GET: O, M) | Nhà cung cấp |
+| GET / PUT | `/api/default-menu-items/{id}/recipe` | GET: O, M, K · PUT: O | Định lượng món |
+| GET | `/api/branches/{branchId}/stocks?lowOnly=` | O, M, S, K | Tồn chi nhánh, số phần còn nấu được |
+| POST | `/api/branches/{branchId}/stocks/opening` | O, M | Tồn đầu kỳ (một lần cho mỗi nguyên liệu) |
+| GET | `/api/branches/{branchId}/stocks/{ingredientId}/movements?from=&to=` | O, M | Thẻ kho |
+| GET / POST | `/api/branches/{branchId}/stock-receipts` | O, M | Danh sách / tạo phiếu nhập nháp |
+| PUT | `/api/branches/{branchId}/stock-receipts/{id}` | O, M | Sửa phiếu nháp |
+| POST | `/api/branches/{branchId}/stock-receipts/{id}/confirm`, `/cancel` | O, M | Xác nhận / huỷ phiếu nhập |
+| POST | `/api/branches/{branchId}/stock-wastes` | O, M, K | Ghi hủy hàng |
+| POST | `/api/branches/{branchId}/stock-counts` | O, M | Bắt đầu kiểm kê |
+| PUT | `/api/branches/{branchId}/stock-counts/{id}` | O, M | Nhập số đếm |
+| POST | `/api/branches/{branchId}/stock-counts/{id}/submit` | O, M | Gửi kiểm kê |
+| POST | `/api/branches/{branchId}/stock-counts/{id}/approve` | O | Duyệt kiểm kê lệch lớn |
+| POST | `/api/branches/{branchId}/stock-transfers` | O, M | Tạo phiếu chuyển kho |
+| POST | `/api/stock-transfers/{id}/receive`, `/cancel` | O, M | Nhận / huỷ phiếu chuyển |
+| GET | `/api/branches/{branchId}/inventory/report?from=&to=`, `/api/inventory/report?from=&to=` | O, M (chuỗi: O) | Nhập, xuất, tồn, hao hụt |
+| GET | `/api/inventory/menu-costs?branchId=` | O, M | Giá vốn và lãi gộp từng món |
+
+### 5.1 Thiết lập
+
+- **BR5-1 [U]:** THE mọi dữ liệu kho SHALL thuộc đúng nhà hàng và chi nhánh của người dùng; truy cập sai tenant trả 404 như các WF khác.
+- **BR5-2 [X]:** IF tên nguyên liệu trùng trong cùng nhà hàng, hoặc `purchaseFactor` ≤ 0, hoặc `minStock` < 0, THEN THE hệ thống SHALL từ chối với `400`.
+- **BR5-3 [X]:** IF định lượng có nguyên liệu không thuộc nhà hàng, trùng nguyên liệu, hoặc `quantity` ≤ 0, THEN THE hệ thống SHALL trả `RECIPE_INVALID`.
+- **BR5-4 [X]:** IF xoá nguyên liệu còn tồn khác 0 ở bất kỳ chi nhánh nào hoặc đang nằm trong định lượng món, THEN THE hệ thống SHALL trả `INGREDIENT_IN_USE`.
+- **BR5-5 [X]:** IF nhập tồn đầu kỳ cho nguyên liệu đã có dòng sổ kho ở chi nhánh, THEN THE hệ thống SHALL trả `OPENING_ALREADY_SET`.
+
+### 5.2 Nhập hàng
+
+- **BR5-6 [E]:** WHEN phiếu nhập được xác nhận, THE hệ thống SHALL ghi một dòng `IMPORT` cho mỗi dòng phiếu, cộng tồn và cập nhật `avgCost` theo bình quân gia quyền, trong cùng một giao dịch.
+- **BR5-7 [X]:** IF sửa, xác nhận lại hoặc huỷ phiếu đã `CONFIRMED`, THEN THE hệ thống SHALL trả `RECEIPT_ALREADY_CONFIRMED`.
+- **BR5-8 [X]:** IF dòng phiếu có `quantity` ≤ 0 hoặc `unitPrice` < 0, THEN THE hệ thống SHALL từ chối với `400`.
+
+### 5.3 Bán hàng và hết món
+
+- **BR5-9 [E]:** WHEN món chuyển từ `confirmed` sang `cooking`, THE hệ thống SHALL ghi `CONSUME` = định lượng × số lượng món cho từng nguyên liệu và trừ tồn.
+- **BR5-10 [U]:** THE hệ thống SHALL trừ kho tối đa một lần cho mỗi món trong đơn (INV5-2), kể cả khi yêu cầu bị gửi lại hoặc bếp gom nhiều món một lần bấm.
+- **BR5-11 [O]:** WHERE món chưa có định lượng, THE hệ thống SHALL không trừ kho và đánh dấu món "chưa định lượng" trong báo cáo.
+- **BR5-12 [S]:** WHILE tồn âm, THE hệ thống SHALL vẫn cho bán và hiện cảnh báo; không chặn bếp.
+- **BR5-13 [E]:** WHEN số phần còn nấu được của món tại chi nhánh (min của tồn ÷ định lượng) về 0, THE hệ thống SHALL báo hết món qua cơ chế WF3 với nguồn `INVENTORY`.
+- **BR5-14 [E]:** WHEN tồn tăng làm số phần còn nấu được > 0, THE hệ thống SHALL tự mở lại món chỉ khi món đang hết do nguồn `INVENTORY`; món hết do người bấm tay giữ nguyên.
+- **BR5-15 [U]:** THE thay đổi định lượng SHALL chỉ áp dụng cho các lần trừ kho sau thời điểm lưu.
+
+### 5.4 Kiểm soát
+
+- **BR5-16 [E]:** WHEN tồn xuống dưới `minStock`, THE hệ thống SHALL gửi một thông báo cho Manager của chi nhánh và Owner; không gửi lại cho tới khi tồn lên lại trên ngưỡng.
+- **BR5-17 [X]:** IF ghi hủy hàng không có lý do hoặc `quantity` ≤ 0, THEN THE hệ thống SHALL từ chối với `400`; hợp lệ thì ghi `WASTE`.
+- **BR5-18 [U]:** THE báo cáo hao hụt SHALL tính cả món bị huỷ sau khi đã `cooking` (nguyên liệu đã trừ ở BR5-9, tồn không đổi thêm).
+- **BR5-19 [E]:** WHEN gửi kiểm kê, THE hệ thống SHALL ghi `ADJUST` = số đếm − tồn sổ tại `startedAt` cộng các dòng sổ phát sinh sau `startedAt`.
+- **BR5-20 [X]:** IF tổng giá trị chênh lệch kiểm kê vượt 5% giá trị tồn sổ, THEN THE hệ thống SHALL chuyển phiếu sang `PENDING_APPROVAL`, trả `STOCK_COUNT_NEEDS_APPROVAL`, và chỉ ghi `ADJUST` khi OWNER duyệt.
+- **BR5-21 [E]:** WHEN tạo phiếu chuyển kho, THE hệ thống SHALL ghi `TRANSFER_OUT` ở chi nhánh gửi; WHEN chi nhánh nhận xác nhận, THE hệ thống SHALL ghi `TRANSFER_IN` theo số thực nhận và ghi phần thiếu là `WASTE` ở chi nhánh gửi.
+- **BR5-22 [X]:** IF nhận hoặc huỷ phiếu chuyển không ở `IN_TRANSIT`, hoặc hai chi nhánh khác nhà hàng, THEN THE hệ thống SHALL trả `TRANSFER_NOT_IN_TRANSIT` / 404.
+- **BR5-23 [E]:** WHEN có thao tác ghi kho thành công, THE hệ thống SHALL ghi `audit_logs` của chi nhánh với người làm và giá trị trước/sau.
+
+### 5.5 Báo cáo
+
+- **BR5-24 [U]:** THE báo cáo kho SHALL cho tồn đầu kỳ, nhập, xuất (`CONSUME`), hao hụt (`WASTE`), điều chỉnh và tồn cuối kỳ theo khoảng ngày và múi giờ nhà hàng.
+- **BR5-25 [U]:** THE giá vốn món SHALL bằng Σ (định lượng × `avgCost`) làm tròn VND; lãi gộp = giá hiệu lực của món (BR3-1) − giá vốn.
+- **BR5-26 [X]:** IF khoảng ngày sai định dạng hoặc ngày bắt đầu sau ngày kết thúc, THEN THE hệ thống SHALL trả 400.
+
+### 5.6 Mã lỗi mới
+
+| Mã | HTTP | Khi nào |
+|---|---|---|
+| `INGREDIENT_NOT_FOUND` | 404 | Nguyên liệu không có hoặc khác nhà hàng |
+| `INGREDIENT_IN_USE` | 409 | BR5-4 |
+| `RECIPE_INVALID` | 400 | BR5-3 |
+| `OPENING_ALREADY_SET` | 409 | BR5-5 |
+| `RECEIPT_ALREADY_CONFIRMED` | 409 | BR5-7 |
+| `STOCK_COUNT_NEEDS_APPROVAL` | 202 | BR5-20 |
+| `TRANSFER_NOT_IN_TRANSIT` | 409 | BR5-22 |
+
+## 6. Yêu cầu phi chức năng
+
+- Trừ kho khi nấu không làm chậm thao tác bếp quá 200 ms (p95).
+- Trừ kho lỗi (ví dụ mất kết nối DB) SHALL NOT làm hỏng việc đổi trạng thái món; ghi vào hàng đợi thử lại, giống cách `retryHandoffs` của thanh toán.
+- Báo cáo kho 30 ngày của một chi nhánh trả về trong ≤ 2 giây.
+
+## 7. Tiêu chí nghiệm thu (Given–When–Then)
+
+- **AC5-1** (BR5-6): **Given** thịt bò tồn 1 kg giá vốn 200.000đ/kg, **When** xác nhận phiếu nhập 1 kg giá 260.000đ/kg, **Then** tồn 2 kg, giá vốn 230.000đ/kg.
+- **AC5-2** (BR5-9, BR5-10): **Given** Phở bò định lượng 80 g thịt bò, bàn gọi 2 phần, **When** bếp bấm "Bắt đầu nấu" hai lần liên tiếp, **Then** tồn thịt bò giảm đúng 160 g.
+- **AC5-3** (BR5-13, BR5-14): **Given** thịt bò còn 100 g, **When** bếp nấu 1 phần Phở bò (80 g), **Then** Phở bò hiện "Hết món" trên màn khách không cần F5; **When** nhập thêm 1 kg, **Then** món tự mở lại.
+- **AC5-4** (BR5-14): **Given** Manager tự bấm hết món Phở bò, **When** nhập thêm thịt bò, **Then** món vẫn hết.
+- **AC5-5** (BR5-16): **Given** `minStock` 500 g, **When** tồn rơi từ 600 g xuống 400 g rồi 300 g, **Then** Manager nhận đúng 1 thông báo.
+- **AC5-6** (BR5-20): **Given** tồn sổ trị giá 10.000.000đ, **When** gửi kiểm kê lệch 800.000đ, **Then** nhận `STOCK_COUNT_NEEDS_APPROVAL`, tồn chưa đổi cho tới khi OWNER duyệt.
+- **AC5-7** (BR5-25): **Given** món giá 65.000đ, giá vốn nguyên liệu 24.000đ, **When** xem báo cáo giá vốn, **Then** lãi gộp 41.000đ.
+- **AC5-8** (BR5-1): **Given** hai OWNER của hai nhà hàng, **When** OWNER A đọc tồn chi nhánh của B, **Then** nhận 404.
+
+## 8. Truy vết
+
+Chưa có code, nên mọi dòng đang **CHƯA CÓ TEST**. Thêm test thì cập nhật bảng này và [`TASKS.md`](TASKS.md).
+
+| Yêu cầu | Test |
+|---|---|
+| INV5-1 | CHƯA CÓ TEST (test đối soát: tồn = tổng sổ kho sau chuỗi nhập, nấu, hủy, kiểm kê) |
+| BR5-1 → BR5-5 | CHƯA CÓ TEST |
+| BR5-6 → BR5-8 | CHƯA CÓ TEST |
+| BR5-9 → BR5-15 | CHƯA CÓ TEST |
+| BR5-16 → BR5-23 | CHƯA CÓ TEST |
+| BR5-24 → BR5-26 | CHƯA CÓ TEST |
+
+## 9. Xác nhận
+
+| Vai trò | Người | Đồng ý (ký / ngày) |
+|---|---|---|
+| Phụ trách WF5 | Linh | |
+| Phụ trách WF3 (hết món, giá hiệu lực) | Tùng | |
+| Phụ trách WF4 (điểm móc trạng thái món) | Trường Anh | |
+| Trưởng nhóm | Trường Anh | |

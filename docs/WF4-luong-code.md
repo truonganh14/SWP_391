@@ -5,7 +5,7 @@ Mỗi dòng đi theo đúng thứ tự: **Giao diện → hàm gọi API → Con
 
 ## Các file cần biết để giải thích (theo thứ tự nên show)
 
-Chỉ cần nắm 15 file này là giải thích được toàn bộ WF4. Các file khác trong `customer-fe` là giao diện (nút, thẻ món) hoặc phần thanh toán của WF5.
+Chỉ cần nắm 15 file này là giải thích được toàn bộ WF4. Các file khác trong `customer-fe` là giao diện (nút, thẻ món) hoặc phần thanh toán (nay thuộc WF3, trước là WF5).
 
 **A. Luật nghiệp vụ (show đầu tiên, ngắn nhất)**
 1. `src/main/java/com/dineaura/order/OrderItemStatus.java`: vòng đời món, `canMove` (chỉ đi 1 bước), `editable`.
@@ -63,7 +63,7 @@ Khách đặt         Nhân viên duyệt     Bếp bấm            Bếp bấm
 | **Theo dõi trạng thái món** (tab Orders) | `customer-fe/src/features/orders/index.tsx` → `features/home/components/OrdersView/index.tsx` | `GET /api/customer/orders/{tableId}` | `CustomerOrderService.ordersOfTable` |
 | **Sửa đơn** → nút **−** / ghi chú → **Lưu** | `OrdersView/EditOrderDialog.tsx` | `PUT /api/customer/orders/{orderId}` (chỉ gửi món có thay đổi, chỉ được giảm số lượng) | `CustomerOrderService.updateItems` → socket `order:update` |
 | **Sửa đơn** → nút thùng rác | `OrdersView/EditOrderDialog.tsx` | `PUT /api/customer/orders/{orderId}` (số lượng 0) | `CustomerOrderService.updateItems` → món `cancelled` (xoá mềm) → socket `order:update` |
-| **Thanh toán** (phần WF5) | `OrdersView/CheckoutDialog.tsx` | xem WF5 | |
+| **Thanh toán** (phần WF3, trước là WF5) | `OrdersView/CheckoutDialog.tsx` | xem [`WF3-thanh-toan.md`](WF3-thanh-toan.md) | |
 | Tự cập nhật không cần F5 | `features/home/hooks/useCustomerOrders.ts` nghe danh sách `ORDER_CHANGED_EVENTS` (`customer-socket.service.ts`) | Socket.IO | `OrderEvents.send` gửi vào phòng của phiên khách |
 
 Kiểu dữ liệu đơn ở FE khớp đúng backend: `features/home/services/order.service.ts` (ánh xạ `nameSnapshot`, `priceSnapshot`...). Tổng tiền lấy thẳng `subtotal / taxAmount / total` backend đã tính.
