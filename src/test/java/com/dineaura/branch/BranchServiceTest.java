@@ -123,6 +123,21 @@ class BranchServiceTest {
     }
 
     @Test
+    void updatesAutoAssignNewMenuItemsWithoutRequiringOtherFields() {
+        Branch saved = branch("Danang");
+        saved.setAutoAssignNewMenuItems(true);
+        when(mongo.findAndModify(any(Query.class), any(UpdateDefinition.class), any(FindAndModifyOptions.class),
+                eq(Branch.class))).thenReturn(saved);
+
+        BranchResponse<String> response = service.update(BRANCH_ID,
+                new BranchRequest(null, null, null, null, null, true));
+
+        assertThat(response.autoAssignNewMenuItems()).isTrue();
+        assertThat(updateDocument()).contains("\"autoAssignNewMenuItems\": {\"$literal\": true}");
+        verifyNoInteractions(mutations);
+    }
+
+    @Test
     void checksNamesReservedBySoftDeletedBranches() {
         when(mongo.exists(any(Query.class), eq(Branch.class))).thenAnswer(invocation ->
                 !invocation.<Query>getArgument(0).getQueryObject().containsKey("isDeleted"));

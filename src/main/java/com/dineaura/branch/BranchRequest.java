@@ -25,7 +25,13 @@ public record BranchRequest(
         @StrictText @NotBlank(groups = Create.class) @Pattern(regexp = "\\+?[0-9](?:[0-9 .()-]*[0-9])?")
         @Schema(example = "0901234567") String phone,
         @NotEmpty(groups = Create.class) List<@NotNull @Valid Hours> openningHours,
-        @Valid Bank customBankAccount) {
+        @Valid Bank customBankAccount,
+        @JsonDeserialize(using = StrictBoolean.class) Boolean autoAssignNewMenuItems) {
+
+    public BranchRequest(String name, String address, String phone, List<Hours> openningHours,
+                         Bank customBankAccount) {
+        this(name, address, phone, openningHours, customBankAccount, null);
+    }
 
     private static final String NON_BLANK = "(?Us).*\\S.*";
     private static final String TIME = "([01]?[0-9]|2[0-3]):[0-5][0-9]";
