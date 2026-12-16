@@ -23,6 +23,7 @@ import type {
 } from "./tableStatus";
 import { TableStatusRealtimeClient } from "./tableStatusRealtime";
 import type { RealtimeConnectionState } from "./tableStatusRealtime";
+import { canAccessTableOrdersAndPayment } from "./tableSessionPayment";
 import "../branches/branch.css";
 import "./tableStatus.css";
 
@@ -669,15 +670,20 @@ export default function TableStatusDiagramPage({
           {/* RIGHT: Sticky Detail Panel on Desktop; Drawer Overlay on <= 1024px when table selected */}
           <div className={`ts-right-pane${selectedTable ? " ts-right-open" : ""}`}>
             <TableStatusDetailPanel
+              token={token}
+              branchId={selectedBranchId}
+              restaurantName={restaurant?.name}
               table={selectedTable}
               branchName={selectedBranchName}
               branchActive={statusState?.branchActive ?? true}
               canViewQr={canViewQr}
+              canManageOrdersAndPayment={canAccessTableOrdersAndPayment(profile.role)}
               qrUrl={selectedTableQrUrl}
               canReleaseUnavailable={canReleaseUnavailable}
               onClose={handleCloseDetail}
               onOpenQr={handleOpenQr}
               onRequestRelease={(item) => { setReleaseError(""); setReleaseTarget(item); }}
+              onPaymentCompleted={() => { if (selectedBranchId) void loadSnapshot(selectedBranchId, true); }}
               onNotice={onNotice}
             />
           </div>
