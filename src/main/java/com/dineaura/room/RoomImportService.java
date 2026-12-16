@@ -1,5 +1,6 @@
 package com.dineaura.room;
 
+import com.dineaura.activity.AuditLogWriter;
 import com.dineaura.branch.Branch;
 import com.dineaura.branch.BranchMutationLock;
 import com.dineaura.common.ApiException;
@@ -33,6 +34,7 @@ public class RoomImportService {
     private final BranchMutationLock mutations;
     private final MongoTemplate mongo;
     private final TableStatusService tableStatus;
+    private final AuditLogWriter auditLogs;
 
     public List<RoomResponse> importRooms(RoomImportRequest request) {
         TenantContext tenant = access.context(RIGHT);
@@ -42,6 +44,12 @@ public class RoomImportService {
             branch = access.branch(branch.getId());
             if (!Boolean.TRUE.equals(branch.getIsActive())) {
                 throw ApiException.conflict("BRANCH_INACTIVE", "The branch is inactive.");
+            }
+            Set<String> existingRoomNames = mongo.find(query(where("restaurantId").is(branch.getRestaurantId())
+                            .and("branchId").is(branch.getId())), Room.class).stream()
+                    .map(room -> normalize(room.getName())).collect(java.util.stream.Collectors.toSet());
+            if (prepared.stream().anyMatch(area -> existingRoomNames.contains(normalize(area.name())))) {
+                throw ApiException.badRequest("VALIDATION_ERROR", "A room with this name already exists in the branch.");
             }
 
             List<Room> rooms = new ArrayList<>(prepared.size());
@@ -79,6 +87,10 @@ public class RoomImportService {
             }
 
             for (Table table : tables) tableStatus.publishTableCreated(table);
+            auditLogs.record(tenant, branch, "room", "ROOM_TABLES_IMPORTED",
+                    "Nhập " + rooms.size() + " khu vực và " + tables.size() + " bàn vào chi nhánh.",
+                    "room", null, "Nhập khu vực và bàn", java.util.Map.of(),
+                    java.util.Map.of("Số khu vực", rooms.size(), "Số bàn", tables.size()));
             return rooms.stream().map(room -> RoomResponse.from(room, room.getNumberOfTable())).toList();
         }
     }

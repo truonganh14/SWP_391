@@ -41,6 +41,7 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 - **BR3-11 [X]:** IF khoảng ngày báo cáo sai định dạng hoặc ngày bắt đầu sau ngày kết thúc, THEN THE hệ thống SHALL trả 400.
 - **BR3-12 [U]:** THE món gốc SHALL chỉ xuất hiện trong menu của khách tại một chi nhánh khi món đã được gán cho chi nhánh đó; tạo món gốc không tự động áp dụng món cho các chi nhánh.
 - **BR3-13 [E]:** WHEN Owner hoặc Manager gán món gốc đang bán cho chi nhánh, THE hệ thống SHALL tạo cấu hình món chi nhánh với giá được xác nhận và món SHALL xuất hiện trong danh sách thực đơn chi nhánh; menu khách SHALL tuân theo BR3-2 và BR3-7.
+- **BR3-14 [E]:** WHEN OWNER hoặc MANAGER thay đổi thành công cấu hình menu của chi nhánh (gán món, giá riêng, ẩn/hiện hoặc trạng thái hết món), THE hệ thống SHALL ghi nhật ký hoạt động thuộc chi nhánh đó với dữ liệu trước/sau; thao tác không đổi giá trị SHALL NOT tạo nhật ký.
 
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
 
@@ -50,6 +51,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC3-2** (BR3-6, BR3-8): **Given** khách đang mở menu, **When** KDS báo hết món X, **Then** màn khách cập nhật không cần F5, và thêm X vào giỏ nhận `MENU_ITEM_SOLD_OUT`.
 - **AC3-3** (BR3-10): **Given** món A bán 5 (huỷ 2), món B bán 4, **When** xem món bán chạy, **Then** B đứng trên A (A tính 3).
 - **AC3-4** (BR3-12, BR3-13): **Given** món gốc chưa được áp dụng tại chi nhánh và danh mục đang bật, **When** Owner hoặc Manager mở “Gán món vào chi nhánh”, chọn món và xác nhận giá, **Then** món xuất hiện trong danh sách thực đơn chi nhánh và menu khách của đúng chi nhánh đó nếu món không bị ẩn.
+- **AC3-5** (BR3-14): **Given** OWNER/MANAGER cập nhật cấu hình menu chi nhánh, **When** thay đổi được lưu, **Then** lịch sử hoạt động của đúng chi nhánh hiển thị hành động và giá trị trước/sau.
 
 ## 3. Truy vết (yêu cầu → test)
 
@@ -66,6 +68,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR3-9 | `order/OrderRulesTest#orderTotalSkipsCancelledItemsAndAddsTax` (tính từ ảnh chụp giá) |
 | BR3-10, BR3-11 | `menu/MenuAnalyticsServiceTest` (3 test) |
 | BR3-12, BR3-13 | `menu/Wf3MenuApiIntegrationTest#branchMenuListsUnassignedItemsAndAssignsWithAValidPrice`, kiểm tra tay AC3-4 trên admin-fe và customer-fe |
+| BR3-14 | CHƯA CÓ TEST |
 
 ## 4. Lịch sử
 
