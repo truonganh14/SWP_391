@@ -36,8 +36,7 @@ import java.util.List;
 @Component
 @RequiredArgsConstructor
 public class PlanGuardInterceptor implements HandlerInterceptor {
-    static final List<String> ALWAYS_ALLOWED = List.of("/api/users/me", "/api/restaurants/owned", "/api/plans",
-            "/api/owner/plan-requests");
+    static final List<String> ALWAYS_ALLOWED = List.of("/api/users/me", "/api/restaurants/owned");
 
     private final MongoTemplate mongo;
 

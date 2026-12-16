@@ -17,12 +17,7 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 @RequiredArgsConstructor
 public class SubscriptionAccess {
     private final MongoTemplate mongo;
-    private final StarterSubscription starter;
-
     public Document requireRight(Restaurant restaurant, String right, String operation) {
-        if (restaurant.getSubscriptionId() == null) {
-            restaurant = starter.activateIfEligible(restaurant);
-        }
         String id = restaurant.getSubscriptionId();
         if (id == null || !ObjectId.isValid(id)) {
             throw missing();

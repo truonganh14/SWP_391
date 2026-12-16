@@ -24,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -84,14 +85,21 @@ public class CustomerOrderService {
         Set<String> soldOut = menuService.soldOutToday(branchId);
         Set<String> checkedNames = new HashSet<>();
 
+        Map<String, Integer> requestedByItem = new LinkedHashMap<>();
         List<OrderItem> items = new ArrayList<>();
         for (CreateOrderRequest.Item it : req.orderItems()) {
             MenuItemView m = menu.get(it.menuItemId());
             if (m == null) {
                 throw ApiException.badRequest("MENU_ITEM_NOT_FOUND", "Menu item not found");
             }
-            if (soldOut.contains(m.id())) {
+            if (soldOut.contains(m.id()) || m.isSoldOut() || m.quotaExhausted()) {
                 throw ApiException.badRequest("MENU_ITEM_SOLD_OUT", "Menu item " + m.name() + " is sold out");
+            }
+            int cumulativeQty = requestedByItem.merge(m.id(), it.quantity(), Integer::sum);
+            if (m.remainingServings() != null && cumulativeQty > m.remainingServings()) {
+                throw ApiException.badRequest(
+                        "MENU_ITEM_INSUFFICIENT_STOCK",
+                        "Món " + m.name() + " chỉ còn " + m.remainingServings() + " suất.");
             }
             String createdBy = requireGuestName(session.getId(), it.createdBy(), checkedNames);
             OrderItem oi = new OrderItem();
@@ -119,6 +127,7 @@ public class CustomerOrderService {
         String orderId = order.getId();
         items.forEach(i -> i.setOrderId(orderId));
         orderItemRepository.saveAll(items);
+        menuService.notifyQuotaStatus(restaurantId, branchId, requestedByItem.keySet());
 
         table.setIsAvailable(false);
         Table updatedTable = tableRepository.save(table);
@@ -198,11 +207,38 @@ public class CustomerOrderService {
         orderItemRepository.saveAll(changed);
         order.recalculate(new ArrayList<>(current.values()));
         Order saved = orderRepository.save(order);
+        Set<String> affectedMenuIds = changed.stream()
+                .map(OrderItem::getMenuItemId)
+                .filter(id -> id != null && !id.isBlank())
+                .collect(Collectors.toSet());
+        menuService.notifyQuotaStatus(order.getRestaurantId(), order.getBranchId(), affectedMenuIds);
 
         events.send(SocketEvents.ORDER_UPDATE, saved);
         return saved;
     }
 
+    /**
+     * BR4-21: khach bam "Da nhan" o mon da mang ra. Chi ghi receivedAt (bam lai giu gio cu),
+     * khong doi trang thai mon nen khong cham may trang thai BR4-6.
+     */
+    public OrderItem markReceived(GuestPrincipal guest, String orderItemId) {
+        OrderItem item = orderItemRepository.findById(orderItemId)
+                .orElseThrow(() -> ApiException.notFound("NOT_FOUND", "Order item not found"));
+        Order order = orderRepository.findById(item.getOrderId())
+                .orElseThrow(() -> ApiException.notFound("NOT_FOUND", "Order not found"));
+        if (!guest.sessionId().equals(order.getGuestSessionId())) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "NOT_ALLOW_UPDATE", "Order is not in your table");
+        }
+        if (!OrderItemStatus.SERVED.equals(item.getStatus())) {
+            throw ApiException.badRequest("ITEM_NOT_SERVED", "Mon '" + item.getNameSnapshot() + "' chua duoc mang ra.");
+        }
+        if (item.getReceivedAt() != null) return item;
+        item.setReceivedAt(Instant.now());
+        item.setUpdatedBy(guest.guestName());
+        OrderItem saved = orderItemRepository.save(item);
+        events.send(SocketEvents.ORDER_UPDATE, order, saved.getId(), saved.getStatus());
+        return saved;
+    }
 
     /** Ten nguoi dat/sua phai la khach dang ngoi trong phien; moi ten chi kiem tra 1 lan. */
     private String requireGuestName(String sessionId, String name, Set<String> checked) {

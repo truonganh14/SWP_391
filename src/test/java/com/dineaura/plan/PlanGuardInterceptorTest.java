@@ -84,7 +84,7 @@ class PlanGuardInterceptorTest {
     void nhaHangBiKhoaVanChoXemHoSoVaGoiDeGuiYeuCau() {
         restaurantIs(RestaurantStatus.inactive);
         loginAs(Role.OWNER, "r1");
-        for (String uri : List.of("/api/users/me", "/api/restaurants/owned", "/api/plans", "/api/owner/plan-requests")) {
+        for (String uri : List.of("/api/users/me", "/api/restaurants/owned", "/api/restaurants/owned/plans", "/api/restaurants/owned/plan-payments")) {
             assertThatCode(() -> call(uri)).as(uri).doesNotThrowAnyException();
         }
     }

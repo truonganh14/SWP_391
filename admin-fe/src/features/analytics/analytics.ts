@@ -402,26 +402,146 @@ export async function fetchScopeTableSnapshots(
   return { snapshots, failedBranchIds, unauthorized };
 }
 
-export function buildBranchComparisonItems(
+export function computePercentChange(current: number, previous: number): number | null {
+  if (!Number.isFinite(current) || !Number.isFinite(previous)) return null;
+  if (previous <= 0) return current === 0 ? 0 : null;
+  return Math.round(((current - previous) / previous) * 1000) / 10;
+}
+
+export function buildHeatmapData(cells: readonly HeatmapCell[], timezone: string): HeatmapData {
+  let maxRevenue = 0;
+  let peakCell: HeatmapCell | null = null;
+  for (const cell of cells) {
+    if (cell.revenue > maxRevenue) {
+      maxRevenue = cell.revenue;
+      peakCell = cell;
+    }
+  }
+  const peakLabel = peakCell && peakCell.revenue > 0
+    ? `${HEATMAP_DAYS[peakCell.dayIndex] ?? `Ngày ${peakCell.dayIndex + 1}`} · ${String(peakCell.hour).padStart(2, "0")}:00–${String(peakCell.hour + 1).padStart(2, "0")}:00`
+    : null;
+  return {
+    timezone,
+    peakLabel,
+    peakRevenue: peakCell?.revenue ?? 0,
+    maxRevenue,
+    cells: [...cells],
+  };
+}
+
+export function buildPaymentMix(totals: { revenue: number; cash: number; online: number }): PaymentMixData {
+  const cashAmount = Math.max(0, totals.cash);
+  const transferAmount = Math.max(0, totals.online);
+  const totalCollected = cashAmount + transferAmount > 0 ? cashAmount + transferAmount : Math.max(0, totals.revenue);
+  const cashPercent = totalCollected > 0 ? Math.round((cashAmount / totalCollected) * 1000) / 10 : 0;
+  const transferPercent = totalCollected > 0 ? Math.round((transferAmount / totalCollected) * 1000) / 10 : 0;
+  return {
+    totalCollected,
+    cashAmount,
+    transferAmount,
+    cashPercent,
+    transferPercent,
+  };
+}
+
+export function buildRevenueTrendData(
+  params: {
+    totals: { revenue: number; payments: number };
+    previousTotals: { revenue: number; payments: number };
+    points: RevenueSeriesPoint[];
+  },
+): RevenueTrendData {
+  const totalRevenue = params.totals.revenue;
+  const paidOrders = params.totals.payments;
+  const averageOrderValue = paidOrders > 0 ? Math.round(totalRevenue / paidOrders) : 0;
+  const previousPeriodRevenue = params.previousTotals.revenue;
+  const changePercent = computePercentChange(totalRevenue, previousPeriodRevenue);
+  return {
+    totalRevenue,
+    paidOrders,
+    averageOrderValue,
+    previousPeriodRevenue,
+    changePercent,
+    points: params.points,
+  };
+}
+
+export interface TodayBranchRevenueItem {
+  branchId: string;
+  branchName: string;
+  isActive: boolean;
+  revenue: number;
+  orders: number;
+  sharePercent: number;
+  color: string;
+}
+
+export function buildTodayBranchRevenueItems(
   branches: readonly Branch<unknown>[],
-  snapshotsByBranchId: ReadonlyMap<string, TableStatusSnapshot>,
-): BranchComparisonItem[] {
-  return branches
-    .filter((branch) => branch.isDeleted !== true)
+  todayBranches?: readonly { branchId: string; totals?: { revenue: number; payments: number } }[] | null,
+): TodayBranchRevenueItem[] {
+  const visible = branches.filter((branch) => branch.isDeleted !== true);
+  const revById = new Map<string, { revenue: number; orders: number }>();
+  for (const item of todayBranches ?? []) {
+    revById.set(item.branchId, {
+      revenue: item.totals?.revenue ?? 0,
+      orders: item.totals?.payments ?? 0,
+    });
+  }
+
+  const totalRevenue = visible.reduce((sum, branch) => sum + (revById.get(branch.id)?.revenue ?? 0), 0);
+
+  return visible
     .map((branch, index) => {
-      const snap = snapshotsByBranchId.get(branch.id);
+      const fin = revById.get(branch.id);
+      const revenue = fin?.revenue ?? 0;
+      const orders = fin?.orders ?? 0;
+      const sharePercent = totalRevenue > 0 ? Math.round((revenue / totalRevenue) * 1000) / 10 : 0;
       return {
         branchId: branch.id,
         branchName: branch.name,
         isActive: branch.isActive === true,
-        revenue: null,
-        sharePercent: null,
-        orders: null,
-        totalTables: snap ? snap.summary.totalTables : null,
-        occupiedTables: snap ? snap.summary.occupied : null,
+        revenue,
+        orders,
+        sharePercent,
         color: BRANCH_CHART_COLORS[index % BRANCH_CHART_COLORS.length],
       };
-    });
+    })
+    .sort((a, b) => (b.revenue - a.revenue) || (Number(b.isActive) - Number(a.isActive)) || a.branchName.localeCompare(b.branchName, "vi"));
+}
+
+export function buildBranchComparisonItems(
+  branches: readonly Branch<unknown>[],
+  snapshotsByBranchId: ReadonlyMap<string, TableStatusSnapshot>,
+  revenueByBranchId?: ReadonlyMap<string, { revenue: number; payments: number }>,
+): BranchComparisonItem[] {
+  const visible = branches.filter((branch) => branch.isDeleted !== true);
+  let totalRevenue = 0;
+  if (revenueByBranchId) {
+    for (const branch of visible) {
+      totalRevenue += revenueByBranchId.get(branch.id)?.revenue ?? 0;
+    }
+  }
+  return visible.map((branch, index) => {
+    const snap = snapshotsByBranchId.get(branch.id);
+    const fin = revenueByBranchId?.get(branch.id);
+    const revenue = revenueByBranchId ? (fin?.revenue ?? 0) : null;
+    const orders = revenueByBranchId ? (fin?.payments ?? 0) : null;
+    const sharePercent = revenue != null
+      ? (totalRevenue > 0 ? Math.round((revenue / totalRevenue) * 1000) / 10 : 0)
+      : null;
+    return {
+      branchId: branch.id,
+      branchName: branch.name,
+      isActive: branch.isActive === true,
+      revenue,
+      sharePercent,
+      orders,
+      totalTables: snap ? snap.summary.totalTables : null,
+      occupiedTables: snap ? snap.summary.occupied : null,
+      color: BRANCH_CHART_COLORS[index % BRANCH_CHART_COLORS.length],
+    };
+  });
 }
 
 function csvEscape(value: string | number | null | undefined): string {
@@ -432,27 +552,71 @@ function csvEscape(value: string | number | null | undefined): string {
   return str;
 }
 
-export function buildOperationalCsv(params: {
+export function buildAnalyticsCsv(params: {
   scopeLabel: string;
   dateRange: DateRange;
   groupBy: AnalyticsGroupBy;
   timezone: string;
   currency: string;
+  financialData?: {
+    revenueInRange: number;
+    revenueChangePercent: number | null;
+    paymentsInRange: number;
+    ordersChangePercent: number | null;
+    averageOrderValue: number;
+  } | null;
+  revenueTrendData?: RevenueTrendData | null;
+  paymentMixData?: PaymentMixData | null;
   branchSummary?: BranchOverviewSummary | null;
   tableSummary?: LiveTableOperationsSummary | null;
   branchItems?: readonly BranchComparisonItem[];
+  revenueTrend?: RevenueTrendData | null;
+  paymentMix?: PaymentMixData | null;
+  operations?: HistoricalTableOperations | null;
+  topItems?: readonly TopSellingItem[];
 }): string {
+  const trend = params.revenueTrend ?? params.revenueTrendData ?? null;
+  const mix = params.paymentMix ?? params.paymentMixData ?? null;
+  const hasFinancial = Boolean(params.financialData || trend || mix);
   const lines: string[][] = [
-    ["DineAura - Báo cáo vận hành & thống kê (Dữ liệu thật WF2)"],
+    [hasFinancial ? "DineAura - Báo cáo doanh thu & vận hành" : "DineAura - Báo cáo vận hành & thống kê (Dữ liệu thật WF2)"],
     ["Phạm vi", params.scopeLabel],
     ["Khoảng thời gian", `${formatDisplayDate(params.dateRange.from)} - ${formatDisplayDate(params.dateRange.to)}`],
     ["Nhóm dữ liệu", ANALYTICS_GROUP_OPTIONS.find((item) => item.key === params.groupBy)?.label ?? params.groupBy],
     ["Múi giờ nhà hàng", params.timezone],
     ["Đơn vị tiền tệ", params.currency],
-    ["Ghi chú doanh thu/đơn hàng", "Chưa có API báo cáo WF4/WF5 trên Backend; file chỉ xuất dữ liệu vận hành đã xác minh."],
-    [],
-    ["Chỉ số vận hành (Real-time WF2)", "Giá trị"],
   ];
+
+  if (!hasFinancial) {
+    lines.push(["Ghi chú doanh thu/đơn hàng", "Chưa có API báo cáo WF4/WF5 trên Backend; file chỉ xuất dữ liệu vận hành đã xác minh."]);
+  }
+
+  if (params.financialData) {
+    lines.push([]);
+    lines.push(["Tổng quan tài chính", "Giá trị"]);
+    lines.push(["Doanh thu trong kỳ", formatCurrency(params.financialData.revenueInRange, params.currency)]);
+    lines.push(["Thay đổi doanh thu so với kỳ trước", formatPercentDelta(params.financialData.revenueChangePercent)]);
+    lines.push(["Số hóa đơn đã thanh toán", String(params.financialData.paymentsInRange)]);
+    lines.push(["Thay đổi giao dịch so với kỳ trước", formatPercentDelta(params.financialData.ordersChangePercent)]);
+    lines.push(["Giá trị đơn trung bình", formatCurrency(params.financialData.averageOrderValue, params.currency)]);
+  } else if (trend) {
+    lines.push([]);
+    lines.push(["Tổng quan tài chính", "Giá trị"]);
+    lines.push(["Tổng doanh thu kỳ", formatCurrency(trend.totalRevenue, params.currency)]);
+    lines.push(["Số hóa đơn đã thanh toán", String(trend.paidOrders)]);
+    lines.push(["Giá trị đơn trung bình", formatCurrency(trend.averageOrderValue, params.currency)]);
+    lines.push(["So với kỳ trước", formatPercentDelta(trend.changePercent)]);
+  }
+
+  if (mix) {
+    lines.push([]);
+    lines.push(["Cơ cấu thanh toán", "Số tiền", "Tỷ lệ"]);
+    lines.push(["Tiền mặt", formatCurrency(mix.cashAmount, params.currency), `${mix.cashPercent.toFixed(1)}%`]);
+    lines.push(["Chuyển khoản", formatCurrency(mix.transferAmount, params.currency), `${mix.transferPercent.toFixed(1)}%`]);
+  }
+
+  lines.push([]);
+  lines.push(["Chỉ số vận hành (Real-time WF2)", "Giá trị"]);
 
   if (params.branchSummary) {
     lines.push(["Tổng số chi nhánh", String(params.branchSummary.totalBranches)]);
@@ -470,20 +634,45 @@ export function buildOperationalCsv(params: {
     lines.push(["Bàn không khả dụng", String(params.tableSummary.unavailableTables)]);
     lines.push(["Bàn đã vô hiệu hóa", String(params.tableSummary.disabledTables)]);
   }
+  if (params.operations) {
+    lines.push(["Lượt phục vụ trong kỳ", String(params.operations.servedSessions)]);
+    lines.push(["Vòng quay bàn (lượt/bàn/ngày)", params.operations.tableTurnover.toFixed(1)]);
+    lines.push(["Thời lượng trung bình (phút)", String(Math.round(params.operations.averageDurationMinutes))]);
+  }
+
+  if (trend && trend.points.length > 0) {
+    lines.push([]);
+    lines.push(["Doanh thu theo thời gian", "Doanh thu", "Giao dịch"]);
+    for (const point of trend.points) {
+      lines.push([point.label, String(point.revenue), String(point.orders)]);
+    }
+  }
+
+  if (params.topItems && params.topItems.length > 0) {
+    lines.push([]);
+    lines.push(["Top món bán chạy", "Số lượng", "Doanh thu"]);
+    for (const item of params.topItems) {
+      lines.push([item.name, String(item.quantity), formatCurrency(item.revenue, params.currency)]);
+    }
+  }
 
   if (params.branchItems && params.branchItems.length > 0) {
     lines.push([]);
-    lines.push(["Chi nhánh", "Trạng thái", "Tổng bàn", "Bàn đang phục vụ", "Doanh thu (WF5)"]);
+    lines.push(["Chi nhánh", "Trạng thái", "Tổng bàn", "Bàn đang phục vụ", "Số hóa đơn", "Doanh thu", "Tỷ trọng"]);
     for (const item of params.branchItems) {
       lines.push([
         item.branchName,
         item.isActive ? "Hoạt động" : "Vô hiệu hóa",
         item.totalTables != null ? String(item.totalTables) : "—",
         item.occupiedTables != null ? String(item.occupiedTables) : "—",
+        item.orders != null ? String(item.orders) : "—",
         item.revenue != null ? formatCurrency(item.revenue, params.currency) : "Chờ API WF5",
+        item.sharePercent != null ? `${item.sharePercent.toFixed(1)}%` : "—",
       ]);
     }
   }
 
   return `\uFEFF${lines.map((row) => row.map(csvEscape).join(",")).join("\r\n")}`;
 }
+
+export const buildOperationalCsv = buildAnalyticsCsv;

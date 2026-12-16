@@ -13,7 +13,6 @@ export interface MenuItem {
   ingredients: string[];
   taxRate?: number;
   order?: number;
-  isFeatured?: boolean;
   /** Hết hàng hôm nay — vẫn hiện trên menu, không cho đặt. */
   isSoldOut?: boolean;
 }
@@ -54,6 +53,8 @@ export interface CustomerOrderItem {
   note: string;
   status: OrderStatus;
   createdBy?: string;
+  /** Luc khach bam "Da nhan" (BR4-21). */
+  receivedAt?: string | null;
 }
 
 export interface CustomerOrder {

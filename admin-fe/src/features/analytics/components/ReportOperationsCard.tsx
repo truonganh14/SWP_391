@@ -1,7 +1,5 @@
 import { Clock, LayoutGrid } from "lucide-react";
-import type {
-  HistoricalTableOperations, LiveTableOperationsSummary, SectionStatus,
-} from "../analytics";
+import type { HistoricalTableOperations, LiveTableOperationsSummary, SectionStatus } from "../analytics";
 import AnalyticsSectionShell from "./AnalyticsSectionShell";
 
 interface Props {
@@ -27,13 +25,7 @@ export default function ReportOperationsCard({
   return (
     <AnalyticsSectionShell
       title="Vận hành bàn"
-      subtitle="Trạng thái bàn realtime (WF2) & hiệu suất lượt phục vụ theo kỳ (WF4)"
       icon={<LayoutGrid size={17} aria-hidden="true" />}
-      badge={
-        liveStatus === "ready"
-          ? <span className="an-badge an-badge-live">Realtime WF2</span>
-          : undefined
-      }
       status={liveStatus}
       errorMessage={liveError}
       emptyTitle="Chưa có bàn nào trong phạm vi đã chọn"
@@ -75,17 +67,17 @@ export default function ReportOperationsCard({
             <div className="an-ops-tile">
               <span>Lượt phục vụ</span>
               <strong>{historicalData ? historicalData.servedSessions.toLocaleString("vi-VN") : "—"}</strong>
-              <small>{historicalData ? "Trong kỳ báo cáo" : "Chờ API phiên bàn WF4"}</small>
+              <small>{historicalData ? "Trong kỳ báo cáo" : "Chưa có dữ liệu kỳ"}</small>
             </div>
             <div className="an-ops-tile">
               <span>Vòng quay bàn</span>
               <strong>{historicalData ? `${historicalData.tableTurnover.toFixed(1)} lượt/bàn` : "—"}</strong>
-              <small>{historicalData ? "Trung bình kỳ" : "Chờ API phiên bàn WF4"}</small>
+              <small>{historicalData ? "Trung bình kỳ" : "Chưa có dữ liệu kỳ"}</small>
             </div>
             <div className="an-ops-tile">
               <span>Thời lượng trung bình</span>
               <strong>{historicalData ? `${Math.round(historicalData.averageDurationMinutes)} phút` : "—"}</strong>
-              <small>{historicalData ? "Mỗi lượt khách" : "Chờ API phiên bàn WF4"}</small>
+              <small>{historicalData ? "Mỗi lượt khách" : "Chưa có dữ liệu kỳ"}</small>
             </div>
           </div>
 
@@ -120,12 +112,15 @@ export default function ReportOperationsCard({
                 );
               })}
             </div>
+          ) : historicalData ? (
+            <div className="an-state-box">
+              <strong><Clock size={14} aria-hidden="true" /> Phân bổ thời gian sử dụng bàn</strong>
+              <span>Chưa có phiên bàn hoàn tất nào trong khoảng ngày đã chọn để thống kê thời lượng.</span>
+            </div>
           ) : (
             <div className="an-state-box">
-              <strong><Clock size={14} aria-hidden="true" /> Biểu đồ thời gian khách sử dụng bàn (Chờ WF4)</strong>
-              <span>
-                Backend mới chỉ cung cấp snapshot trạng thái bàn hiện tại (`GET /api/branches/{"{branchId}"}/table-status`), chưa có lịch sử thời lượng phiên bàn theo khoảng ngày.
-              </span>
+              <strong><Clock size={14} aria-hidden="true" /> Chưa có dữ liệu phiên bàn theo kỳ</strong>
+              <span>Không thể tải thống kê thời lượng sử dụng bàn cho khoảng ngày này.</span>
             </div>
           )}
         </>

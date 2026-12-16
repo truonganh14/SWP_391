@@ -22,9 +22,8 @@ import AdminPlansPage from "@/features/admin/AdminPlansPage";
 import CreateRestaurantPage from "@/features/restaurant/CreateRestaurantPage";
 import BranchManagementPage from "@/features/branches/BranchManagementPage";
 import BranchMenuPage from "@/features/menu/BranchMenuPage";
-import AdminPlanRequestsPage from "@/features/admin/AdminPlanRequestsPage";
-import SubscriptionPage from "@/features/subscription/SubscriptionPage";
 import MenuManagementPage from "@/features/menu/MenuManagementPage";
+import RestaurantImportPage from "@/features/seed/RestaurantImportPage";
 import BranchRoomTablePage from "@/features/tables/BranchRoomTablePage";
 import BranchStaffPage from "@/features/branch-staff/BranchStaffPage";
 import BranchReportsPage from "@/features/analytics/BranchReportsPage";
@@ -38,6 +37,7 @@ import StaffOrdersPage from "@/features/orders/StaffOrdersPage";
 import KitchenPage from "@/features/orders/KitchenPage";
 import OrderHistoryPage from "@/features/orders/OrderHistoryPage";
 import PaymentsPage from "@/features/payments/PaymentsPage.js";
+import OwnerSubscriptionPage from "@/features/restaurant/OwnerSubscriptionPage";
 import { tablesDiagramPath } from "@/features/tables/tableStatus";
 import {
   branchDetailPath, defaultBranchModule, managerBranchDetailRoute,
@@ -198,7 +198,7 @@ export default function App() {
     if (!session) return <LoginPage onLogin={login}
       message={sessionExit === "expired" ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." : undefined} />;
     const returnToPage = from === "/change-password"
-      || (from === "/payments" && canAccessPage(from, session.profile.role))
+      || (["/payments", "/payment-settings", "/subscriptions"].includes(from) && canAccessPage(from, session.profile.role))
       || (isAdmin ? from.startsWith("/admin/")
       : token ? canReturn
       : session.profile.role === "MANAGER" ? canReturnAsManager
@@ -239,7 +239,15 @@ export default function App() {
     message="Chỉ chủ nhà hàng mới có quyền quản lý hồ sơ." dashboardPath={dashboardPath} />;
   const notFound = <StatusPage title="Không tìm thấy trang"
     message="Đường dẫn này không có trong trang quản trị." dashboardPath={dashboardPath} />;
-  const dashboard = <DashboardPage name={session?.profile.name} />;
+  const dashboard = (
+    <DashboardPage
+      name={session?.profile.name}
+      token={token}
+      restaurant={restaurant ?? undefined}
+      dashboardPath={dashboardPath}
+      onExpired={expired}
+    />
+  );
   const retry = () => { if (token) void loadOwned(token); };
   const ownerStatus = (
     <section className="surface status-page">
@@ -311,11 +319,20 @@ export default function App() {
     );
   }
 
-  function ownerSubscriptions() {
+  function ownerSeedImport() {
     if (!token) return session ? forbidden : toLogin;
     if (lookup.status !== "complete") return ownerStatus;
     if (!restaurant) return <Navigate to="/create-restaurant" replace />;
-    return <SubscriptionPage key={restaurant.id} token={token} restaurant={restaurant} onExpired={expired} onNotice={setNotice} />;
+    return (
+      <RestaurantImportPage
+        key={restaurant.id}
+        token={token}
+        restaurant={restaurant}
+        dashboardPath={dashboardPath}
+        onExpired={expired}
+        onNotice={setNotice}
+      />
+    );
   }
 
   function settings() {
@@ -427,6 +444,16 @@ export default function App() {
     return <Page key={session.profile.id} session={session} />;
   }
 
+  function subscriptions() {
+    if (!session) return toLogin;
+    if (!canAccessPage("/subscriptions", session.profile.role)) return forbidden;
+    if (lookup.status !== "complete") return ownerStatus;
+    if (!restaurant) return <StatusPage title="Gói dịch vụ" dashboardPath={dashboardPath}
+      message="Hãy hoàn tất hồ sơ nhà hàng để xem gói dịch vụ." />;
+    return <OwnerSubscriptionPage key={restaurant.id} profile={restaurant}
+      token={session.accessToken} onActivated={setRestaurant} />;
+  }
+
   function tableStatusDiagram(scoped: boolean) {
     if (!session) return toLogin;
     const role = session.profile.role;
@@ -525,7 +552,6 @@ export default function App() {
           <Route path="/admin/users" element={adminOnly((t) =>
             <AdminUsersPage token={t} currentUserId={session!.profile.id} onExpired={expired} onNotice={setNotice} />)} />
           <Route path="/admin/plans" element={adminOnly((t) => <AdminPlansPage token={t} onExpired={expired} onNotice={setNotice} />)} />
-          <Route path="/admin/plan-requests" element={adminOnly((t) => <AdminPlanRequestsPage token={t} onExpired={expired} onNotice={setNotice} />)} />
           <Route path="/change-password" element={changePassword()} />
           <Route path="/dashboard" element={ownerDashboard(false)} />
           <Route path="/:slug/dashboard" element={ownerDashboard(true)} />
@@ -545,15 +571,18 @@ export default function App() {
           <Route path="/reports" element={chainAnalytics(false)} />
           <Route path="/:slug/dashboard/analytics" element={chainAnalytics(true)} />
           <Route path="/orders" element={orderPage(StaffOrdersPage, "/orders")} />
-          <Route path="/payments" element={orderPage(PaymentsPage, "/payments")} />
+          <Route path="/payments" element={session?.profile.role === "OWNER"
+            ? <Navigate to="/payment-settings" replace /> : orderPage(PaymentsPage, "/payments")} />
+          <Route path="/payment-settings" element={orderPage(PaymentsPage, "/payment-settings")} />
+          <Route path="/subscriptions" element={subscriptions()} />
           <Route path="/kds" element={orderPage(KitchenPage, "/kds")} />
           <Route path="/order-history" element={orderPage(OrderHistoryPage, "/order-history")} />
           <Route path="/menu" element={ownerMenu()} />
-          <Route path="/subscriptions" element={ownerSubscriptions()} />
+          <Route path="/seed" element={ownerSeedImport()} />
           <Route path="/rooms-tables" element={<Navigate to={tablesDiagramPath(dashboardPath)} replace />} />
           <Route path="/dashboard/staff" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
           <Route path="/dashboard/workers" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
-          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/reports", "/change-password", "/orders", "/payments", "/kds", "/order-history", "/menu", "/subscriptions"].includes(path)).map(({ path, label }) => (
+          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/reports", "/change-password", "/orders", "/payments", "/payment-settings", "/subscriptions", "/kds", "/order-history", "/menu", "/seed"].includes(path)).map(({ path, label }) => (
             <Route key={path} path={path} element={session && !canAccessPage(path, session.profile.role)
               ? <StatusPage title="Không có quyền truy cập" dashboardPath={dashboardPath}
                 message="Vai trò của tài khoản này không được dùng tính năng này." />

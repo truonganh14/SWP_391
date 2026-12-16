@@ -4,8 +4,6 @@ import com.dineaura.branch.Branch;
 import com.dineaura.common.ApiException;
 import com.dineaura.common.PageResult;
 import com.dineaura.plan.Plan;
-import com.dineaura.plan.PlanActivation;
-import com.dineaura.plan.PlanActivationService;
 import com.dineaura.restaurant.Restaurant;
 import com.dineaura.restaurant.RestaurantStatus;
 import com.dineaura.user.User;
@@ -35,7 +33,6 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 @RequiredArgsConstructor
 public class AdminRestaurantService {
     private final MongoTemplate mongo;
-    private final PlanActivationService activations;
 
     /** planState: active (goi con han), expired, none (chua co goi). */
     public PageResult<Map<String, Object>> list(String q, String status, String planState, Integer page, Integer limit) {
@@ -94,12 +91,6 @@ public class AdminRestaurantService {
                 Update.update("status", parseStatus(status)).currentDate("updatedAt"),
                 FindAndModifyOptions.options().returnNew(true), Restaurant.class);
         return detail(r.getId());
-    }
-
-    /** Kich hoat / gia han goi thu cong (sau khi chu nha hang chuyen khoan cho admin); ghi lich su MANUAL. */
-    public Map<String, Object> activatePlan(String id, String planId, int months, String adminId) {
-        activations.activate(id, planId, months, adminId, PlanActivation.MANUAL, null);
-        return detail(id);
     }
 
     Restaurant require(String id) {

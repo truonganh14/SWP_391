@@ -1,8 +1,10 @@
-import { Link2, Plus, Trash2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
-import { validateMenuItemInput } from "../menuService";
-import type { DefaultMenuItem, DefaultMenuPayload, MenuCategory } from "../menuService";
+import { isCloudinaryConfigured } from "../cloudinaryService";
+import { validateMenuItemInput } from "../menuValidation";
+import type { DefaultMenuItem, DefaultMenuPayload, MenuCategory, PendingMenuImage } from "../types";
+import MenuImageUploader from "./MenuImageUploader";
 
 interface MenuItemDialogProps {
   open: boolean;
@@ -11,7 +13,7 @@ interface MenuItemDialogProps {
   defaultCategoryId?: string;
   busy: boolean;
   onClose: () => void;
-  onSubmit: (payload: DefaultMenuPayload, editingId?: string) => Promise<boolean>;
+  onSubmit: (payload: DefaultMenuPayload, pendingFiles: File[], editingId?: string) => Promise<boolean>;
 }
 
 export default function MenuItemDialog({
@@ -29,11 +31,32 @@ export default function MenuItemDialog({
   const [customTaxRate, setCustomTaxRate] = useState("");
   const [description, setDescription] = useState("");
   const [isVegetarian, setIsVegetarian] = useState(false);
-  const [imageUrls, setImageUrls] = useState<string[]>([""]);
+  const [existingImageUrls, setExistingImageUrls] = useState<string[]>([]);
+  const [pendingImages, setPendingImages] = useState<PendingMenuImage[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const pendingRef = useRef<PendingMenuImage[]>([]);
+  pendingRef.current = pendingImages;
+
+  const fallbackCategoryId = defaultCategoryId || categories[0]?._id || "";
+
+  const revokeAllPending = (list: PendingMenuImage[]) => {
+    for (const item of list) {
+      URL.revokeObjectURL(item.previewUrl);
+    }
+  };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (pendingRef.current.length > 0) {
+        revokeAllPending(pendingRef.current);
+        setPendingImages([]);
+      }
+      return;
+    }
+    if (pendingRef.current.length > 0) {
+      revokeAllPending(pendingRef.current);
+      setPendingImages([]);
+    }
     if (editingItem) {
       setName(editingItem.name ?? "");
       setCategoryId(editingItem.categoryId ?? editingItem.category?._id ?? "");
@@ -41,24 +64,51 @@ export default function MenuItemDialog({
       setCustomTaxRate(editingItem.customTaxRate != null ? String(editingItem.customTaxRate) : "");
       setDescription(editingItem.description ?? "");
       setIsVegetarian(Boolean(editingItem.isVegetarian));
-      setImageUrls(editingItem.images && editingItem.images.length > 0 ? editingItem.images : [""]);
+      setExistingImageUrls(editingItem.images ? [...editingItem.images] : []);
     } else {
       setName("");
-      setCategoryId(defaultCategoryId || categories[0]?._id || "");
+      setCategoryId(fallbackCategoryId);
       setBasePrice("");
       setCustomTaxRate("");
       setDescription("");
       setIsVegetarian(false);
-      setImageUrls([""]);
+      setExistingImageUrls([]);
     }
     setErrors({});
-  }, [open, editingItem, categories, defaultCategoryId]);
+  }, [open, editingItem, fallbackCategoryId]);
+
+  useEffect(() => () => {
+    revokeAllPending(pendingRef.current);
+  }, []);
 
   if (!open) return null;
 
-  const validPreviewUrls = imageUrls
-    .map((u) => u.trim())
-    .filter((u) => /^https?:\/\/.+/i.test(u));
+  const handleAddFiles = (files: File[]) => {
+    const added: PendingMenuImage[] = files.map((file, idx) => ({
+      id: `${Date.now()}-${idx}-${file.name}`,
+      file,
+      previewUrl: URL.createObjectURL(file),
+    }));
+    setPendingImages((prev) => [...prev, ...added]);
+    setErrors((prev) => {
+      if (!prev.images) return prev;
+      const next = { ...prev };
+      delete next.images;
+      return next;
+    });
+  };
+
+  const handleRemoveExisting = (url: string) => {
+    setExistingImageUrls((prev) => prev.filter((item) => item !== url));
+  };
+
+  const handleRemovePending = (id: string) => {
+    setPendingImages((prev) => {
+      const target = prev.find((item) => item.id === id);
+      if (target) URL.revokeObjectURL(target.previewUrl);
+      return prev.filter((item) => item.id !== id);
+    });
+  };
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -67,10 +117,14 @@ export default function MenuItemDialog({
       categoryId,
       basePrice,
       customTaxRate,
-      images: imageUrls,
+      images: existingImageUrls,
     });
-    if (!check.valid || !check.payload) {
-      setErrors(check.errors);
+    const nextErrors = { ...check.errors };
+    if (pendingImages.length > 0 && !isCloudinaryConfigured()) {
+      nextErrors.images = "Chưa cấu hình Cloudinary trong admin-fe/.env.local. Hãy kiểm tra và khởi động lại npm run dev.";
+    }
+    if (Object.keys(nextErrors).length > 0 || !check.payload) {
+      setErrors(nextErrors);
       return;
     }
     setErrors({});
@@ -81,7 +135,11 @@ export default function MenuItemDialog({
       isVegetarian,
     };
 
-    const ok = await onSubmit(payload, editingItem?._id);
+    const ok = await onSubmit(
+      payload,
+      pendingImages.map((item) => item.file),
+      editingItem?._id,
+    );
     if (ok) onClose();
   };
 
@@ -90,7 +148,7 @@ export default function MenuItemDialog({
       <form className="surface menu-dialog" onSubmit={handleSubmit}>
         <div className="menu-dialog-head">
           <h2 id="menu-dialog-title">{editingItem ? "Chỉnh sửa món ăn gốc" : "Thêm món ăn mới"}</h2>
-          <button type="button" className="menu-icon-btn" onClick={onClose} aria-label="Đóng hộp thoại">
+          <button type="button" className="menu-icon-btn" onClick={onClose} disabled={busy} aria-label="Đóng hộp thoại">
             <X size={16} />
           </button>
         </div>
@@ -135,7 +193,7 @@ export default function MenuItemDialog({
               className="menu-input"
               type="number"
               min="1"
-              step="1000"
+              step="1"
               value={basePrice}
               onChange={(e) => setBasePrice(e.target.value)}
               placeholder="55000"
@@ -161,7 +219,7 @@ export default function MenuItemDialog({
 
           <div className="menu-field">
             <label htmlFor="dish-veg">Tùy chọn món chay</label>
-            <label style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 500, paddingTop: 7 }}>
+            <label className="menu-inline-check">
               <input
                 id="dish-veg"
                 type="checkbox"
@@ -184,57 +242,15 @@ export default function MenuItemDialog({
             />
           </div>
 
-          {/* WF3-4: Nhập link ảnh trực tiếp thay cho upload */}
-          <div className="menu-field full">
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <Link2 size={14} aria-hidden="true" />
-                Link ảnh món (URL http/https)
-              </label>
-              <button
-                type="button"
-                className="button button-small"
-                onClick={() => setImageUrls((prev) => [...prev, ""])}
-              >
-                <Plus size={13} aria-hidden="true" /> Thêm link ảnh
-              </button>
-            </div>
-            <div className="menu-url-list">
-              {imageUrls.map((url, idx) => (
-                <div key={idx} className="menu-url-row">
-                  <input
-                    className="menu-input"
-                    type="url"
-                    value={url}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setImageUrls((prev) => prev.map((item, i) => (i === idx ? val : item)));
-                    }}
-                    placeholder="https://example.com/images/mon-an.jpg"
-                    aria-label={`Link ảnh món thứ ${idx + 1}`}
-                  />
-                  {imageUrls.length > 1 && (
-                    <button
-                      type="button"
-                      className="menu-icon-btn"
-                      aria-label={`Xóa link ảnh ${idx + 1}`}
-                      onClick={() => setImageUrls((prev) => prev.filter((_, i) => i !== idx))}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-            {errors.images && <span className="menu-field-error">{errors.images}</span>}
-            {validPreviewUrls.length > 0 && (
-              <div className="menu-url-preview" aria-label="Xem trước ảnh từ URL">
-                {validPreviewUrls.map((src, i) => (
-                  <img key={`${src}-${i}`} src={src} alt={`Xem trước ${i + 1}`} loading="lazy" />
-                ))}
-              </div>
-            )}
-          </div>
+          <MenuImageUploader
+            existingUrls={existingImageUrls}
+            pendingImages={pendingImages}
+            disabled={busy}
+            error={errors.images}
+            onAddFiles={handleAddFiles}
+            onRemoveExisting={handleRemoveExisting}
+            onRemovePending={handleRemovePending}
+          />
         </div>
 
         <div className="menu-dialog-foot">
@@ -242,7 +258,9 @@ export default function MenuItemDialog({
             Hủy
           </button>
           <button type="submit" className="button menu-primary" disabled={busy}>
-            {busy ? "Đang lưu..." : editingItem ? "Lưu thay đổi" : "Tạo món ăn"}
+            {busy
+              ? (pendingImages.length > 0 ? "Đang lưu & tải ảnh..." : "Đang lưu...")
+              : editingItem ? "Lưu thay đổi" : "Tạo món ăn"}
           </button>
         </div>
       </form>

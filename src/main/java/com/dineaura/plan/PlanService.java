@@ -1,6 +1,7 @@
 package com.dineaura.plan;
 
 import com.dineaura.common.ApiException;
+import com.dineaura.common.StarterSubscription;
 import com.dineaura.restaurant.Restaurant;
 import lombok.RequiredArgsConstructor;
 import org.bson.types.ObjectId;
@@ -30,28 +31,50 @@ public class PlanService {
         return plans.stream().map(p -> view(p, restaurantsUsing(p.getId()))).toList();
     }
 
-    /**
-     * Danh muc cho OWNER: cac goi dang ban, cong them goi nha hang dang dung (du da ngung ban) de hien ten goi.
-     * Khong tra restaurantCount (so lieu noi bo cua ADMIN).
-     */
-    public List<Map<String, Object>> catalog(String restaurantId) {
-        String currentId = null;
-        if (restaurantId != null && ObjectId.isValid(restaurantId)) {
-            Restaurant r = mongo.findById(restaurantId, Restaurant.class);
-            if (r != null) currentId = r.getSubscriptionId();
-        }
-        final String current = currentId;
-        List<Plan> all = mongo.find(query(new Criteria()).with(Sort.by("order", "createdAt")), Plan.class);
-        return all.stream()
-                .filter(p -> !Boolean.FALSE.equals(p.getIsActive()) || p.getId().equals(current))
-                .map(p -> {
-                    Map<String, Object> m = view(p, 0);
-                    m.remove("restaurantCount");
-                    m.remove("_id");
-                    m.put("isCurrent", p.getId().equals(current));
-                    return m;
-                }).toList();
+    public OwnerPlans forOwner(String subscriptionId) {
+        Plan current = subscriptionId != null && ObjectId.isValid(subscriptionId)
+                ? mongo.findById(subscriptionId, Plan.class) : null;
+        boolean trial = StarterSubscription.PLAN_ID.toHexString().equals(subscriptionId) || isLegacyTrial(current);
+        List<OwnerPlan> available = mongo.find(query(where("_id").ne(StarterSubscription.PLAN_ID).and("isActive").ne(false))
+                        .with(Sort.by("order", "createdAt", "_id")), Plan.class).stream()
+                .filter(plan -> !plan.getId().equals(subscriptionId) && !isLegacyTrial(plan))
+                .map(PlanService::ownerView).toList();
+        return new OwnerPlans(current == null ? null : ownerView(current), trial, available);
     }
+
+    public boolean isTrialPlan(String id) {
+        return StarterSubscription.PLAN_ID.toHexString().equals(id)
+                || (id != null && ObjectId.isValid(id) && isLegacyTrial(mongo.findById(id, Plan.class)));
+    }
+
+    private static boolean isLegacyTrial(Plan plan) {
+        return plan != null && "Trial".equalsIgnoreCase(plan.getName())
+                && (plan.getPrice() == null || plan.getPrice().stream()
+                        .noneMatch(price -> price.getPrice() != null && price.getPrice() > 0));
+    }
+
+    private static OwnerPlan ownerView(Plan plan) {
+        var features = plan.getAllowedRightKeys() == null ? List.<String>of() : plan.getAllowedRightKeys().stream()
+                .map(PlanService::featureLabel).distinct().toList();
+        boolean trial = StarterSubscription.PLAN_ID.toHexString().equals(plan.getId()) || isLegacyTrial(plan);
+        String description = trial ? StarterSubscription.DESCRIPTION : plan.getDescription();
+        return new OwnerPlan(plan.getId(), plan.getName(), description, plan.getNumberOfBranch(), features,
+                plan.getPrice() == null ? List.of() : plan.getPrice());
+    }
+
+    private static String featureLabel(String key) {
+        return switch (key) {
+            case "manage_staff" -> "Quản lý nhân sự";
+            case "manage_category" -> "Quản lý danh mục món";
+            case "manage_report" -> Plan.RIGHTS.get("view_report");
+            default -> Plan.RIGHTS.getOrDefault(key, key);
+        };
+    }
+
+    public record OwnerPlans(OwnerPlan current, boolean trial, List<OwnerPlan> available) {}
+
+    public record OwnerPlan(String id, String name, String description, Integer branchLimit, List<String> features,
+                            List<Plan.Price> price) {}
 
     public Plan require(String id) {
         Plan plan = ObjectId.isValid(id) ? mongo.findById(id, Plan.class) : null;
@@ -82,6 +105,9 @@ public class PlanService {
         if (using > 0) {
             throw ApiException.conflict("PLAN_IN_USE", "Goi dang duoc " + using
                     + " nha hang su dung. Hay chuyen sang ngung ban thay vi xoa.");
+        }
+        if (mongo.exists(query(where("subscriptionCheckout.planId").is(id)), Restaurant.class)) {
+            throw ApiException.conflict("PLAN_IN_USE", "Gói đang có yêu cầu chuyển khoản chờ xác nhận.");
         }
         mongo.remove(query(where("id").is(id)), Plan.class);
     }

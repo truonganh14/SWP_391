@@ -23,6 +23,7 @@ interface ApiOrderItem {
   note?: string;
   status: string;
   createdBy?: string;
+  receivedAt?: string | null;
 }
 
 interface ApiOrder {
@@ -48,6 +49,7 @@ const toItem = (item: ApiOrderItem): CustomerOrderItem => ({
   note: item.note ?? "",
   status: item.status,
   createdBy: item.createdBy,
+  receivedAt: item.receivedAt ?? null,
 });
 
 const toOrder = (order: ApiOrder): CustomerOrder => ({
@@ -75,4 +77,9 @@ export const updateCustomerOrder = async (orderId: string, payload: UpdateOrderP
 /** Huy mon chua nau: PUT /customer/orders/{orderId} voi so luong 0 (backend xoa mem, mon thanh "cancelled"). */
 export const deleteCustomerOrderItem = async (orderId: string, orderItemId: string, updatedBy: string) => {
   await updateCustomerOrder(orderId, { orderItems: [{ orderItemId, quantity: 0, updatedBy }] });
+};
+
+/** PUT /customer/orders/items/{orderItemId}/received - khach xac nhan da nhan mon da mang ra (BR4-21). */
+export const markOrderItemReceived = async (orderItemId: string) => {
+  await apiClient.put("/customer/orders/items/" + orderItemId + "/received");
 };

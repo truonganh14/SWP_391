@@ -1,55 +1,194 @@
 import { useEffect, useState } from "react";
-import { api, Button, ErrorMessage, Field, formValues, h, useAction } from "./ui";
+import { Landmark, ShieldCheck } from "lucide-react";
+import { branchBankAccountService } from "@/features/branches/branchDetail";
+import { api, Button, ErrorMessage, Field, formValues, h, Select, useAction } from "./ui";
 
 const bankPath = "/api/restaurants/bank-account";
+const bankCatalogUrl = "https://api.vietqr.io/v3/banks";
 
-async function loadBank(token, setAccount) {
-  const account = await api(bankPath, token);
-  setAccount({ account });
+function bankNameKey(name) {
+  return (name ?? "").normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
 }
 
-function startLoading(run, token, setAccount) {
-  void run(loadBank, token, setAccount);
+function supportsVietQr(bank) {
+  return bank.transferSupported === true && /^[0-9]{6}$/.test(bank.bin)
+    && bank.code && bank.shortName && /\b(ngan hang|bank|banking)\b/.test(bankNameKey(bank.name));
 }
 
-async function saveAccount(token, fields, setAccount, form) {
-  if (!fields.bankPin) delete fields.bankPin;
+async function loadCatalog(setBanks) {
+  const response = await fetch(bankCatalogUrl, { signal: AbortSignal.timeout(8000) }).catch(() => null);
+  const result = response?.ok && await response.json().catch(() => null);
+  const banks = result?.code === "00" && Array.isArray(result.data) && result.data.filter(supportsVietQr);
+  if (!banks?.length) throw new Error("Không thể tải danh sách ngân hàng VietQR. Vui lòng thử lại.");
+  setBanks(banks);
+}
+
+function startCatalog(run, setBanks) {
+  void run(loadCatalog, setBanks);
+}
+
+function findSavedBank(account, banks) {
+  if (account?.bankPin) return banks.find(bank => bank.bin === account.bankPin)?.code ?? "";
+  const name = bankNameKey(account?.bankName);
+  return banks.find(bank => [bank.name, bank.shortName].some(label => bankNameKey(label) === name))?.code ?? "";
+}
+
+function bankOption(bank) {
+  return { id: bank.code, name: bank.shortName + " — " + bank.name };
+}
+
+async function loadBank(token, branch, setAccount) {
+  const config = branch && await branchBankAccountService.get(token, AbortSignal.timeout(15000), branch);
+  const account = config ? config.customAccount : await api(bankPath, token);
+  setAccount({ account, config });
+}
+
+function startLoading(run, token, branch, setAccount) {
+  void run(loadBank, token, branch, setAccount);
+}
+
+async function saveAccount(token, branch, fields, setAccount, form, onSaved) {
   if (!fields.cassoSecretToken) delete fields.cassoSecretToken;
-  const account = await api(bankPath, token, "PUT", fields);
+  const config = branch && await branchBankAccountService.update(token, AbortSignal.timeout(15000), branch, fields);
+  const account = config ? config.customAccount : await api(bankPath, token, "PUT", fields);
   form.reset();
-  setAccount({ account, saved: true });
+  onSaved(fields.accountName);
+  setAccount({ account, config, saved: true });
 }
 
-function submitAccount(run, token, setAccount, event) {
+function submitAccount(run, token, branch, setAccount, bank, onSaved, event) {
   const fields = formValues(event);
-  return run(saveAccount, token, fields, setAccount, event.currentTarget);
+  if (!bank) return;
+  fields.bankName = bank.shortName;
+  fields.bankPin = bank.bin;
+  return run(saveAccount, token, branch, fields, setAccount, event.currentTarget, onSaved);
 }
 
-function BankForm({ account, busy, onSave }) {
-  const bin = h(Field, { label: "Mã BIN ngân hàng", name: "bankPin", pattern: "[0-9]{6}", defaultValue: account?.bankPin });
-  const bank = h(Field, { label: "Ngân hàng", name: "bankName", required: true, maxLength: 120, defaultValue: account?.bankName });
-  const name = h(Field, { label: "Chủ tài khoản", name: "accountName", required: true, minLength: 2, maxLength: 120,
-    defaultValue: account?.accountName });
+async function lookupName(token, bankPin, accountNumber, setName, setMessage, signal) {
+  setMessage("Đang tra cứu tên chủ tài khoản…");
+  try {
+    const result = await api(bankPath + "/lookup", token, "POST", { bankPin, accountNumber }, signal);
+    if (signal.aborted) return;
+    setName(result.accountName);
+    setMessage("Đã tra cứu tên chủ tài khoản.");
+  } catch (error) {
+    if (signal.aborted) return;
+    setMessage(error.code === "NOT_FOUND"
+      ? "Backend chưa có API tra cứu. Hãy khởi động lại backend từ code hiện tại."
+      : error.message || "Chưa tra cứu được tên. Bạn có thể nhập thủ công.");
+  }
+}
+
+function cancelLookup(timer, controller) {
+  clearTimeout(timer);
+  controller.abort();
+}
+
+function scheduleLookup(token, bankPin, number, manual, setName, setMessage) {
+  if (manual || !bankPin || !/^[0-9]{6,19}$/.test(number)) return;
+  const controller = new AbortController();
+  const timer = setTimeout(lookupName.bind(null, token, bankPin, number, setName, setMessage, controller.signal), 700);
+  return cancelLookup.bind(null, timer, controller);
+}
+
+function resetLookup(setName, setManual, setMessage) {
+  setName("");
+  setManual(false);
+  setMessage("");
+}
+
+function changeBank(setCode, reset, code) {
+  setCode(code);
+  reset();
+}
+
+function changeNumber(setNumber, reset, event) {
+  setNumber(event.target.value);
+  reset();
+}
+
+function editName(setName, setManual, setMessage, event) {
+  setName(event.target.value);
+  setManual(true);
+  setMessage("");
+}
+
+function clearSavedNumber(setNumber, setName, setMessage, name) {
+  setNumber("");
+  setName(name);
+  setMessage("");
+}
+
+function BankForm({ token, account, banks, busy, onSave }) {
+  const [code, setCode] = useState(findSavedBank(account, banks));
+  const [accountNumber, setNumber] = useState("");
+  const [accountName, setName] = useState(account?.accountName ?? "");
+  const [manual, setManual] = useState(false);
+  const [lookupMessage, setLookupMessage] = useState("");
+  const selected = banks.find(bank => bank.code === code);
+  const bankPin = selected?.bin;
+  useEffect(scheduleLookup.bind(null, token, bankPin, accountNumber, manual, setName, setLookupMessage),
+    [token, bankPin, accountNumber, manual]);
+
+  const reset = resetLookup.bind(null, setName, setManual, setLookupMessage);
+  const bank = h(Select, { label: "Ngân hàng", value: code, onChange: changeBank.bind(null, setCode, reset), options: banks.map(bankOption),
+    empty: "Chọn ngân hàng hỗ trợ VietQR", disabled: busy });
+  const bin = h(Field, { label: "Mã BIN ngân hàng", value: bankPin ?? "", readOnly: true });
+  const name = h(Field, { label: "Tên chủ tài khoản", name: "accountName", required: true, minLength: 2, maxLength: 120,
+    value: accountName, onChange: editName.bind(null, setName, setManual, setLookupMessage),
+    "aria-describedby": "wf5-bank-lookup-status" });
   const number = h(Field, { label: "Số tài khoản", name: "accountNumber", required: true,
-    pattern: "[0-9]{6,20}", inputMode: "numeric" });
-  const secret = h(Field, { label: "Khóa ký Casso", name: "cassoSecretToken", type: "password",
+    pattern: "[0-9]{6,20}", inputMode: "numeric", value: accountNumber,
+    onChange: changeNumber.bind(null, setNumber, reset) });
+  const secret = h(Field, { label: "Khóa ký Casso (tùy chọn)", name: "cassoSecretToken", type: "password",
     maxLength: 4096, autoComplete: "new-password" });
-  const submit = h(Button, { type: "submit", disabled: busy }, "Lưu tài khoản");
-  return h("form", { onSubmit: onSave }, bin, bank, name, number, secret, submit);
+  const onSaved = clearSavedNumber.bind(null, setNumber, setName, setLookupMessage);
+  return h("form", { className: "wf5-bank-form", onSubmit: onSave.bind(null, selected, onSaved) },
+    h("fieldset", { className: "wf5-bank-details" }, h("legend", null, "Tài khoản nhận tiền"),
+      h("div", { className: "wf5-bank-grid" }, bank, bin, number, name),
+      h("p", { id: "wf5-bank-lookup-status", role: "status" }, lookupMessage
+        || "Tên chủ tài khoản tự tra cứu khi bạn dừng nhập. Bạn cũng có thể nhập tên thủ công.")),
+    h("fieldset", { className: "wf5-bank-casso" }, h("legend", null, "Xác nhận chuyển khoản qua Casso"),
+      secret, h("p", null, "Để trống để giữ khóa hiện tại.")),
+    h("div", { className: "wf5-bank-actions" },
+      h(Button, { type: "submit", disabled: busy || !selected }, busy ? "Đang lưu…" : "Lưu tài khoản")));
 }
 
-export function DefaultBankSettings({ token }) {
+function BankSummary({ account, inherited }) {
+  return h("div", { className: "wf5-bank-summary" },
+    h("span", { className: "wf5-bank-icon" }, h(Landmark, { size: 22, "aria-hidden": true })),
+    h("div", null,
+      h("strong", null, inherited ? "Đang dùng tài khoản mặc định" : "Tài khoản đang sử dụng"),
+      h("p", null, account
+        ? [account.bankName, account.maskedAccountNumber].filter(Boolean).join(" · ")
+        : "Chưa có tài khoản nhận tiền.")),
+    h("span", { className: "wf5-bank-status", "data-configured": Boolean(account?.cassoConfigured) },
+      h(ShieldCheck, { size: 15, "aria-hidden": true }),
+      account?.cassoConfigured ? "Đã cấu hình Casso" : "Chưa cấu hình Casso"));
+}
+
+export function DefaultBankSettings({ token, branch }) {
   const [data, setAccount] = useState(null);
+  const [banks, setBanks] = useState(null);
   const { busy, error, run } = useAction();
-  useEffect(startLoading.bind(null, run, token, setAccount), [token]);
+  const catalog = useAction();
+  useEffect(startLoading.bind(null, run, token, branch, setAccount), [token, branch]);
+  useEffect(startCatalog.bind(null, catalog.run, setBanks), []);
 
   const account = data?.account;
-  const summary = account
-    ? [account.bankName, account.maskedAccountNumber].filter(Boolean).join(" · ")
-    : "Chưa có tài khoản mặc định.";
-  const form = data && h(BankForm, { account, busy, onSave: submitAccount.bind(null, run, token, setAccount) });
-  return h("section", { className: "wf5-card" }, h("h2", null, "Tài khoản mặc định"), h("p", null, summary),
-    h("p", null, "Tài khoản riêng được quản lý trong cài đặt từng chi nhánh."),
-    data?.saved && h("p", { role: "status" }, "Đã lưu tài khoản."),
+  const effective = data?.config ? data.config.effectiveAccount : account;
+  const form = data && banks && h(BankForm, { token, account, banks, busy,
+    onSave: submitAccount.bind(null, run, token, branch, setAccount) });
+  return h("section", { className: "wf5-card wf5-bank-settings" },
+    h("h2", null, branch ? "Tài khoản và Casso chi nhánh" : "Tài khoản mặc định"),
+    h("p", null, branch ? "Thiết lập tài khoản nhận tiền riêng cho chi nhánh đã chọn."
+      : "Dùng cho các chi nhánh chưa thiết lập tài khoản nhận tiền riêng."),
+    data && h(BankSummary, { account: effective, inherited: data.config?.usingDefaultBankAccount }),
+    busy && !data && h("p", { role: "status" }, "Đang tải tài khoản…"),
+    error && !data && h(Button, { onClick: startLoading.bind(null, run, token, branch, setAccount) }, "Thử lại"),
+    catalog.busy && h("p", { role: "status" }, "Đang tải danh sách ngân hàng VietQR…"),
+    h(ErrorMessage, { message: catalog.error }),
+    catalog.error && h(Button, { onClick: startCatalog.bind(null, catalog.run, setBanks) }, "Tải lại danh sách ngân hàng"),
+    data?.saved && h("p", { className: "wf5-bank-saved", role: "status" }, "Đã lưu tài khoản."),
     h(ErrorMessage, { message: error }), form);
 }

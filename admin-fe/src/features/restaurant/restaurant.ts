@@ -7,6 +7,7 @@ export interface RestaurantProfile {
   logoLink: string | null;
   visibleBranchCount?: number;
   numberOfBranches?: number;
+  branchLimit?: number | null;
   status?: "active" | "inactive";
   usedTrial?: boolean;
   subscriptionId?: string | null;
@@ -24,10 +25,46 @@ export interface RestaurantChanges {
   settings?: { currency?: string; timezone?: string; taxRate?: number };
 }
 
+export interface ServicePlan {
+  id: string;
+  name: string;
+  description: string | null;
+  branchLimit: number | null;
+  features: string[];
+  price: { numberOfMonths: number; price: number }[];
+}
+
+export interface OwnerPlans {
+  current: ServicePlan | null;
+  trial: boolean;
+  available: ServicePlan[];
+}
+
+export interface SubscriptionCheckout {
+  code: string;
+  planName: string;
+  months: number;
+  amount: number;
+  qrUrl: string;
+}
+
+export interface SubscriptionPayments {
+  pending: SubscriptionCheckout | null;
+  history: (Omit<SubscriptionCheckout, "qrUrl"> & { paidAt: string; expiresAt: string })[];
+}
+
 const messages: Record<string, string> = {
   ALREADY_OWNED_RESTAURANT: "Tài khoản này đã có nhà hàng.",
   SLUG_ALREADY_EXISTS: "Đường dẫn của tên này đã được sử dụng. Vui lòng chọn tên khác.",
   OWNER_ASSOCIATION_CHANGED: "Liên kết tài khoản đã thay đổi. Vui lòng đăng nhập lại và kiểm tra.",
+  TRIAL_NOT_AVAILABLE: "Nhà hàng không đủ điều kiện kích hoạt gói dùng thử.",
+  BILLING_NOT_CONFIGURED: "Nền tảng chưa cấu hình thanh toán gói dịch vụ.",
+  SUBSCRIPTION_PAYMENT_PENDING: "Hãy hoàn tất yêu cầu chuyển khoản đang chờ.",
+  PLAN_NOT_AVAILABLE: "Gói này không còn được bán.",
+  PLAN_BRANCH_LIMIT: "Số chi nhánh hiện tại vượt hạn mức của gói.",
+  INVALID_PLAN_TERM: "Kỳ thanh toán đã chọn không có mức giá hợp lệ.",
+  PLAN_CHANGED: "Thông tin gói đã thay đổi. Hãy tải lại trang.",
+  SUBSCRIPTION_API_UNAVAILABLE: "Backend chưa có API gói dịch vụ. Hãy chạy lại backend từ code hiện tại.",
   INVALID_SLUG: "Tên này chưa tạo được đường dẫn hợp lệ. Hãy thử tên có chữ cái hoặc chữ số.",
   INVALID_CURRENCY: "Tiền tệ không hợp lệ.",
   INVALID_TIMEZONE: "Múi giờ không hợp lệ.",
@@ -56,9 +93,9 @@ export function restaurantErrorMessage(error: unknown) {
 
 async function requestProfile(
   accessToken: string, signal: AbortSignal, method: "GET" | "POST" | "PUT", body?: RestaurantChanges,
+  path = method === "GET" ? "/api/restaurants/owned" : "/api/restaurants/",
 ): Promise<RestaurantProfile> {
   const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(12_000)]);
-  const path = method === "GET" ? "/api/restaurants/owned" : "/api/restaurants/";
   const response = await authenticatedRequest(path, accessToken, {
     method,
     body: body && JSON.stringify(body),
@@ -93,6 +130,41 @@ export const createRestaurant = (token: string, name: string, signal: AbortSigna
 
 export const updateRestaurant = (token: string, changes: RestaurantChanges, signal: AbortSignal) =>
   requestProfile(token, signal, "PUT", changes);
+
+export const activateRestaurantTrial = (token: string, signal: AbortSignal) =>
+  requestProfile(token, signal, "POST", undefined, "/api/restaurants/owned/trial");
+
+export async function getOwnerPlans(token: string, signal: AbortSignal): Promise<OwnerPlans> {
+  const response = await authenticatedRequest("/api/restaurants/owned/plans", token, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(12_000)]),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) throw subscriptionApiError(response.status, payload?.errorCode);
+  if (payload?.success !== true || !Array.isArray(payload.data?.available)) throw new RestaurantApiError(502);
+  return payload.data;
+}
+
+function subscriptionApiError(status: number, code?: string) {
+  return new RestaurantApiError(status, status === 404 && (!code || code === "NOT_FOUND")
+    ? "SUBSCRIPTION_API_UNAVAILABLE" : code);
+}
+
+async function subscriptionPaymentRequest<T>(token: string, request?: { planId: string; months: number }): Promise<T> {
+  const response = await authenticatedRequest("/api/restaurants/owned/plan-payments", token, {
+    method: request ? "POST" : "GET",
+    body: request && JSON.stringify(request),
+    signal: AbortSignal.timeout(12_000),
+  });
+  const payload = await response.json().catch(() => null);
+  if (!response.ok) throw subscriptionApiError(response.status, payload?.errorCode);
+  if (payload?.success !== true || !payload.data) throw new RestaurantApiError(502);
+  return payload.data;
+}
+
+export const getSubscriptionPayments = (token: string) => subscriptionPaymentRequest<SubscriptionPayments>(token);
+
+export const beginSubscriptionPayment = (token: string, planId: string, months: number) =>
+  subscriptionPaymentRequest<SubscriptionCheckout>(token, { planId, months });
 
 export function restaurantDashboard(slug: string) {
   return `/${encodeURIComponent(slug)}/dashboard`;

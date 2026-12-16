@@ -60,7 +60,7 @@ Ký hiệu cột Quyền trong các spec WF: O = OWNER, M = MANAGER, S = STAFF, 
 
 | WF | Tên | Nội dung chính | Phụ trách |
 |---|---|---|---|
-| WF1 | Tài khoản, phân quyền, quản trị | Đăng ký chủ nhà hàng, OTP email, đăng nhập/JWT, đổi/quên mật khẩu, ADMIN quản lý nhà hàng, tài khoản, gói; OWNER gửi yêu cầu mua/gia hạn gói, ADMIN duyệt, lịch sử kích hoạt | (chưa điền) |
+| WF1 | Tài khoản, phân quyền, quản trị | Đăng ký chủ nhà hàng, OTP email, đăng nhập/JWT, đổi/quên mật khẩu, ADMIN quản lý nhà hàng, tài khoản, gói | (chưa điền) |
 | WF2 | Nhà hàng, chi nhánh, nhân sự, bàn | Tạo nhà hàng, chi nhánh, gán Manager/Staff/KDS, phòng, bàn, QR bàn, trạng thái bàn realtime | Đức |
 | WF3 | Thực đơn và báo cáo món | Danh mục, món gốc, giá và ẩn món theo chi nhánh, báo hết món realtime, món bán chạy | Tùng |
 | WF4 | Gọi món và bếp | Khách vào bàn, giỏ chung, đặt/sửa/huỷ món, nhân viên duyệt, màn bếp, lịch sử đơn, gọi nhân viên | Trường Anh |
@@ -74,11 +74,10 @@ Ký hiệu cột Quyền trong các spec WF: O = OWNER, M = MANAGER, S = STAFF, 
 | So sánh doanh thu nhiều kỳ (WF5-21/22) | Đã thống nhất cắt; báo cáo một khoảng ngày là đủ |
 | Nhân viên tạo đơn hộ khách (WF4-13) | Đã thống nhất cắt; khách tự gọi qua QR |
 | In phiếu bếp (WF4-19) | Đã thống nhất cắt; dùng màn bếp |
-| Thanh toán gói dịch vụ online, tự động gia hạn, landing page | ADMIN kích hoạt gói thủ công; OWNER chỉ gửi yêu cầu để ADMIN duyệt (WF1 BR1-17 → BR1-22) |
+| Tự động trích tiền để gia hạn gói | Owner xác nhận chuyển khoản VietQR theo từng kỳ |
 | Đăng nhập bằng Google/Facebook, 2FA | Ngoài yêu cầu đồ án |
 | Khách có tài khoản, tích điểm, đặt bàn trước | Khách chỉ cần nhập tên |
 | Chạy nhiều instance backend | Khoá chống trùng thanh toán là khoá trong tiến trình, cộng index duy nhất ở DB |
-| Trang "Cấu Hình Thanh Toán" (`/payment-settings`) | Đang là trang giữ chỗ; ngân hàng khai báo ở màn **Thanh Toán** |
 
 ### 2.3 Ranh giới không được tự quyết (người hoặc AI)
 
@@ -209,8 +208,7 @@ Mọi API REST trả **cùng một khung**:
 
 | Nhóm API | ADMIN | OWNER | MANAGER | STAFF | KDS | Khách |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| `/api/admin/**` (nhà hàng, tài khoản, gói, yêu cầu gói) | ✔ | | | | | |
-| `/api/plans`, `/api/owner/plan-requests` (xem gói, gửi yêu cầu mua/gia hạn, lịch sử) | | ✔ | | | | |
+| `/api/admin/**` (nhà hàng, tài khoản, gói) | ✔ | | | | | |
 | `/api/restaurants/**` (nhà hàng, ngân hàng mặc định) | | ✔ | | | | |
 | Chi nhánh: xem, sửa thông tin vận hành | | ✔ | ✔ | | | |
 | Chi nhánh: tạo, xoá, bật/tắt, ngân hàng riêng | | ✔ | | | | |
@@ -243,6 +241,7 @@ Mọi API REST trả **cùng một khung**:
 | `/branches` | OWNER, MANAGER | MANAGER → `/branches` |
 | `/dashboard/tables` (sơ đồ bàn) | OWNER, MANAGER, STAFF, KDS | |
 | `/orders` (đơn theo bàn), `/order-history`, `/payments` | OWNER, MANAGER, STAFF | STAFF → `/orders` |
+| `/payment-settings` (doanh thu và cấu hình), `/subscriptions` (xem gói nhà hàng) | OWNER | Menu Owner dùng `/payment-settings`; `/payments` chuyển về cùng màn |
 | `/kds` (màn bếp) | OWNER, MANAGER, KDS | KDS → `/kds` |
 | `/change-password` | Mọi vai trò | |
 | Trang còn lại (`/menu`, `/reports`, `/settings`…) | OWNER | ADMIN → `/admin/dashboard` |
@@ -262,8 +261,6 @@ Chỉ liệt kê trường có ý nghĩa nghiệp vụ. Mọi document có thêm
 | `otps` | `email`, `purpose` (xác thực email / đặt lại mật khẩu), `codeHash`, `attempts`, `sentAt`, `expiresAt` | Duy nhất theo (`email`, `purpose`); TTL index tự xoá khi hết hạn |
 | `restaurants` | `name`, `slug`, `ownerId`, `subscriptionId`, `subscriptionExpireTime`, `defaultBankAccount`, `status`, `settings`, `numberOfBranches` | Một OWNER một nhà hàng; `slug` duy nhất |
 | `subscriptions` (gói) | `name`, `numberOfBranch`, `allowedRightKeys`, `price`, `numberOfMonths`, `isActive` | |
-| `plan_requests` | `restaurantId`, `plan` (ảnh chụp: tên, số chi nhánh, số tháng, giá), `status` (`PENDING`/`APPROVED`/`REJECTED`), `requestedBy`, `note`, `decidedBy`, `decidedAt`, `rejectReason` | Duy nhất một `PENDING` mỗi `restaurantId` (chỉ mục từng phần) |
-| `plan_activations` | `restaurantId`, `plan` (ảnh chụp), `activatedBy`, `source` (`MANUAL`/`REQUEST`), `requestId`, `previousExpireTime`, `newExpireTime` | Chỉ thêm, không sửa, không xoá |
 | `branches` | `restaurantId`, `name`, `address`, `phone`, `managerIds[]`, `customBankAccount`, `openningHours[]`, `isActive`, `isDeleted` | Tên chi nhánh duy nhất trong nhà hàng (kể cả chi nhánh đã xoá mềm) |
 | `branch_staff_assignments` | `restaurantId`, `branchId`, `userId`, `role`, `status`, `assignedAt/By`, `removedAt/By` | Lịch sử gán nhân sự |
 | `rooms` | `restaurantId`, `branchId`, `name`, `numberOfTable`, `isActive` | |
@@ -276,7 +273,7 @@ Chỉ liệt kê trường có ý nghĩa nghiệp vụ. Mọi document có thêm
 | `guests` | `sessionId`, `name` | |
 | `sessioncarts` (giỏ chung) | `version`, `items[]` (`menuItemId`, `quantity`, `addedBy`), `updatedBy` | Một giỏ mỗi phiên; `version` chống ghi đè |
 | `orders` | `restaurantId`, `branchId`, `tableId`, `guestSessionId`, `isPaid`, `subtotal`, `taxAmount`, `total`, `note`, `staffId` | |
-| `orderitems` | `orderId`, `menuItemId`, `nameSnapshot`, `priceSnapshot`, `taxRateSnapshot`, `quantity`, `note`, `status`, `createdBy`, `updatedBy` | Giá và thuế là **ảnh chụp** lúc đặt |
+| `orderitems` | `orderId`, `menuItemId`, `nameSnapshot`, `priceSnapshot`, `taxRateSnapshot`, `quantity`, `note`, `status`, `createdBy`, `updatedBy`, `receivedAt` | Giá và thuế là **ảnh chụp** lúc đặt; `receivedAt` là lúc khách bấm "Đã nhận" (BR4-21) |
 | `payments` | `paymentType`, `restaurantId`, `branchId`, `sessionId`, `method`, `paymentSuccess`, `amount`, `paidAt`, `staffId`, `onlineBankingDescription`, `invoice`, `cashReceived`, `change`, `receivingAccount`, `lastFailure`, `settlementKey`, `transactionKey`, `gatewayKey` | `settlementKey`, `transactionKey`, `gatewayKey` **duy nhất** (chặn thanh toán trùng) |
 | `tasknotifs` | `restaurantId`, `branchId`, `title`, `description`, `isTaken`, `takenById`, `link` | Thông báo gọi nhân viên |
 
@@ -470,9 +467,6 @@ Mỗi WF ký thêm ở mục 5 trong spec của mình.
 | `ACCOUNT_BANNED` | 403 | 1 | Tài khoản bị khoá |
 | `EMAIL_EXISTS` | 409 | 1 | Email đã dùng |
 | `INVALID_OTP` | 400 | 1 | OTP sai |
-| `PLAN_REQUEST_PENDING` | 409 | 1 | Nhà hàng đã có yêu cầu gói đang chờ duyệt |
-| `PLAN_REQUEST_CLOSED` | 409 | 1 | Yêu cầu gói đã được duyệt/từ chối |
-| `PLAN_NOT_AVAILABLE` | 404 | 1 | Gói không tồn tại hoặc đã ngừng bán |
 | `OTP_EXPIRED` / `OTP_TOO_MANY_ATTEMPTS` | 400 | 1 | OTP hết hạn / nhập sai 5 lần, phải xin mã mới |
 | `TOO_MANY_REQUESTS` | 429 | 1/4 | Gửi OTP hoặc gọi nhân viên quá nhanh |
 | `EMAIL_SEND_FAILED` | 503 | 1 | Gửi email lỗi (SMTP) |
@@ -483,6 +477,7 @@ Mỗi WF ký thêm ở mục 5 trong spec của mình.
 | `MENU_ITEM_SOLD_OUT` | 400 | 3/4 | Món đã hết trong ngày |
 | `CART_CONFLICT` | 409 | 4 | Giỏ đang được người khác cập nhật, thử lại |
 | `NOT_ALLOW_UPDATE` | 400 | 4 | Món đã vào bếp hoặc phiên đã thanh toán |
+| `ITEM_NOT_SERVED` | 400 | 4 | Khách xác nhận đã nhận món chưa được mang ra |
 | `ORDER_PAID` | 400 | 4 | Đơn đã thanh toán, không sửa được |
 | `BILL_NOT_READY` | 409 | 5 | Còn món chưa xong |
 | `BILL_CHANGED` | 409 | 5 | Hoá đơn đã thay đổi, tải lại |

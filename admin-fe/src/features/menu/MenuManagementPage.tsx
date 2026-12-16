@@ -4,7 +4,7 @@ import CategorySidebar from "./components/CategorySidebar";
 import MenuItemDialog from "./components/MenuItemDialog";
 import MenuItemTable from "./components/MenuItemTable";
 import { useMenuManagement } from "./hooks/useMenuManagement";
-import type { DefaultMenuItem, DefaultMenuPayload } from "./menuService";
+import type { DefaultMenuItem, DefaultMenuPayload } from "./types";
 import "./menu.css";
 
 interface MenuManagementPageProps {
@@ -45,11 +45,11 @@ export default function MenuManagementPage({
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<DefaultMenuItem | null>(null);
 
-  const handleSaveItem = async (payload: DefaultMenuPayload, editingId?: string) => {
+  const handleSaveItem = async (payload: DefaultMenuPayload, pendingFiles: File[], editingId?: string) => {
     if (editingId) {
-      return updateMenuItem(editingId, payload);
+      return updateMenuItem(editingId, payload, pendingFiles);
     }
-    return createMenuItem(payload);
+    return createMenuItem(payload, pendingFiles);
   };
 
   return (

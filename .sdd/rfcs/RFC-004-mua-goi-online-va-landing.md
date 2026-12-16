@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 |---|---|
-| Trạng thái | **Đã chọn phương án A** (2026-12-14): làm yêu cầu mua/gia hạn + ADMIN duyệt + lịch sử kích hoạt (SPEC WF1 v1.3.0, BR1-17 → BR1-22; mã BR trong RFC lệch 1 so với spec vì BR1-16 đã dùng cho `GET /api/plans`). **Không làm** landing page và tự động gia hạn. Chờ trưởng nhóm xác nhận chữ ký |
+| Trạng thái | **Proposed**: chờ trưởng nhóm duyệt. Chưa có dòng code nào cho nội dung này |
 | Ngày | 2026-12-14 |
 | Người đề xuất | Phụ trách WF1 |
 | Xin ngoại lệ | [`system-arch.md` mục 2.2](../global/system-arch.md): "Thanh toán gói dịch vụ online: ADMIN kích hoạt gói thủ công"; mục 2.3: "Thêm tính năng ở mục 2.2 phải hỏi người phụ trách" |

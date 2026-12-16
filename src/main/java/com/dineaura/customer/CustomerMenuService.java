@@ -32,4 +32,8 @@ public class CustomerMenuService {
     public Set<String> soldOutToday(String branchId) {
         return menuAvailabilityService.soldOutToday(branchId);
     }
+
+    public void notifyQuotaStatus(String restaurantId, String branchId, Set<String> menuItemIds) {
+        menuAvailabilityService.notifyQuotaStatus(restaurantId, branchId, menuItemIds);
+    }
 }

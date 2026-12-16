@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { saveDishThenUploadImages } from "../cloudinaryService";
 import { MenuApiError, menuService } from "../menuService";
 import type {
   DefaultMenuFilter,
@@ -6,7 +7,7 @@ import type {
   DefaultMenuPayload,
   MenuCategory,
   MenuPagination,
-} from "../menuService";
+} from "../types";
 
 interface UseMenuManagementParams {
   token: string;
@@ -29,15 +30,21 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const onExpiredRef = useRef(onExpired);
+  onExpiredRef.current = onExpired;
 
   const handleError = useCallback((err: unknown) => {
     if (err instanceof DOMException && err.name === "AbortError") return;
+    if (err instanceof DOMException && err.name === "TimeoutError") {
+      setError("Yêu cầu menu quá thời gian chờ. Vui lòng thử lại.");
+      return;
+    }
     if (err instanceof MenuApiError && err.status === 401) {
-      onExpired();
+      onExpiredRef.current();
       return;
     }
     setError(err instanceof Error ? err.message : "Không thể tải dữ liệu thực đơn.");
-  }, [onExpired]);
+  }, []);
 
   const loadCategories = useCallback(async (signal?: AbortSignal) => {
     const list = await menuService.listCategories(token, signal);
@@ -49,6 +56,24 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
     setItems(result.items);
     setPagination(result.pagination);
   }, [token]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadCategories(controller.signal).catch(handleError);
+    return () => controller.abort();
+  }, [handleError, loadCategories]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoading(true);
+    setError("");
+    void loadItems(filter, controller.signal)
+      .catch(handleError)
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [filter, handleError, loadItems]);
 
   const refreshAll = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -62,18 +87,20 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
     }
   }, [filter, handleError, loadCategories, loadItems]);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void refreshAll(controller.signal);
-    return () => controller.abort();
-  }, [refreshAll]);
-
-  const runAction = async (action: () => Promise<void>, successMessage: string) => {
+  const runAction = async (
+    action: () => Promise<void>,
+    successMessage: string,
+    reloadCategories = false,
+  ) => {
     setBusy(true);
     setError("");
     try {
       await action();
-      await Promise.all([loadCategories(), loadItems(filter)]);
+      if (reloadCategories) {
+        await Promise.all([loadCategories(), loadItems(filter)]);
+      } else {
+        await loadItems(filter);
+      }
       onNotice(successMessage);
       return true;
     } catch (err) {
@@ -87,17 +114,17 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
   const createCategory = (name: string) =>
     runAction(async () => {
       await menuService.createCategory(token, { name: name.trim(), isActive: true });
-    }, "Đã thêm danh mục mới.");
+    }, "Đã thêm danh mục mới.", true);
 
   const updateCategory = (id: string, name: string) =>
     runAction(async () => {
       await menuService.updateCategory(token, id, { name: name.trim() });
-    }, "Đã cập nhật tên danh mục.");
+    }, "Đã cập nhật tên danh mục.", true);
 
   const toggleCategoryActive = (cat: MenuCategory) =>
     runAction(async () => {
       await menuService.setCategoryActive(token, cat._id, !cat.isActive);
-    }, cat.isActive ? "Đã tạm ẩn danh mục." : "Đã kích hoạt danh mục.");
+    }, cat.isActive ? "Đã tạm ẩn danh mục." : "Đã kích hoạt danh mục.", true);
 
   const deleteCategory = (id: string) =>
     runAction(async () => {
@@ -105,20 +132,75 @@ export function useMenuManagement({ token, onExpired, onNotice }: UseMenuManagem
       if (filter.categoryId === id) {
         setFilter((prev) => ({ ...prev, categoryId: "", page: 1 }));
       }
-    }, "Đã xóa danh mục.");
+    }, "Đã xóa danh mục.", true);
 
-  const createMenuItem = (payload: DefaultMenuPayload) =>
-    runAction(async () => {
-      await menuService.createDefaultMenuItem(token, payload);
-    }, "Đã thêm món ăn mới.");
-
-  const updateMenuItem = (id: string, payload: DefaultMenuPayload) =>
-    runAction(async () => {
-      await menuService.updateDefaultMenuItem(token, id, {
-        ...payload,
-        clearCustomTaxRate: payload.customTaxRate === null,
+  const createMenuItem = async (payload: DefaultMenuPayload, pendingFiles: File[] = []) => {
+    setBusy(true);
+    setError("");
+    try {
+      const outcome = await saveDishThenUploadImages({
+        existingUrls: payload.images,
+        pendingFiles,
+        saveDish: () => menuService.createDefaultMenuItem(token, payload),
+        attachImages: (dishId, finalUrls) =>
+          menuService.updateDefaultMenuItem(token, dishId, { images: finalUrls }),
       });
-    }, "Đã cập nhật thông tin món ăn.");
+      await loadItems(filter);
+      if (outcome.uploadError) {
+        setError(
+          `Đã tạo món "${outcome.dish.name}", nhưng tải ảnh lên Cloudinary thất bại: ${outcome.uploadError}. Bạn có thể bấm Sửa để tải lại ảnh.`,
+        );
+      } else {
+        onNotice(
+          outcome.uploadedCount > 0
+            ? `Đã thêm món ăn mới và tải ${outcome.uploadedCount} ảnh lên Cloudinary.`
+            : "Đã thêm món ăn mới.",
+        );
+      }
+      return true;
+    } catch (err) {
+      handleError(err);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const updateMenuItem = async (id: string, payload: DefaultMenuPayload, pendingFiles: File[] = []) => {
+    setBusy(true);
+    setError("");
+    try {
+      const outcome = await saveDishThenUploadImages({
+        existingUrls: payload.images,
+        pendingFiles,
+        saveDish: () =>
+          menuService.updateDefaultMenuItem(token, id, {
+            ...payload,
+            clearCustomTaxRate: payload.customTaxRate === null,
+          }),
+        attachImages: (dishId, finalUrls) =>
+          menuService.updateDefaultMenuItem(token, dishId, { images: finalUrls }),
+      });
+      await loadItems(filter);
+      if (outcome.uploadError) {
+        setError(
+          `Đã cập nhật món "${outcome.dish.name}", nhưng tải ảnh mới lên Cloudinary thất bại: ${outcome.uploadError}.`,
+        );
+      } else {
+        onNotice(
+          outcome.uploadedCount > 0
+            ? `Đã cập nhật món ăn và tải ${outcome.uploadedCount} ảnh lên Cloudinary.`
+            : "Đã cập nhật thông tin món ăn.",
+        );
+      }
+      return true;
+    } catch (err) {
+      handleError(err);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const toggleMenuItemActive = (item: DefaultMenuItem) =>
     runAction(async () => {

@@ -1,5 +1,6 @@
 package com.dineaura.table;
 
+import com.dineaura.activity.AuditLogWriter;
 import com.dineaura.branch.BranchMutationLock;
 import com.dineaura.common.ApiException;
 import com.dineaura.common.BulkChange;
@@ -12,6 +13,8 @@ import org.springframework.data.mongodb.core.query.Update;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -27,6 +30,7 @@ public class TableService {
     private final TableSessions sessions;
     private final BranchMutationLock mutations;
     private final TableStatusService tableStatus;
+    private final AuditLogWriter auditLogs;
 
     public List<TableResponse.RoomGroup> grouped(String branchId) {
         TenantContext tenant = access.context(RIGHT);
@@ -57,15 +61,20 @@ public class TableService {
             if (request.branchId() != null && !access.branch(request.branchId()).getId().equals(room.getBranchId())) {
                 throw ApiException.conflict("ROOM_BRANCH_MISMATCH", "The room belongs to a different branch.");
             }
+            String name = request.name().strip();
+            requireUniqueName(tenant, room.getBranchId(), room.getId(), name, null);
             Table table = new Table();
             table.setRestaurantId(room.getRestaurantId());
             table.setBranchId(room.getBranchId());
             table.setRoomId(room.getId());
-            table.setName(request.name().strip());
+            table.setName(name);
             table.setCapacity(request.capacity());
             table.setIsSeed(false);
             lease.checkpoint();
             Table created = tables.insert(table);
+            auditLogs.record(tenant, access.branch(created.getBranchId()), "table", "TABLE_CREATED",
+                    "Tạo bàn " + created.getName() + ".", "table", created.getId(), created.getName(), Map.of(),
+                    snapshot("Tên bàn", created.getName(), "Sức chứa", created.getCapacity(), "Khu vực", room.getName()));
             rooms.reconcileTableCounts(tenant, room.getBranchId(), lease);
             tableStatus.publishTableCreated(created);
             return TableResponse.from(created);
@@ -77,8 +86,10 @@ public class TableService {
         try (var lease = mutations.acquire(tenant.restaurantId())) {
             Table table = access.table(id);
             Update changes = new Update();
+            String updatedName = request.name() == null ? table.getName() : request.name().strip();
+            String updatedRoomId = table.getRoomId();
             if (request.name() != null && !request.name().strip().equals(table.getName())) {
-                changes.set("name", request.name().strip());
+                changes.set("name", updatedName);
             }
             if (request.capacity() != null && !request.capacity().equals(table.getCapacity())) {
                 changes.set("capacity", request.capacity());
@@ -91,9 +102,13 @@ public class TableService {
                 Room destination = activeRoom(request.roomId());
                 requireSameBranch(table, destination);
                 if (!destination.getId().equals(table.getRoomId())) {
+                    updatedRoomId = destination.getId();
                     changes.set("roomId", destination.getId());
                     roomChanged = true;
                 }
+            }
+            if (!updatedName.equals(table.getName()) || roomChanged) {
+                requireUniqueName(tenant, table.getBranchId(), updatedRoomId, updatedName, table.getId());
             }
             if (changes.getUpdateObject().isEmpty()) {
                 return TableResponse.from(table);
@@ -101,6 +116,14 @@ public class TableService {
             TableStatus previous = tableStatus.captureSingleTableStatus(table);
             lease.checkpoint();
             Table updated = tables.update(table, changes);
+            Map<String, Object> before = new LinkedHashMap<>();
+            Map<String, Object> after = new LinkedHashMap<>();
+            if (!Objects.equals(table.getName(), updated.getName())) { before.put("Tên bàn", table.getName()); after.put("Tên bàn", updated.getName()); }
+            if (!Objects.equals(table.getCapacity(), updated.getCapacity())) { before.put("Sức chứa", table.getCapacity()); after.put("Sức chứa", updated.getCapacity()); }
+            if (!Objects.equals(table.getIsActive(), updated.getIsActive())) { before.put("Trạng thái", table.getIsActive()); after.put("Trạng thái", updated.getIsActive()); }
+            if (roomChanged) { before.put("Khu vực", access.room(table.getRoomId()).getName()); after.put("Khu vực", access.room(updated.getRoomId()).getName()); }
+            auditLogs.record(tenant, access.branch(updated.getBranchId()), "table", "TABLE_UPDATED",
+                    "Cập nhật thông tin bàn " + updated.getName() + ".", "table", updated.getId(), updated.getName(), before, after);
             if (roomChanged) {
                 rooms.reconcileTableCounts(tenant, table.getBranchId(), lease);
             }
@@ -119,10 +142,22 @@ public class TableService {
             found.forEach(table -> requireSameBranch(table, destination));
             List<Table> actuallyMoving = found.stream()
                     .filter(table -> !destination.getId().equals(table.getRoomId())).toList();
+            var destinationNames = tables.list(tenant, List.of(destination.getBranchId()), List.of(destination.getId())).stream()
+                    .map(table -> normalizeName(table.getName())).collect(Collectors.toSet());
+            for (Table table : actuallyMoving) {
+                if (!destinationNames.add(normalizeName(table.getName()))) {
+                    throw ApiException.badRequest("VALIDATION_ERROR", "A table with this name already exists in the destination room.");
+                }
+            }
             Map<String, TableStatus> previous = tableStatus.captureTableStatuses(
                     destination.getRestaurantId(), destination.getBranchId(), actuallyMoving);
             lease.checkpoint();
             BulkChange result = tables.move(destination, ids);
+            if (result.modifiedCount() > 0) {
+                auditLogs.record(tenant, access.branch(destination.getBranchId()), "table", "TABLES_MOVED",
+                        "Chuyển " + result.modifiedCount() + " bàn sang khu vực " + destination.getName() + ".",
+                        "table", null, "Nhiều bàn", Map.of(), snapshot("Số bàn đã chuyển", result.modifiedCount(), "Khu vực đích", destination.getName()));
+            }
             rooms.reconcileTableCounts(tenant, destination.getBranchId(), lease);
             if (result.modifiedCount() > 0 && !actuallyMoving.isEmpty()) {
                 tableStatus.publishTablesChanged(
@@ -159,6 +194,9 @@ public class TableService {
             }
             lease.checkpoint();
             Table updated = tables.update(table, Update.update("isAvailable", available));
+            auditLogs.record(tenant, access.branch(updated.getBranchId()), "table", "TABLE_AVAILABILITY_UPDATED",
+                    (available ? "Mở" : "Giữ") + " bàn " + updated.getName() + ".", "table", updated.getId(), updated.getName(),
+                    snapshot("Có thể phục vụ", table.getIsAvailable()), snapshot("Có thể phục vụ", available));
             tableStatus.publishTableChanged(updated, previous, TableStatusTrigger.TABLE_AVAILABILITY_CHANGED);
             return TableResponse.from(updated);
         }
@@ -174,6 +212,11 @@ public class TableService {
             TableStatus previous = tableStatus.captureSingleTableStatus(table);
             lease.checkpoint();
             Table updated = tables.update(table, Update.update("isActive", active));
+            auditLogs.record(tenant, access.branch(updated.getBranchId()), "table",
+                    active ? "TABLE_ACTIVATED" : "TABLE_DEACTIVATED",
+                    (active ? "Kích hoạt" : "Ngừng hoạt động") + " bàn " + updated.getName() + ".",
+                    "table", updated.getId(), updated.getName(), snapshot("Trạng thái", Boolean.TRUE.equals(table.getIsActive()) ? "Đang hoạt động" : "Ngừng hoạt động"),
+                    snapshot("Trạng thái", active ? "Đang hoạt động" : "Ngừng hoạt động"));
             tableStatus.publishTableChanged(updated, previous,
                     active ? TableStatusTrigger.TABLE_ACTIVATED : TableStatusTrigger.TABLE_DEACTIVATED);
             return TableResponse.from(updated);
@@ -197,6 +240,9 @@ public class TableService {
             lease.checkpoint();
             BulkChange result = tables.deactivate(tenant, branches, ids);
             if (result.modifiedCount() > 0) {
+                activeByBranch.forEach((branchId, changedTables) -> auditLogs.record(tenant, access.branch(branchId), "table",
+                        "TABLES_DEACTIVATED", "Ngừng hoạt động " + changedTables.size() + " bàn.", "table", null,
+                        "Nhiều bàn", Map.of(), snapshot("Số bàn", changedTables.size())));
                 activeByBranch.forEach((branchId, changedTables) -> tableStatus.publishTablesChanged(
                         tenant.restaurantId(),
                         branchId,
@@ -218,9 +264,13 @@ public class TableService {
         }
         try (var lease = mutations.acquire(tenant.restaurantId())) {
             Table table = access.table(id);
+            double oldPriority = sessions.priorities(tenant.restaurantId(), List.of(table)).getOrDefault(table.getId(), 0.0);
             TableStatus previous = tableStatus.captureSingleTableStatus(table);
             lease.checkpoint();
             TableResponse.Session updatedSession = sessions.changePriority(table, priority);
+            auditLogs.record(tenant, access.branch(table.getBranchId()), "table", "TABLE_PRIORITY_UPDATED",
+                    "Cập nhật thứ tự ưu tiên của bàn " + table.getName() + ".", "table", table.getId(), table.getName(),
+                    snapshot("Ưu tiên", oldPriority), snapshot("Ưu tiên", priority));
             tableStatus.publishTableChanged(table, previous, TableStatusTrigger.TABLE_PRIORITY_CHANGED);
             return updatedSession;
         }
@@ -235,6 +285,26 @@ public class TableService {
             throw ApiException.conflict("BRANCH_INACTIVE", "The branch is inactive.");
         }
         return room;
+    }
+
+    private void requireUniqueName(TenantContext tenant, String branchId, String roomId, String name, String excludedId) {
+        String normalizedName = normalizeName(name);
+        boolean exists = tables.list(tenant, List.of(branchId), List.of(roomId)).stream()
+                .anyMatch(candidate -> !candidate.getId().equals(excludedId)
+                        && normalizeName(candidate.getName()).equals(normalizedName));
+        if (exists) {
+            throw ApiException.badRequest("VALIDATION_ERROR", "A table with this name already exists in the room.");
+        }
+    }
+
+    private static String normalizeName(String name) {
+        return name.strip().toLowerCase(Locale.ROOT);
+    }
+
+    private static Map<String, Object> snapshot(Object... pairs) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        for (int i = 0; i < pairs.length; i += 2) result.put((String) pairs[i], pairs[i + 1]);
+        return result;
     }
 
     private static void requireSameBranch(Table table, Room room) {

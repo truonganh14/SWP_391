@@ -1,5 +1,6 @@
 package com.dineaura.branch;
 
+import com.dineaura.activity.AuditLogWriter;
 import com.dineaura.common.ApiException;
 import com.dineaura.common.BankAccount;
 import com.dineaura.common.Ids;
@@ -9,6 +10,7 @@ import com.dineaura.restaurant.Restaurant;
 import com.dineaura.security.CassoTokenEncryptionService;
 import com.dineaura.user.Role;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.bson.Document;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
 import org.springframework.data.mongodb.core.MongoTemplate;
@@ -18,17 +20,25 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 import static org.springframework.data.mongodb.core.query.Query.query;
 
 @Service
-@RequiredArgsConstructor
+@RequiredArgsConstructor(onConstructor_ = @Autowired)
 public class BranchBankAccountService {
     private final MongoTemplate mongo;
     private final TenantService tenants;
     private final CassoTokenEncryptionService casso;
+    private final AuditLogWriter auditLogs;
+
+    BranchBankAccountService(MongoTemplate mongo, TenantService tenants, CassoTokenEncryptionService casso) {
+        this(mongo, tenants, casso, new AuditLogWriter(null));
+    }
 
     public BranchBankAccountResponse get(String branchId) {
         TenantContext tenant = tenants.currentContext();
@@ -44,6 +54,7 @@ public class BranchBankAccountService {
     public BranchBankAccountResponse update(String branchId, BranchBankAccountRequest request) {
         TenantContext tenant = requireOwner();
         Branch branch = requireBranch(branchId);
+        Map<String, Object> before = bankSnapshot(branch.getCustomBankAccount());
         Document bank = new Document("bankName", request.bankName())
                 .append("accountName", request.accountName())
                 .append("accountNumber", request.accountNumber());
@@ -64,6 +75,9 @@ public class BranchBankAccountService {
                         List.of("$customBankAccount", new Document("$literal", bank))));
         var update = AggregationUpdate.from(List.of(context -> new Document("$set", fields)));
         Branch updated = modifyBranch(tenant, branch.getId(), update);
+        Map<String, Object> after = bankSnapshot(updated.getCustomBankAccount());
+        auditLogs.record(tenant, updated, "settings", "BRANCH_BANK_ACCOUNT_UPDATED",
+                "Cập nhật tài khoản ngân hàng của chi nhánh.", "branch_bank_account", updated.getId(), updated.getName(), before, after);
         Restaurant restaurant = loadRestaurantBank(updated.getRestaurantId());
         return BranchBankAccountResponse.of(updated.getId(), updated.getCustomBankAccount(),
                 restaurant.getDefaultBankAccount());
@@ -72,9 +86,13 @@ public class BranchBankAccountService {
     public BranchBankAccountResponse clear(String branchId) {
         TenantContext tenant = requireOwner();
         Branch branch = requireBranch(branchId);
+        Map<String, Object> before = bankSnapshot(branch.getCustomBankAccount());
         Document fields = new Document("updatedAt", "$$NOW").append("customBankAccount", null);
         var update = AggregationUpdate.from(List.of(context -> new Document("$set", fields)));
         Branch updated = modifyBranch(tenant, branch.getId(), update);
+        auditLogs.record(tenant, updated, "settings", "BRANCH_BANK_ACCOUNT_CLEARED",
+                "Xóa cấu hình tài khoản ngân hàng riêng của chi nhánh.", "branch_bank_account", updated.getId(), updated.getName(),
+                before, bankSnapshot(updated.getCustomBankAccount()));
         Restaurant restaurant = loadRestaurantBank(updated.getRestaurantId());
         return BranchBankAccountResponse.of(updated.getId(), updated.getCustomBankAccount(),
                 restaurant.getDefaultBankAccount());
@@ -167,6 +185,22 @@ public class BranchBankAccountService {
 
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
+    }
+
+    static Map<String, Object> bankSnapshot(BankAccount account) {
+        Map<String, Object> snapshot = new LinkedHashMap<>();
+        snapshot.put("Ngân hàng", account == null ? null : account.getBankName());
+        snapshot.put("Chủ tài khoản", account == null ? null : account.getAccountName());
+        snapshot.put("Số tài khoản", maskedAccountNumber(account == null ? null : account.getAccountNumber()));
+        snapshot.put("Đã cấu hình mã PIN", account != null && hasText(account.getBankPin()));
+        snapshot.put("Đã cấu hình Casso", account != null && CassoTokenEncryptionService.hasEncryptedToken(account));
+        return snapshot;
+    }
+
+    private static String maskedAccountNumber(String number) {
+        if (number == null || number.isBlank()) return null;
+        String digits = number.replaceAll("\\s+", "");
+        return "••••" + digits.substring(Math.max(0, digits.length() - 4));
     }
 
     private static ApiException branchNotFound() {

@@ -40,6 +40,7 @@ export interface AuditLogItem {
   changes: AuditLogChange[] | null;
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
+  isDemo: boolean;
 }
 
 export interface AuditLogPagination {

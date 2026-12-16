@@ -17,14 +17,6 @@ export const MAX_ACTIVITY_RANGE_DAYS = 366;
 export const DEFAULT_ACTIVITY_PAGE_SIZE = 10;
 export const ALLOWED_ACTIVITY_PAGE_SIZES = [10, 20, 50] as const;
 
-/**
- * Backend Audit Log API is not yet implemented on branch `feature/wf2-restaurant-table`.
- * When Backend exposes `GET /api/branches/{branchId}/audit-logs`, set
- * `VITE_AUDIT_LOG_API_ENABLED=true` to activate live fetching without rewriting UI code.
- */
-export const AUDIT_LOG_API_ENABLED =
-  String(import.meta.env.VITE_AUDIT_LOG_API_ENABLED ?? "").toLowerCase() === "true";
-
 export const AUDIT_CATEGORY_META: Record<
   AuditCategoryKey,
   { label: string; toneClass: string }
@@ -352,6 +344,7 @@ export function normalizeAuditLogItem(
     changes: sanitizeAuditChanges(record.changes),
     before: sanitizeAuditSnapshot(record.before),
     after: sanitizeAuditSnapshot(record.after),
+    isDemo: record.isDemo === true,
   };
 }
 

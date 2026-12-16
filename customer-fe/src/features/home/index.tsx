@@ -22,7 +22,6 @@ export default function HomePage() {
         table={routeSession.table}
         loading={menu.loading}
         filterLoading={menu.filterLoading}
-        featuredItem={menu.featuredItem}
         items={menu.items}
         categories={menu.categories}
         selectedCategory={menu.selectedCategory}

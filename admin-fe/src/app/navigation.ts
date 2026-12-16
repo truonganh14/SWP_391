@@ -1,5 +1,5 @@
 import {
-  Building2, ChartNoAxesCombined, ChefHat, ClipboardList, CreditCard, Database, History, KeyRound,
+  Building2, ChartNoAxesCombined, ChefHat, ClipboardList, CreditCard, FileSpreadsheet, History, KeyRound,
   LayoutDashboard, ScrollText, Settings, SquareMenu, Store, UsersRound, Utensils,
 } from "lucide-react";
 import { canAccessPage } from "./roleAccess";
@@ -34,7 +34,7 @@ export const navigationGroups = [
     items: [
       { path: "/settings", label: "Cài Đặt Hệ Thống", icon: Settings },
       { path: "/change-password", label: "Đổi Mật Khẩu", icon: KeyRound },
-      { path: "/seed", label: "Seed Dữ Liệu", icon: Database },
+      { path: "/seed", label: "Nhập Dữ Liệu Đầu Vào Cho Quán", icon: FileSpreadsheet },
     ],
   },
 ];
@@ -48,7 +48,6 @@ export const adminNavigationGroups = [
       { path: "/admin/restaurants", label: "Nhà Hàng", icon: Store },
       { path: "/admin/users", label: "Tài Khoản", icon: UsersRound },
       { path: "/admin/plans", label: "Gói Dịch Vụ", icon: ScrollText },
-      { path: "/admin/plan-requests", label: "Yêu Cầu Gói", icon: ClipboardList },
     ],
   },
   {
@@ -61,7 +60,8 @@ export const adminNavigationGroups = [
 export function navigationFor(role?: string) {
   if (role === "ADMIN") return adminNavigationGroups;
   return navigationGroups
-    .map((group) => ({ ...group, items: group.items.filter(({ path }) => canAccessPage(path, role)) }))
+    .map((group) => ({ ...group, items: group.items.filter(({ path }) =>
+      canAccessPage(path, role) && !(role === "OWNER" && path === "/payments")) }))
     .filter((group) => group.items.length > 0);
 }
 

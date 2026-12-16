@@ -1,4 +1,4 @@
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { Pause, Pencil, Play, Plus, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import type { FormEvent } from "react";
 import AdminDialog, { ConfirmDialog } from "./AdminDialog";
@@ -14,7 +14,7 @@ export interface Plan {
 type Props = { token: string; onExpired: () => void; onNotice: (message: string) => void };
 
 /** Ten co dau cho cac quyen; quyen moi chua co o day thi dung ten server tra ve. */
-export const rightNames: Record<string, string> = {
+const rightNames: Record<string, string> = {
   manage_branch: "Quản lý chi nhánh", manage_room: "Quản lý phòng", manage_table: "Quản lý bàn, mã QR",
   manage_menu: "Quản lý thực đơn", manage_order: "Gọi món, màn hình bếp", manage_payment: "Thanh toán VietQR",
   view_report: "Báo cáo doanh thu",
@@ -30,6 +30,17 @@ export default function AdminPlansPage({ token, onExpired, onNotice }: Props) {
   const rightLabels = Object.fromEntries(Object.entries(rights.data?.data ?? {})
     .map(([key, label]) => [key, rightNames[key] ?? label]));
 
+  /** Bat / tat trang thai ban cua goi ngay tren the (PUT toan bo goi, chi doi isActive). */
+  async function toggleSale(plan: Plan) {
+    setBusy(true);
+    const { id, restaurantCount: _used, ...fields } = plan;
+    const problem = await adminAction(token, `/api/admin/plans/${id}`, "PUT", { ...fields, isActive: !plan.isActive }, onExpired);
+    setBusy(false);
+    if (problem) { onNotice(problem); return; }
+    onNotice(plan.isActive ? "Đã chuyển gói sang ngừng bán." : "Đã mở bán lại gói.");
+    plans.reload();
+  }
+
   async function remove() {
     if (!deleting) return;
     setBusy(true);
@@ -44,7 +55,7 @@ export default function AdminPlansPage({ token, onExpired, onNotice }: Props) {
   return (
     <section className="wf1-page">
       <header className="wf1-header">
-        <div><h1>Gói dịch vụ</h1><p>Giới hạn chi nhánh, tính năng và bảng giá của từng gói.</p></div>
+        <div><h1>Gói dịch vụ</h1><p>Tạo gói, chỉnh sửa giá theo thời hạn, tính năng và trạng thái bán của từng gói.</p></div>
         <button className="button primary" type="button" onClick={() => setEditing("new")}><Plus size={16} /> Thêm gói</button>
       </header>
       {plans.error && <p className="login-error" role="alert">{plans.error}</p>}
@@ -54,18 +65,21 @@ export default function AdminPlansPage({ token, onExpired, onNotice }: Props) {
           <article key={p.id} className={`surface wf1-plan ${p.isActive ? "" : "inactive"}`}>
             <header>
               <h2>{p.name}</h2>
-              {!p.isActive && <span className="pill status-inactive">Ngừng bán</span>}
+              <span className={`pill ${p.isActive ? "status-active" : "status-inactive"}`}>{p.isActive ? "Đang bán" : "Ngừng bán"}</span>
             </header>
             {p.description && <p className="panel-note">{p.description}</p>}
             <p><strong>{p.numberOfBranch}</strong> chi nhánh · <strong>{p.restaurantCount}</strong> nhà hàng đang dùng</p>
+            <p className="panel-note">Giá theo thời hạn</p>
             <ul className="wf1-list">
-              {p.price.map((price) => <li key={price.numberOfMonths}><span>{price.numberOfMonths} tháng</span><strong>{formatMoney(price.price)}</strong></li>)}
+              {p.price.map((price) => <li key={price.numberOfMonths}><span>Thời hạn {price.numberOfMonths} tháng</span><strong>{formatMoney(price.price)}</strong></li>)}
             </ul>
             <div className="wf1-tags">
               {p.allowedRightKeys.map((key) => <span key={key} className="pill">{rightLabels[key] ?? key}</span>)}
             </div>
             <div className="wf1-actions">
               <button className="button button-small" type="button" onClick={() => setEditing(p)}><Pencil size={14} /> Sửa</button>
+              <button className="button button-small" type="button" disabled={busy} onClick={() => void toggleSale(p)}>
+                {p.isActive ? <><Pause size={14} /> Ngừng bán</> : <><Play size={14} /> Mở bán</>}</button>
               <button className="button button-small danger" type="button" disabled={p.restaurantCount > 0}
                 title={p.restaurantCount > 0 ? "Gói đang có nhà hàng dùng: hãy chuyển sang ngừng bán" : undefined}
                 onClick={() => { setError(""); setDeleting(p); }}><Trash2 size={14} /> Xoá</button>
@@ -117,8 +131,8 @@ function PlanForm({ plan, rights, token, onExpired, onClose, onSaved }: {
   return (
     <AdminDialog title={plan ? `Sửa gói "${plan.name}"` : "Thêm gói dịch vụ"} onClose={onClose} wide>
       <form className="wf1-form plain" onSubmit={submit}>
-        <label>Tên gói<input name="name" required maxLength={100} defaultValue={plan?.name} /></label>
-        <label>Mô tả<input name="description" maxLength={500} defaultValue={plan?.description ?? ""} /></label>
+        <label>Tên gói (tiếng Anh)<input name="name" required maxLength={100} defaultValue={plan?.name} /></label>
+        <label>Mô tả (tiếng Việt có dấu)<input name="description" maxLength={500} defaultValue={plan?.description ?? ""} /></label>
         <div className="wf1-two">
           <label>Số chi nhánh tối đa<input name="numberOfBranch" type="number" min={1} max={1000} required defaultValue={plan?.numberOfBranch ?? 1} /></label>
           <label>Thứ tự hiển thị<input name="order" type="number" min={0} max={1000} defaultValue={plan?.order ?? 0} /></label>
@@ -133,10 +147,10 @@ function PlanForm({ plan, rights, token, onExpired, onClose, onSaved }: {
           </div>
         </fieldset>
         <fieldset>
-          <legend>Bảng giá</legend>
+          <legend>Bảng giá theo thời hạn</legend>
           {prices.map((item, index) => (
             <div className="wf1-price-row" key={index}>
-              <label>Số tháng<input type="number" min={1} max={36} required value={item.numberOfMonths}
+              <label>Thời hạn (tháng)<input type="number" min={1} max={36} required value={item.numberOfMonths}
                 onChange={(e) => updatePrice(index, "numberOfMonths", Number(e.target.value))} /></label>
               <label>Giá (₫)<input type="number" min={0} step={1000} required value={item.price}
                 onChange={(e) => updatePrice(index, "price", Number(e.target.value))} /></label>
