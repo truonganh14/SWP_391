@@ -180,6 +180,8 @@
   position: sticky;
   top: 16px;
   min-width: 0;
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
 }
 
 .ts-inactive-note {
@@ -686,4 +688,72 @@
   .ts-card-grid {
     grid-template-columns: 1fr;
   }
+}
+
+/* Ordered Items, Payment Dialog & 80mm Receipt Print */
+.ts-order-error, .ts-paid-banner {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  margin: 0; padding: 9px 11px; border-radius: 9px; font-size: 12.5px;
+}
+.ts-order-error { background: #fdeceb; border: 1px solid #f3c8c4; color: #8d2921; }
+.ts-paid-banner { justify-content: flex-start; background: #eaf6ee; border: 1px solid #c5e6d1; color: #1e6b42; font-weight: 650; }
+
+.ts-order-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 7px; max-height: 260px; overflow-y: auto; }
+.ts-order-item { display: grid; gap: 4px; padding: 8px 10px; border-radius: 8px; background: #faf7f2; border: 1px solid #eee5dc; }
+.ts-order-item-cancelled { opacity: 0.6; }
+.ts-order-item-cancelled .ts-order-item-name { text-decoration: line-through; }
+.ts-order-item-main { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.ts-order-item-name { color: #1a1410; font-weight: 550; overflow-wrap: anywhere; }
+.ts-order-item-name strong { color: #c14618; }
+.ts-order-item-price { font-weight: 700; color: #1a1410; white-space: nowrap; }
+.ts-order-item-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ts-order-item-note { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+
+.ts-item-status { display: inline-flex; padding: 1px 7px; border-radius: 999px; font-size: 11px; font-weight: 700; background: #eee5dc; color: #5b483b; }
+.ts-item-status-pending { background: #fdf3e3; color: #8a5615; }
+.ts-item-status-confirmed { background: #e8f1fb; color: #1f5389; }
+.ts-item-status-cooking { background: #fdeee5; color: #b24115; }
+.ts-item-status-ready { background: #e5f6ec; color: #1b653c; }
+.ts-item-status-served { background: #d9f2e3; color: #155331; }
+.ts-item-status-cancelled { background: #fdeceb; color: #9e211c; }
+
+.ts-bill-summary { margin: 0; padding: 9px 11px; border-radius: 9px; background: #fff; border: 1px solid #e6d9ce; display: grid; gap: 5px; }
+.ts-bill-summary > div { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; color: #5b4d44; }
+.ts-bill-summary dt, .ts-bill-summary dd { margin: 0; }
+.ts-bill-summary dd { font-weight: 650; color: #1a1410; }
+.ts-bill-total { padding-top: 6px; border-top: 1px dashed #e6d9ce; font-size: 14px !important; color: #1a1410 !important; }
+.ts-bill-total dt { font-weight: 700; }
+.ts-bill-total dd { font-size: 15px; font-weight: 800; color: #c14618 !important; }
+
+.ts-order-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.ts-order-actions .button { flex: 1 1 120px; justify-content: center; }
+
+.branch-dialog.ts-payment-dialog { width: min(520px, calc(100% - 24px)); }
+.ts-pay-body, .ts-pay-form { display: grid; gap: 12px; }
+.ts-pay-total-bar { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 9px 12px; border-radius: 9px; background: #faf7f2; border: 1px solid #eee5dc; font-size: 13px; color: #5b4d44; }
+.ts-pay-total-bar strong { color: #c14618; font-size: 15px; }
+.ts-pay-tabs { display: grid; grid-template-columns: repeat(2, 1fr); width: 100%; }
+.ts-pay-tabs .ts-mode-tab { justify-content: center; }
+.ts-pay-field { display: grid; gap: 5px; font-size: 13px; font-weight: 650; color: #4a3f38; }
+.ts-pay-field input, .ts-pay-field select { width: 100%; min-height: 38px; padding: 7px 10px; border-radius: 8px; border: 1px solid #d9cbbf; background: #fff; color: #1a1410; font: inherit; font-weight: 500; }
+.ts-pay-qr-box { margin: 0; padding: 12px; border-radius: 10px; border: 1px solid #eee5dc; background: #faf7f2; display: grid; justify-items: center; gap: 8px; text-align: center; }
+.ts-pay-qr-box figcaption { display: grid; gap: 3px; font-size: 12.5px; color: #4a3f38; }
+
+.ts-receipt-print-root { display: none; }
+
+@media print {
+  body.ts-receipt-print > :not(.ts-receipt-print-root) { display: none !important; }
+  body.ts-receipt-print { margin: 0 !important; padding: 0 !important; background: #fff !important; color: #000 !important; }
+  body.ts-receipt-print .ts-receipt-print-root { display: block !important; width: 72mm; padding: 3mm 2mm; font: 9.5pt/1.35 "Segoe UI", system-ui, sans-serif; color: #000; background: #fff; }
+  .ts-receipt-head { text-align: center; padding-bottom: 2.5mm; margin-bottom: 2mm; border-bottom: 1px dashed #000; font-size: 8.5pt; }
+  .ts-receipt-head h1 { margin: 1.5mm 0 0; font-size: 10.5pt; }
+  .ts-receipt-meta { margin: 0 0 2mm; font-size: 8pt; }
+  .ts-receipt-table { width: 100%; border-collapse: collapse; margin-bottom: 2mm; font-size: 8.5pt; }
+  .ts-receipt-table th, .ts-receipt-table td { padding: 1mm 0.5mm; border-bottom: 0.5px dotted #666; text-align: left; }
+  .ts-receipt-table th { border-bottom: 1px solid #000; }
+  .ts-receipt-table :is(th, td):not(:first-child) { text-align: right; white-space: nowrap; }
+  .ts-receipt-totals { display: grid; gap: 1mm; padding-top: 1.5mm; border-top: 1px dashed #000; font-size: 9pt; }
+  .ts-receipt-totals > div { display: flex; justify-content: space-between; gap: 4mm; }
+  .ts-receipt-grand { font-size: 10.5pt; font-weight: 800; padding-top: 1mm; }
+  .ts-receipt-foot { text-align: center; margin: 3mm 0 0; padding-top: 2mm; border-top: 1px dashed #000; font-size: 8.5pt; }
 }

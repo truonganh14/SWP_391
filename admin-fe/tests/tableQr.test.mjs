@@ -35,8 +35,12 @@ const customer = "https://customer.example.test/";
 
 test("requires a separate Customer Frontend and refuses insecure production URLs", () => {
   assert.equal(customerQrBase("http://localhost:5173", false, admin), "http://localhost:5173/");
+  assert.equal(customerQrBase(undefined, false, admin), "http://localhost:5173/");
+  assert.equal(customerQrBase("   ", false, admin), "http://localhost:5173/");
+  assert.equal(customerQrBase(undefined, false, "http://localhost:5173"), undefined);
+  assert.equal(customerQrBase("/relative", false, admin), undefined);
   assert.equal(customerQrBase("https://customer.example.test/dine", true, admin), `${customer}dine/`);
-  for (const url of [undefined, "/relative", admin, "http://customer.example.test", "https://localhost./", "https://127.0.0.2", "https://[::1]", "https://user:pass@customer.example.test", `${customer}?tableId=x`]) {
+  for (const url of [undefined, "", "/relative", admin, "http://customer.example.test", "https://localhost./", "https://127.0.0.2", "https://[::1]", "https://user:pass@customer.example.test", `${customer}?tableId=x`]) {
     assert.equal(customerQrBase(url, true, admin), undefined);
   }
 });

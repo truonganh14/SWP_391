@@ -63,7 +63,7 @@ export function isValidObjectId(value: string | undefined | null): value is stri
 
 export function customerQrBase(raw: string | undefined, production: boolean, adminOrigin: string) {
   try {
-    const base = new URL(raw?.trim() ?? "");
+    const base = new URL(raw?.trim() || (production ? "" : "http://localhost:5173"));
     const host = base.hostname.replace(/\.$/, "");
     const loopback = /^(?:localhost|.*\.localhost|127\..*|0\.0\.0\.0|\[::1\])$/i.test(host);
     if (!["http:", "https:"].includes(base.protocol) || base.username || base.password || base.search || base.hash
