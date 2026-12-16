@@ -32,6 +32,11 @@
 .branch-menu-stats dd { margin: 0; font-size: 26px; font-weight: 700; line-height: 1; }
 
 .branch-menu .bd-module-head { flex-wrap: wrap; }
+.branch-menu-auto-sync { display: flex; align-items: flex-start; gap: 9px; margin-top: 10px; cursor: pointer; }
+.branch-menu-auto-sync input { margin-top: 3px; accent-color: var(--primary-dark); }
+.branch-menu-auto-sync span { display: grid; gap: 3px; }
+.branch-menu-auto-sync small { color: var(--muted); line-height: 1.4; }
+.branch-menu .bd-module-title .menu-alert { margin: 8px 0 0; }
 .branch-menu .menu-table-wrap { border: 1px solid var(--border); border-radius: 12px; }
 .branch-menu .menu-table { min-width: 720px; }
 .branch-menu .menu-table th { background: #fffaf5; }

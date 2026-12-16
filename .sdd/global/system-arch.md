@@ -261,7 +261,7 @@ Chỉ liệt kê trường có ý nghĩa nghiệp vụ. Mọi document có thêm
 | `otps` | `email`, `purpose` (xác thực email / đặt lại mật khẩu), `codeHash`, `attempts`, `sentAt`, `expiresAt` | Duy nhất theo (`email`, `purpose`); TTL index tự xoá khi hết hạn |
 | `restaurants` | `name`, `slug`, `ownerId`, `subscriptionId`, `subscriptionExpireTime`, `defaultBankAccount`, `status`, `settings`, `numberOfBranches` | Một OWNER một nhà hàng; `slug` duy nhất |
 | `subscriptions` (gói) | `name`, `numberOfBranch`, `allowedRightKeys`, `price`, `numberOfMonths`, `isActive` | |
-| `branches` | `restaurantId`, `name`, `address`, `phone`, `managerIds[]`, `customBankAccount`, `openningHours[]`, `isActive`, `isDeleted` | Tên chi nhánh duy nhất trong nhà hàng (kể cả chi nhánh đã xoá mềm) |
+| `branches` | `restaurantId`, `name`, `address`, `phone`, `managerIds[]`, `customBankAccount`, `openningHours[]`, `autoAssignNewMenuItems` (mặc định `false`), `isActive`, `isDeleted` | Tên chi nhánh duy nhất trong nhà hàng (kể cả chi nhánh đã xoá mềm); chỉ tự gán món gốc mới cho chi nhánh khi bật cờ |
 | `branch_staff_assignments` | `restaurantId`, `branchId`, `userId`, `role`, `status`, `assignedAt/By`, `removedAt/By` | Lịch sử gán nhân sự |
 | `rooms` | `restaurantId`, `branchId`, `name`, `numberOfTable`, `isActive` | |
 | `tables` | `restaurantId`, `branchId`, `roomId`, `name`, `capacity`, `isAvailable`, `isActive`, `isDeleted` | Bàn thuộc đúng chuỗi nhà hàng → chi nhánh → phòng |
