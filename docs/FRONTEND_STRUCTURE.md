@@ -59,7 +59,7 @@ Trong mỗi tính năng: **trang** (`*Page.tsx`) và file API / logic / CSS nằ
 | QR bàn (WF2) | `features/tables/qr/` | `TableQrDialog.tsx` (chọn kiểu in), `SingleTableQrDialog.tsx`, `RoomQrPrintDialog.tsx`, `BranchQrPrintDialog.tsx`, `tableQr.ts`, `tableQrService.ts`, `types.ts` |
 | Thực đơn (WF3) | `features/menu/` | `MenuManagementPage.tsx`, `BranchMenuPage.tsx`, `menuService.ts`, `hooks/`, `components/` |
 | Đơn theo bàn, màn bếp, lịch sử đơn (WF4) | `features/orders/` | `StaffOrdersPage.tsx`, `KitchenPage.tsx`, `OrderHistoryPage.tsx`, `orderService.ts` (API, socket, chuông), `components/BranchPicker.tsx`, `orders.css` |
-| Thanh toán, doanh thu (WF5) | `features/payments/` | `PaymentsPage.js`, `staff.js`, `revenue.js`, `bank.js`, `ui.js`, `payment.css` |
+| Thanh toán, doanh thu (WF3, trước là WF5; class CSS vẫn `wf5-…`) | `features/payments/` | `PaymentsPage.js`, `staff.js`, `revenue.js`, `bank.js`, `ui.js`, `payment.css` |
 | Báo cáo, phân tích | `features/analytics/` | `AnalyticsPage.tsx`, `BranchAnalyticsPage.tsx`, `BranchReportsPage.tsx`, `analytics.ts`, `components/` |
 | Nhật ký hoạt động | `features/activity/` | `BranchActivityPage.tsx`, `activityService.ts`, `types.ts`, `components/` |
 
@@ -67,7 +67,7 @@ Test (`admin-fe/tests/*.test.mjs`) nạp file nguồn theo đường dẫn; khi 
 
 ## 5. Việc còn lại
 
-1. **Trang Thanh toán sang TypeScript** (`features/payments/*.js`): việc của WF5, làm riêng.
+1. **Trang Thanh toán sang TypeScript** (`features/payments/*.js`): việc của WF3 (phần thanh toán), làm riêng.
 2. **`features/index.ts` cho từng tính năng** (xuất ra những gì tính năng khác được dùng) khi số import chéo tăng; hiện nhiều nhất là `branches/branch` (14 chỗ) và `restaurant/restaurant` (11 chỗ).
 3. **`shared/BranchDialog.tsx`** là khung dialog dùng chung cho mọi tính năng: có thể đổi tên thành `Dialog.tsx` trong một PR riêng.
 4. **Hai ngoại lệ đang chấp nhận:** `orders/KitchenPage.tsx` nhúng `menu/components/KitchenSoldOutPanel.tsx` (panel báo hết món thuộc nghiệp vụ thực đơn), và `dashboard/DashboardPage.tsx` đọc `app/navigation.ts` để dựng lối tắt. Nếu có tính năng thứ hai cần, chuyển ra `shared/`.

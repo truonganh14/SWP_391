@@ -203,6 +203,19 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
 
     @Override
     public BranchMenuItemSoldOut updateSoldOut(String branchId, String defaultMenuItemId, boolean isSoldOut) {
+        return saveStatus(branchId, defaultMenuItemId, isSoldOut, "MANUAL");
+    }
+
+    @Override
+    public void updateInventoryStatus(String branchId, String defaultMenuItemId, boolean soldOut) {
+        Branch branch = requireBranchWithKitchen(branchId);
+        if (branchMenuItemRepository.findByRestaurantIdAndBranchIdAndDefaultMenuItemId(
+                branch.getRestaurantId(), branchId, defaultMenuItemId).isEmpty()) return;
+        saveStatus(branchId, defaultMenuItemId, soldOut, "INVENTORY");
+    }
+
+    private BranchMenuItemSoldOut saveStatus(String branchId, String defaultMenuItemId,
+                                              boolean isSoldOut, String source) {
         Branch branch = requireBranchWithKitchen(branchId);
         DefaultMenuItem defaultItem = requireOwnedItem(defaultMenuItemId, branch.getRestaurantId());
 
@@ -215,6 +228,12 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
                     new ObjectId(branch.getId()), new ObjectId(defaultItem.getId()),
                     todayWindow.start(), todayWindow.end());
             wasSoldOut = existing.stream().anyMatch(value -> Boolean.TRUE.equals(value.getIsSoldOut()));
+            if ("INVENTORY".equals(source)) {
+                if (wasSoldOut == isSoldOut) return null;
+                for (BranchMenuItemSoldOut row : existing) {
+                    if (Boolean.TRUE.equals(row.getIsSoldOut()) && !source.equals(row.getSource())) return null;
+                }
+            }
 
             lease.checkpoint();
             if (existing.isEmpty()) {
@@ -223,15 +242,21 @@ public class BranchMenuItemServiceImpl implements BranchMenuItemService {
                 created.setDefaultMenuItemId(defaultItem.getId());
                 created.setBusinessDay(todayWindow.start());
                 created.setIsSoldOut(isSoldOut);
+                created.setSource(source);
                 record = soldOutRepository.save(created);
             } else {
-                existing.forEach(item -> item.setIsSoldOut(isSoldOut));
+                for (BranchMenuItemSoldOut row : existing) {
+                    row.setIsSoldOut(isSoldOut);
+                    row.setSource(source);
+                }
                 record = soldOutRepository.saveAll(existing).get(0);
             }
         }
 
         realtimePublisher.publishMenuStatusChange(branch.getRestaurantId(), branch.getId(), defaultItem, isSoldOut, null);
-        auditLogs.record(tenantService.currentContext(), branch, "menu", "MENU_ITEM_SOLD_OUT_UPDATED",
+        var actor = "INVENTORY".equals(source) ? tenantService.resolveContextForUser(CurrentUser.require())
+                : tenantService.currentContext();
+        auditLogs.record(actor, branch, "menu", "MENU_ITEM_SOLD_OUT_UPDATED",
                 (isSoldOut ? "Báo hết món " : "Báo còn món ") + defaultItem.getName() + ".", "menu_item",
                 defaultItem.getId(), defaultItem.getName(), snapshot("Hết món", wasSoldOut), snapshot("Hết món", isSoldOut));
         return record;

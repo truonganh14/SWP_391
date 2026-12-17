@@ -16,9 +16,9 @@ CLAUDE.md                      Bối cảnh dự án cho Claude Code (tự nạp
 │   ├── _template.md           Mẫu spec cho tính năng mới
 │   ├── wf1-auth/              Tài khoản, phân quyền, quản trị
 │   ├── wf2-restaurant/        Nhà hàng, chi nhánh, nhân sự, bàn
-│   ├── wf3-menu/              Thực đơn, báo cáo món
+│   ├── wf3-menu-payment/      Thực đơn, báo cáo món, thanh toán, doanh thu
 │   ├── wf4-ordering/          Gọi món, bếp
-│   └── wf5-payment/           Thanh toán, doanh thu
+│   └── wf5-inventory/         Quản lý kho nguyên liệu (DRAFT, chưa code)
 │       ├── SPEC.md            Yêu cầu EARS, nghiệm thu Given–When–Then, truy vết → test
 │       ├── TASKS.md           Việc còn lại (hiện là các luật chưa có test)
 │       └── CHANGELOG.md
@@ -37,7 +37,7 @@ CLAUDE.md                      Bối cảnh dự án cho Claude Code (tự nạp
 | 4. Code | AI + người | `TASKS.md` + `SPEC.md` → code và test, mỗi task một PR |
 | 5. Kiểm | Người | Definition of Done 4 lớp (`system-arch.md` mục 14); cập nhật truy vết |
 
-**Hiện trạng:** WF1–WF5 đã code xong trước khi có spec, nên spec được lập lại từ code (commit `282d662`) và chưa có `CONTEXT.md`, `PLAN.md` cho phần đã làm. Từ giờ, việc mới (kể cả các task trong `TASKS.md`) đi theo đủ quy trình trên.
+**Hiện trạng:** WF1–WF4 đã code xong trước khi có spec (WF3 gồm cả thanh toán, trước 2026-12-16 là WF5), nên spec được lập lại từ code (commit `282d662`) và chưa có `CONTEXT.md`, `PLAN.md` cho phần đã làm. Từ giờ, việc mới (kể cả các task trong `TASKS.md`) đi theo đủ quy trình trên; WF5 Quản lý kho là tính năng mới đầu tiên đi từ spec.
 
 ## Đặt tên
 

@@ -36,6 +36,7 @@ import BranchSettingsPage from "@/features/branches/BranchSettingsPage";
 import TableStatusDiagramPage from "@/features/tables/TableStatusDiagramPage";
 import StaffOrdersPage from "@/features/orders/StaffOrdersPage";
 import KitchenPage from "@/features/orders/KitchenPage";
+import InventoryPage from "@/features/inventory/InventoryPage";
 import OrderHistoryPage from "@/features/orders/OrderHistoryPage";
 import PaymentsPage from "@/features/payments/PaymentsPage.js";
 import OwnerSubscriptionPage from "@/features/restaurant/OwnerSubscriptionPage";
@@ -579,13 +580,14 @@ export default function App() {
           <Route path="/payment-settings" element={orderPage(PaymentsPage, "/payment-settings")} />
           <Route path="/subscriptions" element={subscriptions()} />
           <Route path="/kds" element={orderPage(KitchenPage, "/kds")} />
+          <Route path="/inventory" element={orderPage(InventoryPage, "/inventory")} />
           <Route path="/order-history" element={orderPage(OrderHistoryPage, "/order-history")} />
           <Route path="/menu" element={ownerMenu()} />
           <Route path="/seed" element={ownerSeedImport()} />
           <Route path="/rooms-tables" element={<Navigate to={tablesDiagramPath(dashboardPath)} replace />} />
           <Route path="/dashboard/staff" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
           <Route path="/dashboard/workers" element={<Navigate to={branchListPath(dashboardPath)} replace />} />
-          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/reports", "/change-password", "/orders", "/payments", "/payment-settings", "/subscriptions", "/kds", "/order-history", "/menu", "/seed"].includes(path)).map(({ path, label }) => (
+          {pages.filter(({ path }) => !["/dashboard", "/settings", "/branches", "/dashboard/tables", "/reports", "/change-password", "/orders", "/payments", "/payment-settings", "/subscriptions", "/kds", "/order-history", "/menu", "/inventory", "/seed"].includes(path)).map(({ path, label }) => (
             <Route key={path} path={path} element={session && !canAccessPage(path, session.profile.role)
               ? <StatusPage title="Không có quyền truy cập" dashboardPath={dashboardPath}
                 message="Vai trò của tài khoản này không được dùng tính năng này." />

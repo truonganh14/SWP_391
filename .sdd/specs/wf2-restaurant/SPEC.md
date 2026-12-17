@@ -2,8 +2,8 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.7.0** |
-| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf2-restaurant/v1.2.0` |
+| Phiên bản | **1.8.0** |
+| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf2-restaurant/v1.8.0` |
 | Phụ trách | Đức |
 | Căn cứ | Code `main` commit `282d662` (sau PR #13) |
 | Phần chung | [`system-arch.md`](../../global/system-arch.md): vai trò, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, mã lỗi. [`constitution.md`](../../global/constitution.md): luật bất biến |
@@ -56,7 +56,9 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 - **BR2-19 [U]:** THE hệ thống SHALL từ chối tạo hoặc đổi tên khu vực nếu chi nhánh đã có khu vực trùng tên, không phân biệt chữ hoa/thường; kiểm tra SHALL áp dụng cho nhập thủ công, sửa tên và nhập file.
 - **BR2-19 [E]:** WHEN OWNER hoặc MANAGER thay đổi thành công thông tin chi nhánh, tài khoản ngân hàng riêng, nhân sự, phòng hoặc bàn, THE hệ thống SHALL ghi nhật ký hoạt động vào đúng chi nhánh, gồm người thực hiện và dữ liệu trước/sau đã thay đổi; thao tác không làm đổi dữ liệu SHALL NOT tạo nhật ký. Số tài khoản trong nhật ký SHALL được che, mã PIN và thông tin xác thực Casso SHALL NOT được ghi.
 
+- **BR2-20 [U]:** THE chi nhánh SHALL lưu cấu hình `autoAssignNewMenuItems`, mặc định `false`; OWNER hoặc MANAGER SHALL có thể bật/tắt cấu hình này trên trang thực đơn chi nhánh và trạng thái SHALL được trả về khi tải chi nhánh.
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
+
 
 Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (mục 3).
 
@@ -73,7 +75,9 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC2-11** (BR2-19): **Given** chi nhánh đã có khu vực, **When** người dùng tạo, đổi tên hoặc nhập khu vực có tên trùng (không phân biệt chữ hoa/thường), **Then** hệ thống từ chối thao tác và dữ liệu hiện có không bị thay đổi.
 - **AC2-11** (BR2-19): **Given** OWNER/MANAGER thay đổi thông tin nhân sự, phòng/bàn hoặc cài đặt chi nhánh, **When** thao tác lưu thành công, **Then** trang lịch sử hoạt động của chi nhánh tương ứng có mô tả và dữ liệu trước/sau; dữ liệu tài khoản ngân hàng nhạy cảm không xuất hiện đầy đủ.
 
+- **AC2-12** (BR2-20): **Given** chi nhánh mới hoặc hiện có, **When** tải chi nhánh hoặc đổi công tắc tự động thêm món mới, **Then** chi nhánh mới mặc định tắt và giá trị đã chọn được giữ nguyên sau khi tải lại trang.
 ## 3. Truy vết (yêu cầu → test)
+
 
 Đường dẫn test tính từ `src/test/java/com/dineaura/`. **CHƯA CÓ TEST** là khoảng trống: việc bổ sung nằm trong [`TASKS.md`](TASKS.md).
 
@@ -95,6 +99,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR2-17 | CHƯA CÓ TEST |
 | BR2-18 | CHƯA CÓ TEST |
 | BR2-19 | CHƯA CÓ TEST |
+| BR2-20 | `branch/BranchServiceTest#updatesAutoAssignNewMenuItemsWithoutRequiringOtherFields` |
 
 ## 4. Lịch sử
 
@@ -102,6 +107,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | 1.6.0 | 2026-12-16 | Codex | Ghi lịch sử khi thay đổi giờ phục vụ chi nhánh |
 | 1.7.0 | 2026-12-16 | Codex | Ngăn tạo hoặc đổi tên khu vực trùng tên trong cùng chi nhánh |
 | 1.7.0 | 2026-12-16 | Codex | Ghi nhật ký cho thay đổi thông tin chi nhánh, tài khoản ngân hàng, nhân sự, phòng và bàn |
+| 1.8.0 | 2026-12-17 | Codex | Lưu cấu hình tự động thêm món mới theo từng chi nhánh |
 
 Xem [`CHANGELOG.md`](CHANGELOG.md).
 

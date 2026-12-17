@@ -1,0 +1,65 @@
+.inventory { padding: clamp(14px, 3vw, 36px); min-width: 0; color: #20332d; font-size: 14px; }
+.inventory :is(header, nav, form, .inv-line, article) { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-bottom: 20px; }
+.inventory header { align-items: center; }
+.inventory .inv-recipes { padding: 16px; margin-bottom: 24px; border: 1px solid #bddbce; border-radius: 12px; }
+.inventory .inv-title, .inventory .inv-export { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inventory .inv-title { margin-bottom: 20px; justify-content: space-between; }
+.inventory .inv-title h2 { margin: 0; }
+.inventory .inv-export button { color: #175c45; font-weight: 600; border-color: #aac6b7; }
+.inventory .inv-export small { color: #52665d; }
+.inventory .inv-scope { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.inventory h3 { margin: 0; font-size: 17px; }
+.inventory .inv-scope strong, .inventory .inv-missing { padding: 5px 10px; border-radius: 16px; font-size: 13px; }
+.inventory .inv-scope strong { background: #e2f4eb; color: #175c45; }
+.inventory .inv-missing { background: #fff1db; color: #87430c; }
+.inventory .inv-recipes > p { margin: 10px 0 18px; }
+.inventory .inv-costs { overflow-x: auto; }
+.inventory .inv-costs :is(th, td):not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+.inventory .inv-costs tbody tr:hover { background: #f6fbf8; }
+.inventory .inv-profit { font-weight: 600; color: #176847; }
+.inventory .inv-recipe-tags { display: flex; gap: 8px; flex-wrap: wrap; width: 100%; }
+.inventory .inv-recipe-tags span { border-radius: 8px; padding: 5px 9px; background: #def2e6; }
+.inventory .inv-recipe-tags .replace { background: #ffebd9; color: #873d0f; }
+.inventory .inv-recipes > label { margin-bottom: 14px; }
+.inventory .inv-excel { width: 100%; min-width: 0; background: #f3f8f5; padding: 14px; border-radius: 12px; box-sizing: border-box; }
+.inventory .inv-excel-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.inventory .inv-excel-actions small { color: #52665d; }
+.inventory .inv-excel-actions :is(a, .inv-file) { position: relative; cursor: pointer; background: white; color: #175c45;
+  text-decoration: none; border: 1px solid #aac6b7; padding: 9px 12px; border-radius: 9px; font-weight: 600; }
+.inventory .inv-excel-actions .inv-file { color: white; background: #175c45; }
+.inventory .inv-file input[type=file] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; padding: 0; cursor: pointer; }
+.inventory .inv-file:focus-within { outline: 2px solid #175c45; outline-offset: 3px; }
+.inventory .inv-preview { max-height: 320px; overflow: auto; background: white; margin-bottom: 12px; }
+.inventory .inv-preview th { position: sticky; top: 0; z-index: 1; }
+.inventory .inv-preview td { padding: 5px; }
+.inventory .inv-preview td input { min-width: 125px; width: 100%; box-sizing: border-box; }
+.inventory .inv-preview td:nth-child(2) input { min-width: 205px; }
+.inventory .inv-preview input:focus { outline: 2px solid #175c45; outline-offset: -2px; }
+.inventory .inv-invalid td { background: #ffebd9; }
+.inventory-badge { margin-left: auto; border-radius: 10px; color: #983e0b; background: #ffebd9; padding: 2px 7px; font-size: 12px; }
+.inventory header div { margin-right: auto; }
+.inventory h1, .inventory h2 { margin: 0 0 8px; letter-spacing: -.025em; }
+.inventory h2 { font-size: 19px; margin-bottom: 22px; }
+.inventory p { margin: 6px 0; color: #586960; }
+.inventory fieldset { min-width: 0; margin: 14px 0; padding: 22px; overflow-x: auto; background: white; border: 1px solid #dde5e0; border-radius: 16px; }
+.inventory label { display: grid; gap: 7px; font-weight: 500; }
+.inventory :is(input:not([type=checkbox]), select, button) { border: 1px solid #cfdad5; font: inherit; background: white; padding: 9px 12px; border-radius: 9px; color: inherit; max-width: 100%; }
+.inventory input[type=number] { width: 145px; }
+.inventory button { cursor: pointer; margin-right: 3px; }
+.inventory button:hover { border-color: #20684c; }
+.inventory button:disabled { opacity: .6; cursor: default; }
+.inventory nav { gap: 6px; }
+.inventory button:is(.primary, [aria-pressed=true]) { background: #175c45; border-color: #175c45; color: white; }
+.inventory table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+.inventory :is(th,td) { padding: 14px 12px; text-align: left; border-bottom: 1px solid #edf1ee; }
+.inventory th { background: #f4f7f5; color: #4a6157; }
+.inventory strong, .inventory [role=status] { color: #176847; }
+.inventory :is(.warn, [role=alert], b) { background: #ffebd9; color: #983e0b; padding: 5px 9px; border-radius: 8px; }
+.inventory .inv-line { width: 100%; margin: 4px 0; }
+.inventory article { justify-content: space-between; border-top: 1px solid #dde5e0; padding-top: 18px; line-height: 1.6; }
+.inventory form { margin: 15px 0 24px; }
+@media (max-width: 640px) {
+  .inventory fieldset { padding: 12px; }
+  .inventory nav { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; }
+  .inventory label { max-width: 100%; }
+}

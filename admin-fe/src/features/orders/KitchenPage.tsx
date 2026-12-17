@@ -4,6 +4,7 @@
 // Nut "Bat dau nau" / "Nau xong" -> orderService.moveStatus
 //   -> PUT /api/branches/{branchId}/kitchen/items/{itemId}/status  (KitchenController -> KitchenService.moveStatus)
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import type { AdminSession } from "@/shared/auth";
 import { BranchPicker, useWorkingBranch } from "./components/BranchPicker";
 import KitchenSoldOutPanel from "@/features/menu/components/KitchenSoldOutPanel";
@@ -89,6 +90,7 @@ export default function KitchenPage({ session }: { session: AdminSession }) {
           <p>Món đã được nhân viên duyệt. Món đặt trước nằm trên.</p>
         </div>
         <div className="orders-filters">
+          <Link to={"/inventory?tab=wastes&branch=" + branchId}>Ghi hủy hàng</Link>
           <BranchPicker branchId={branchId} branches={branches} onChange={setBranchId} />
           <label className="orders-check">
             <input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} />

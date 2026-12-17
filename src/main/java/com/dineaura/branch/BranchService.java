@@ -86,6 +86,14 @@ public class BranchService {
         return response(branch);
     }
 
+    public List<Branch> branchesWithAutoAssignedNewMenuItems() {
+        TenantContext tenant = tenants.currentContext();
+        return mongo.find(query(where("restaurantId").is(tenant.restaurantId())
+                .and("autoAssignNewMenuItems").is(true)
+                .and("isActive").ne(false)
+                .and("isDeleted").ne(true)), Branch.class);
+    }
+
     public BranchResponse<String> create(BranchRequest request) {
         TenantContext tenant = tenants.currentContext();
         try (var lease = mutations.acquire(tenant.restaurantId())) {
@@ -128,6 +136,7 @@ public class BranchService {
         literal(fields, "name", name);
         literal(fields, "address", request.address() == null ? null : request.address().strip());
         literal(fields, "phone", request.phone());
+        literal(fields, "autoAssignNewMenuItems", request.autoAssignNewMenuItems());
         if (request.openningHours() != null && !request.openningHours().isEmpty()) {
             literal(fields, "openningHours", request.openningHours().stream().map(hour ->
                     new Document("dayOfWeek", hour.dayOfWeek()).append("openTime", hour.openTime())
@@ -167,6 +176,9 @@ public class BranchService {
         addChange(beforeProfile, afterProfile, "Tên chi nhánh", beforeBranch.getName(), updated.getName());
         addChange(beforeProfile, afterProfile, "Địa chỉ", beforeBranch.getAddress(), updated.getAddress());
         addChange(beforeProfile, afterProfile, "Số điện thoại", beforeBranch.getPhone(), updated.getPhone());
+        addChange(beforeProfile, afterProfile, "Tự động thêm món mới từ thực đơn gốc",
+                Boolean.TRUE.equals(beforeBranch.getAutoAssignNewMenuItems()),
+                Boolean.TRUE.equals(updated.getAutoAssignNewMenuItems()));
         if (!beforeProfile.isEmpty()) {
             auditLogs.record(tenant, updated, "settings", "BRANCH_PROFILE_UPDATED", "Cập nhật thông tin chi nhánh.",
                     "branch", updated.getId(), updated.getName(), beforeProfile, afterProfile);

@@ -4,7 +4,7 @@ Nguồn sự thật chung cho mọi công cụ AI (Claude Code, Cursor, Copilot,
 
 ## 1. Dự án
 
-Đồ án SWP391: quản lý nhà hàng nhiều chi nhánh, khách gọi món bằng QR. Backend Spring Boot (`src/`, cổng 3800, MongoDB), `admin-fe/` (cổng 3001), `customer-fe/` (cổng 5173). Năm workflow WF1–WF5, mỗi WF một người phụ trách.
+Đồ án SWP391: quản lý nhà hàng nhiều chi nhánh, khách gọi món bằng QR. Backend Spring Boot (`src/`, cổng 3800, MongoDB), `admin-fe/` (cổng 3001), `customer-fe/` (cổng 5173). Năm workflow WF1–WF5, mỗi WF một người phụ trách; WF3 gồm thực đơn và thanh toán, WF5 là quản lý kho (đang ở spec).
 
 ## 2. Đọc trước khi làm
 

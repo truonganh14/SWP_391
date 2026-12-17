@@ -4,7 +4,6 @@ import {
   ANALYTICS_GROUP_OPTIONS,
   ANALYTICS_PRESETS,
   buildBranchComparisonItems,
-  buildHeatmapData,
   buildPaymentMix,
   buildRevenueTrendData,
   computePercentChange,
@@ -37,7 +36,6 @@ import { MenuApiError, menuService } from "@/features/menu/menuService";
 import type { RestaurantProfile } from "@/features/restaurant/restaurant";
 import type { TableStatusSnapshot } from "@/features/tables/tableStatus";
 import BranchComparison from "./BranchComparison";
-import HourHeatmap from "./HourHeatmap";
 import PaymentMixCard from "./PaymentMixCard";
 import ReportCellPaymentsDialog from "./ReportCellPaymentsDialog";
 import ReportExportDialog from "./ReportExportDialog";
@@ -449,11 +447,6 @@ export default function AnalyticsWorkspace({
 
   const effectiveTimezone = analyticsReport?.timezone || timezone;
 
-  const heatmapData = useMemo(
-    () => (analyticsReport ? buildHeatmapData(analyticsReport.cells ?? [], effectiveTimezone) : null),
-    [analyticsReport, effectiveTimezone],
-  );
-
   const paymentMixData = useMemo(
     () => (analyticsReport ? buildPaymentMix(analyticsReport.totals ?? { revenue: 0, cash: 0, online: 0 }) : null),
     [analyticsReport],
@@ -642,17 +635,6 @@ export default function AnalyticsWorkspace({
         />
       </div>
 
-      {/* SECTION D: REVENUE HEATMAP */}
-      <HourHeatmap
-        timezone={effectiveTimezone}
-        currency={currency}
-        status={financialStatus}
-        data={heatmapData}
-        errorMessage={financialError}
-        onRetry={handleRefresh}
-        onSelectCell={setSelectedHeatmapCell}
-      />
-
       {/* SECTION E: TABLE OPERATIONS + PAYMENT MIX */}
       <div className="an-grid-equal">
         <ReportOperationsCard
@@ -661,7 +643,6 @@ export default function AnalyticsWorkspace({
           liveError={tableError}
           partialFailedBranchesCount={failedSnapshotBranchIds.length}
           onRetryLive={handleRefresh}
-          historicalData={historicalOperations}
         />
         <PaymentMixCard
           currency={currency}

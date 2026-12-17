@@ -4,6 +4,7 @@ import com.dineaura.common.ApiException;
 import com.dineaura.common.Ids;
 import com.dineaura.common.PageResult;
 import com.dineaura.common.tenant.TenantService;
+import com.dineaura.branch.BranchService;
 import com.dineaura.menu.Category;
 import com.dineaura.menu.CategoryRepository;
 import com.dineaura.menu.DefaultMenuItem;
@@ -14,7 +15,9 @@ import com.dineaura.menu.dto.DefaultMenuItemResponse;
 import com.dineaura.menu.dto.UpdateDefaultMenuItemRequest;
 import com.dineaura.menu.mapper.MenuItemMapper;
 import com.dineaura.menu.service.DefaultMenuItemService;
+import com.dineaura.menu.service.BranchMenuItemService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.Comparator;
@@ -28,11 +31,18 @@ import java.util.stream.Collectors;
  * WF3-3 (R002, BR-17): Default menu item CRUD without direct MongoTemplate usage (delegated to repository).
  */
 @Service
-@RequiredArgsConstructor
+@RequiredArgsConstructor(onConstructor_ = @Autowired)
 public class DefaultMenuItemServiceImpl implements DefaultMenuItemService {
     private final DefaultMenuItemRepository itemRepository;
     private final CategoryRepository categoryRepository;
     private final TenantService tenantService;
+    private final BranchService branches;
+    private final BranchMenuItemService branchMenuItems;
+
+    public DefaultMenuItemServiceImpl(DefaultMenuItemRepository itemRepository, CategoryRepository categoryRepository,
+                                      TenantService tenantService) {
+        this(itemRepository, categoryRepository, tenantService, null, null);
+    }
 
     @Override
     public PageResult<DefaultMenuItemResponse> list(DefaultMenuItemFilter f) {
@@ -101,6 +111,11 @@ public class DefaultMenuItemServiceImpl implements DefaultMenuItemService {
         item.setIsDeleted(false);
 
         item = itemRepository.save(item);
+        if (branches != null && branchMenuItems != null) {
+            for (var branch : branches.branchesWithAutoAssignedNewMenuItems()) {
+                branchMenuItems.assignItem(branch.getId(), item.getId(), item.getBasePrice());
+            }
+        }
         return MenuItemMapper.toResponse(item, category);
     }
 

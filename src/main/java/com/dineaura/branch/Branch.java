@@ -30,6 +30,7 @@ public class Branch extends BaseDocument {
     private Boolean isActive = true;
     private Boolean isDeleted = false;
     private Boolean isSeed;
+    private Boolean autoAssignNewMenuItems = false;
 
     @JsonIgnore
     public List<OpeningHour> getOpeningHours() {

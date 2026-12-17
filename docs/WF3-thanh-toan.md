@@ -1,4 +1,6 @@
-# WF5 — Thanh toán và doanh thu
+# WF3 — Thanh toán và doanh thu
+
+> Trước 2026-12-16 phần này là WF5 (file cũ `docs/WF5.md`). Spec: [`wf3-menu-payment`](../.sdd/specs/wf3-menu-payment/SPEC.md) mục 1.2. Class CSS `wf5-…` và biến `WF5_CASSO_ENABLED` giữ tên cũ.
 
 Trong `admin-fe`, Owner mở **Cấu Hình Thanh Toán** (`/payment-settings`) để xem doanh thu và cấu hình ngân hàng. Trang mở ở **Ngân hàng mặc định**, nơi thiết lập tài khoản nhận tiền và khóa Casso của nhà hàng. Chọn **Ngân hàng & Casso chi nhánh**, sau đó chọn chi nhánh để thiết lập tài khoản và khóa riêng. Chi nhánh chưa có tài khoản riêng kế thừa cấu hình mặc định.
 

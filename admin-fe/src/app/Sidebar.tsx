@@ -2,6 +2,7 @@ import { Check, ChevronsUpDown, PanelLeftClose, PanelLeftOpen, ShieldUser, Utens
 import { NavLink } from "react-router-dom";
 import { navigationFor } from "./navigation";
 import { roleLabels } from "@/shared/auth";
+import { useStockBadge } from "@/features/inventory/useInventory";
 import type { AdminProfile } from "@/shared/auth";
 import { chainAnalyticsPath } from "@/features/analytics/analytics";
 import { tablesDiagramPath } from "@/features/tables/tableStatus";
@@ -18,6 +19,7 @@ interface Props {
 
 export default function Sidebar({ profile, dashboardPath, settingsPath, collapsed = false, onNavigate, onToggle }: Props) {
   const role = profile ? roleLabels[profile.role] : "Chưa đăng nhập";
+  const stockBadge = useStockBadge(profile?.id);
   const ToggleIcon = collapsed ? PanelLeftOpen : PanelLeftClose;
   const toggleLabel = onNavigate ? "Đóng menu" : collapsed ? "Mở rộng sidebar" : "Thu gọn sidebar";
 
@@ -56,6 +58,8 @@ export default function Sidebar({ profile, dashboardPath, settingsPath, collapse
                 title={collapsed ? label : undefined} onClick={onNavigate}>
                 <Icon size={18} aria-hidden="true" />
                 <span className="sidebar-label">{label}</span>
+                {path === "/inventory" && stockBadge > 0 && !collapsed &&
+                  <b className="inventory-badge" title="Tồn thấp ở chi nhánh vừa xem">{stockBadge}</b>}
               </NavLink>
             ))}
           </div>

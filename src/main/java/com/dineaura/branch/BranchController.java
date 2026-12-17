@@ -60,6 +60,7 @@ public class BranchController {
             {"id":"6748762d9758a962e4dfbd81","_id":"6748762d9758a962e4dfbd81",
              "restaurantId":"6748762d9758a962e4dfbd80","name":"Riverside","address":"18 Nguyen Hue",
              "phone":"0901234567","managerIds":[],"isActive":true,"isDeleted":false,"isSeed":false,
+             "autoAssignNewMenuItems":false,
              "openningHours":[{"dayOfWeek":"Monday","openTime":"09:00","closeTime":"18:00"}],
              "customBankAccount":null,"createdAt":"2026-01-01T08:00:00Z","updatedAt":"2026-01-01T08:00:00Z"}
             """;
@@ -152,7 +153,7 @@ public class BranchController {
 
     @PutMapping(value = "/{id}", consumes = APPLICATION_JSON_VALUE)
     @PreAuthorize(OWNED_OR_ASSIGNED)
-    @Operation(summary = "Update branch", description = "Updates supplied operational fields. Only the owner can change bank-account details. "
+    @Operation(summary = "Update branch", description = "Updates supplied operational fields and branch menu automation settings. New branches default to autoAssignNewMenuItems=false. Only the owner can change bank-account details. "
             + "Omitting the name or supplying the current name keeps it. A new name follows the same restaurant-wide uniqueness rule as creation.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Updated branch",
             content = @Content(schema = @Schema(implementation = BranchBody.class),
