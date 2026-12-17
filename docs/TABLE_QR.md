@@ -90,7 +90,7 @@ Component: `admin-fe/src/features/tables/qr/RoomQrPrintDialog.tsx`.
 - Hỗ trợ chọn in linh hoạt: **Chọn tất cả**, **Bỏ chọn tất cả**, tick chọn từng bàn (`In [Tên bàn]`), hiển thị bộ đếm **"Đã chọn X/Y bàn"** và **"[N] mã QR sẽ in"**.
 - Nếu khu vực không có bàn hợp lệ: hiển thị Empty State và vô hiệu hóa nút in.
 
-Hai hộp thoại in phòng và chi nhánh cùng dùng hook `components/qr/useQrPrintBatch.ts` cho vòng đời tạo batch, hủy kết quả khi dialog hoặc dữ liệu đầu vào đổi, lựa chọn QR sẵn sàng và retry các mục lỗi. Mỗi dialog vẫn giữ cách nhóm, cài đặt, bố cục xem trước và thao tác in riêng theo phạm vi hiện tại.
+Hai hộp thoại in phòng và chi nhánh tự quản lý vòng đời tạo batch, lựa chọn QR sẵn sàng và thử lại các mục lỗi (hook dùng chung `useQrPrintBatch.ts` trước đây đã bỏ vì không còn được dùng). Mỗi dialog giữ cách nhóm, cài đặt, bố cục xem trước và thao tác in riêng theo phạm vi hiện tại.
 
 ---
 
