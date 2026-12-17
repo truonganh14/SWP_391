@@ -1,0 +1,429 @@
+// DineAura - Database Design (MongoDB). Doi chieu code main e9cdd0d.
+// Moi collection co _id (ObjectId); cac bang ke thua BaseDocument co createdAt, updatedAt.
+// Truong isSeed (danh dau du lieu mau) khong ve.
+
+Project DineAura {
+  database_type: 'MongoDB'
+  Note: 'Quan ly nha hang nhieu chi nhanh, goi mon QR, bep va thu ngan realtime, kho nguyen lieu'
+}
+
+// ===================== WF1 - Tai khoan, goi dich vu =====================
+Table users {
+  _id objectId [pk]
+  email string [unique]
+  password string [note: 'bcrypt hash']
+  name string
+  phone string
+  avatar string
+  role string [note: 'ADMIN | OWNER | MANAGER | STAFF | KDS']
+  status string
+  isVerified boolean
+  isFirstLogin boolean
+  restaurantId objectId [ref: > restaurants._id]
+  branchId objectId [ref: > branches._id]
+  failedLoginAttempts int
+  lockedUntil datetime
+  tokensValidAfter datetime
+  lastLoginAt datetime
+  createdAt datetime
+  updatedAt datetime
+}
+
+Table otps {
+  _id objectId [pk]
+  email string
+  purpose string
+  codeHash string [note: 'chi luu ma da bam']
+  attempts int
+  sentAt datetime
+  expiresAt datetime
+}
+
+Table subscriptions {
+  _id objectId [pk]
+  name string
+  description string
+  order int
+  allowedRightKeys "string[]"
+  numberOfBranch int
+  price "{numberOfMonths, price}[]"
+  isActive boolean [default: true]
+}
+
+Table audit_logs {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  branchId objectId [ref: > branches._id]
+  actorId objectId [ref: > users._id]
+  actorName string
+  actorEmail string
+  actorRole string
+  category string
+  action string
+  description string
+  ipAddress string
+  targetType string
+  targetId string
+  targetLabel string
+  changes "object[]"
+  before object
+  after object
+  createdAt datetime
+}
+
+// ===================== WF2 - Nha hang, chi nhanh, ban =====================
+Table restaurants {
+  _id objectId [pk]
+  name string
+  slug string
+  logoLink string
+  ownerId objectId [ref: - users._id]
+  waitForSubscription "{id, numberOfMonths}"
+  subscriptionId objectId [ref: > subscriptions._id]
+  subscriptionPurchasedDate datetime
+  subscriptionExpireTime datetime
+  subscriptionCheckout object
+  subscriptionPayments "object[]"
+  defaultBankAccount "{bankName, accountName, accountNumber, bankPin, cassoSecretToken, iv, authTag}"
+  settings "{currency, timezone, taxRate}"
+  status string
+  numberOfBranches int
+  usedTrial boolean [default: false]
+  createdAt datetime
+  updatedAt datetime
+}
+
+Table branches {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  name string
+  address string
+  phone string
+  managerIds "objectId[]" [note: 'ref users']
+  customBankAccount object
+  openningHours "object[]" [note: 'ten truong trong code viet openning (sai chinh ta)']
+  isActive boolean [default: true]
+  isDeleted boolean [default: false]
+  autoAssignNewMenuItems boolean [default: false]
+  createdAt datetime
+  updatedAt datetime
+}
+
+Table branch_staff_assignments {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  branchId objectId [ref: > branches._id]
+  userId objectId [ref: > users._id]
+  role string
+  status string [note: 'ACTIVE | REMOVED']
+  assignedAt datetime
+  assignedBy objectId
+  removedAt datetime
+  removedBy objectId
+}
+
+Table rooms {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  branchId objectId [ref: > branches._id]
+  name string
+  numberOfTable int
+  isActive boolean [default: true]
+}
+
+Table tables {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  branchId objectId [ref: > branches._id]
+  roomId objectId [ref: > rooms._id]
+  name string
+  capacity int
+  isAvailable boolean [default: true]
+  isActive boolean [default: true]
+  isDeleted boolean
+}
+
+Table tasknotifs {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  branchId objectId [ref: > branches._id]
+  takenById objectId [ref: > users._id]
+  title string
+  description string
+  isTaken boolean [default: false]
+  link string
+  createdAt datetime
+}
+
+// ===================== WF3 - Thuc don, thanh toan =====================
+Table categories {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  name string
+  isActive boolean [default: true]
+}
+
+Table defaultmenuitems {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  categoryId objectId [ref: > categories._id]
+  name string
+  description string
+  images "string[]"
+  basePrice double
+  tags "string[]"
+  ingredients "string[]"
+  isActive boolean [default: true]
+  isVegetarian boolean [default: false]
+  customTaxRate double
+  isDeleted boolean [default: false]
+  searchableText string
+  embedding "double[]"
+}
+
+Table branchmenuitems {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  branchId objectId [ref: > branches._id]
+  defaultMenuItemId objectId [ref: > defaultmenuitems._id]
+  customPrice double
+  hidden boolean [default: false]
+  dailyQuota int
+  weeklyQuota int
+  monthlyQuota int
+}
+
+Table branchmenuitemsoldouts {
+  _id objectId [pk]
+  defaultMenuItemId objectId [ref: > defaultmenuitems._id]
+  branchId objectId [ref: > branches._id]
+  businessDay datetime
+  isSoldOut boolean [default: true]
+  source string [note: 'MANUAL | INVENTORY']
+}
+
+Table payments {
+  _id objectId [pk]
+  paymentType string [note: 'ORDER | SUBSCRIPTION']
+  restaurantId objectId [ref: > restaurants._id]
+  branchId objectId [ref: > branches._id]
+  sessionId objectId [ref: > guestsessions._id]
+  method string [note: 'cash | online']
+  paymentSuccess boolean [default: false]
+  amount double
+  paidAt datetime
+  staffId objectId [ref: > users._id]
+  onlineBankingDescription string
+  invoice object
+  cashReceived long
+  change long
+  confirmation string
+  lastFailure string
+  receivingAccount object
+  settlementKey string
+  transactionKey string
+  gatewayKey string
+  handoffPending boolean
+  createdAt datetime
+}
+
+// ===================== WF4 - Goi mon, bep =====================
+Table guestsessions {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  branchId objectId [ref: > branches._id]
+  tableId objectId [ref: > tables._id]
+  priority int
+  hasOrder boolean [default: false]
+  createdAt datetime
+  endedAt datetime
+}
+
+Table guests {
+  _id objectId [pk]
+  sessionId objectId [ref: > guestsessions._id]
+  name string
+  createdAt datetime
+}
+
+Table sessioncarts {
+  _id objectId [pk, ref: - guestsessions._id, note: '_id = guestSessionId']
+  version long [note: 'optimistic lock']
+  items "{menuItemId, quantity, addedBy, updatedAt}[]"
+  updatedBy string
+  updatedAt datetime
+}
+
+Table orders {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  branchId objectId [ref: > branches._id]
+  tableId objectId [ref: > tables._id]
+  guestSessionId objectId [ref: > guestsessions._id]
+  isPaid boolean [default: false]
+  total double
+  subtotal double
+  taxAmount double
+  note string
+  staffId objectId [ref: > users._id]
+  createdAt datetime
+}
+
+Table orderitems {
+  _id objectId [pk]
+  orderId objectId [ref: > orders._id]
+  menuItemId objectId [ref: > defaultmenuitems._id]
+  nameSnapshot string
+  priceSnapshot double
+  taxRateSnapshot double
+  quantity int
+  note string
+  status string [note: 'pending > confirmed > cooking > ready > served | cancelled']
+  createdBy string
+  updatedBy string
+  receivedAt datetime
+  stockPendingBranch objectId
+  stockPendingBy objectId
+  stockPlan object [note: 'ingredientId -> so luong can tru']
+  createdAt datetime
+}
+
+// ===================== WF5 - Kho nguyen lieu =====================
+Table ingredients {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  name string
+  key string
+  baseUnit string
+  purchaseUnit string
+  purchaseFactor decimal
+  minStock decimal
+  isActive boolean [default: true]
+  isDeleted boolean
+  Indexes {
+    (restaurantId, key) [unique, note: 'chi tinh ban ghi chua xoa']
+  }
+}
+
+Table suppliers {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  name string
+  phone string
+  address string
+  isDeleted boolean
+}
+
+Table recipes {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  menuItemId objectId [ref: - defaultmenuitems._id]
+  lines "{ingredientId, quantity}[]" [note: 'ingredientId ref ingredients']
+  Indexes {
+    (restaurantId, menuItemId) [unique]
+  }
+}
+
+Table branch_stocks {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  branchId objectId [ref: > branches._id]
+  ingredientId objectId [ref: > ingredients._id]
+  quantity decimal
+  avgCost long
+  lowStockNotified boolean
+  Indexes {
+    (branchId, ingredientId) [unique]
+  }
+}
+
+Table stock_movements {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  branchId objectId [ref: > branches._id]
+  ingredientId objectId [ref: > ingredients._id]
+  type string [note: 'OPENING | IMPORT | CONSUME | WASTE | ADJUST | TRANSFER_OUT | TRANSFER_IN']
+  refType string
+  refId string
+  quantity decimal
+  unitCost long
+  reason string
+  createdBy objectId
+  createdAt datetime
+  Indexes {
+    (refType, refId, type, ingredientId) [unique]
+  }
+}
+
+Table stock_receipts {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  branchId objectId [ref: > branches._id]
+  supplierId objectId [ref: > suppliers._id]
+  status string [note: 'DRAFT | CONFIRMED | CANCELLED']
+  lines "{ingredientId, quantity, unitPrice, expiryDate}[]"
+  reason string
+  confirmedAt datetime
+}
+
+Table stock_counts {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  branchId objectId [ref: > branches._id]
+  status string [note: 'DRAFT | PENDING_APPROVAL | CONFIRMED']
+  startedAt datetime
+  lines "{ingredientId, quantity, bookQty}[]"
+  reason string
+  approvedBy objectId [ref: > users._id]
+  confirmedAt datetime
+}
+
+Table stock_transfers {
+  _id objectId [pk]
+  restaurantId objectId [ref: > restaurants._id]
+  branchId objectId [ref: > branches._id, note: 'chi nhanh gui']
+  toBranchId objectId [ref: > branches._id, note: 'chi nhanh nhan']
+  status string [note: 'IN_TRANSIT | RECEIVED | CANCELLED']
+  lines "{ingredientId, quantity, receivedQty}[]"
+  reason string
+  confirmedAt datetime
+}
+
+TableGroup wf1_tai_khoan {
+  users
+  otps
+  subscriptions
+  audit_logs
+}
+TableGroup wf2_nha_hang {
+  restaurants
+  branches
+  branch_staff_assignments
+  rooms
+  tables
+  tasknotifs
+}
+TableGroup wf3_thuc_don_thanh_toan {
+  categories
+  defaultmenuitems
+  branchmenuitems
+  branchmenuitemsoldouts
+  payments
+}
+TableGroup wf4_goi_mon {
+  guestsessions
+  guests
+  sessioncarts
+  orders
+  orderitems
+}
+TableGroup wf5_kho {
+  ingredients
+  suppliers
+  recipes
+  branch_stocks
+  stock_movements
+  stock_receipts
+  stock_counts
+  stock_transfers
+}
