@@ -14,7 +14,7 @@ export interface Ticket {
   startedAt: string; reason?: string; lines: Line[];
 }
 export interface Dish { id: string; name: string; price: number; cost?: number; margin?: number }
-export interface Movement { id: string; createdAt: string; type: string; quantity: number; unitCost: number; reason?: string }
+export interface Movement { refId?: string; id: string; createdAt: string; type: string; quantity: number; unitCost: number; reason?: string }
 interface Stock { ingredientId: string; quantity: number; avgCost?: number; low: boolean }
 interface Stocks { rows: Stock[]; portions: Record<string, number> }
 export type Report = Record<string, Record<string, number>>;
@@ -47,6 +47,22 @@ export function tabs(role?: string) {
   return result;
 }
 
+export function inventoryRoute(params: URLSearchParams, role: string, assigned: string, locations: Location[]) {
+  const tab = tabs(role).find(t => t === params.get("tab")) ?? "stocks";
+  if (!manageable(role)) return { tab, branch: assigned };
+  const allowed = locations.filter(location => location.accessible);
+  const selected = allowed.find(location => location.id === params.get("branch"));
+  return { tab, branch: selected?.id ?? allowed[0]?.id ?? "" };
+}
+
+export function inventoryParams(params: URLSearchParams, tab: Tab, branch: string) {
+  const next = new URLSearchParams(params);
+  next.set("tab", tab);
+  if (branch) next.set("branch", branch);
+  else next.delete("branch");
+  return next;
+}
+
 export async function request<T>(token: string, path: string, method = "GET", body?: unknown): Promise<T> {
   const response = await authenticatedRequest("/api" + path, token, { method, body: JSON.stringify(body) });
   const json = await response.json();
@@ -54,7 +70,7 @@ export async function request<T>(token: string, path: string, method = "GET", bo
   return json.data;
 }
 
-export async function load(session: AdminSession, branch: string, tab: Tab) {
+export async function load(session: AdminSession, branch: string, tab: Tab, compare: Location[] = []) {
   const token = session.accessToken;
   const root = base(branch);
   const manage = manageable(session.profile.role);
@@ -65,7 +81,16 @@ export async function load(session: AdminSession, branch: string, tab: Tab) {
     tab === "recipes" ? request<Dish[]>(token, "/inventory/menu-costs?branchId=" + branch) : [],
     ["receipts", "counts", "transfers"].includes(tab) ? request<Ticket[]>(token, root + "/stock-" + tab) : [],
   ]);
-  return { items, stocks, suppliers, dishes, tickets: tickets.reverse() };
+  const branches = compare.filter(location => location.accessible && manage && tab === "recipes");
+  const availability = await Promise.all(branches.map(async location => {
+    try {
+      const stock = location.id === branch ? stocks : await request<Stocks>(token, base(location.id) + "/stocks");
+      return { location, portions: stock.portions };
+    } catch {
+      return { location, portions: null };
+    }
+  }));
+  return { items, stocks, suppliers, dishes, tickets: tickets.reverse(), availability };
 }
 
 export type Data = Awaited<ReturnType<typeof load>>;
@@ -84,24 +109,4 @@ export function action(tab: Tab, branch: string, draft: Draft, form: FormData) {
   if (tab === "transfers" && draft.id) return { path: "/stock-transfers/" + draft.id + "/receive", method: "POST", body: draft };
   const path = tab === "opening" ? "/stocks/opening" : "/stock-" + tab;
   return { path: root + path + suffix, method, body: { ...draft, ...body } };
-}
-
-export async function excel(file: File, items: Ingredient[]): Promise<Line[]> {
-  if (file.size > 5 * 1024 * 1024) throw new Error("Tệp Excel vượt quá 5 MB.");
-  const { readSheet } = await import("read-excel-file/browser");
-  const rows = await readSheet(file);
-  if (rows.length < 2) throw new Error("Tệp không có dữ liệu.");
-  const result: Line[] = [];
-  const seen = new Set<string>();
-  for (const [index, row] of rows.slice(1).entries()) {
-    const item = items.find(i => i.name.toLowerCase() === String(row[0]).trim().toLowerCase());
-    const quantity = Number(row[1]);
-    const unitPrice = Number(row[2]);
-    if (!item || seen.has(item.id) || !(quantity > 0) || row[2] == null || !Number.isInteger(unitPrice) || unitPrice < 0) {
-      throw new Error("Kiểm tra tên, số lượng và đơn giá tại dòng " + (index + 2));
-    }
-    result.push({ ingredientId: item.id, quantity, unitPrice });
-    seen.add(item.id);
-  }
-  return result;
 }
