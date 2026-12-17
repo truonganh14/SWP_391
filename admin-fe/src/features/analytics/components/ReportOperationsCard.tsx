@@ -1,5 +1,5 @@
-import { Clock, LayoutGrid } from "lucide-react";
-import type { HistoricalTableOperations, LiveTableOperationsSummary, SectionStatus } from "../analytics";
+import { LayoutGrid } from "lucide-react";
+import type { LiveTableOperationsSummary, SectionStatus } from "../analytics";
 import AnalyticsSectionShell from "./AnalyticsSectionShell";
 
 interface Props {
@@ -8,7 +8,6 @@ interface Props {
   liveError?: string;
   partialFailedBranchesCount?: number;
   onRetryLive?: () => void;
-  historicalData?: HistoricalTableOperations | null;
 }
 
 export default function ReportOperationsCard({
@@ -17,7 +16,6 @@ export default function ReportOperationsCard({
   liveError,
   partialFailedBranchesCount = 0,
   onRetryLive,
-  historicalData,
 }: Props) {
   const total = liveData?.totalTables ?? 0;
   const pct = (value: number) => (total > 0 ? `${(value / total) * 100}%` : "0%");
@@ -64,21 +62,6 @@ export default function ReportOperationsCard({
                   : "Chưa có bàn mở phục vụ"}
               </small>
             </div>
-            <div className="an-ops-tile">
-              <span>Lượt phục vụ</span>
-              <strong>{historicalData ? historicalData.servedSessions.toLocaleString("vi-VN") : "—"}</strong>
-              <small>{historicalData ? "Trong kỳ báo cáo" : "Chưa có dữ liệu kỳ"}</small>
-            </div>
-            <div className="an-ops-tile">
-              <span>Vòng quay bàn</span>
-              <strong>{historicalData ? `${historicalData.tableTurnover.toFixed(1)} lượt/bàn` : "—"}</strong>
-              <small>{historicalData ? "Trung bình kỳ" : "Chưa có dữ liệu kỳ"}</small>
-            </div>
-            <div className="an-ops-tile">
-              <span>Thời lượng trung bình</span>
-              <strong>{historicalData ? `${Math.round(historicalData.averageDurationMinutes)} phút` : "—"}</strong>
-              <small>{historicalData ? "Mỗi lượt khách" : "Chưa có dữ liệu kỳ"}</small>
-            </div>
           </div>
 
           <div className="an-status-bar" role="img" aria-label="Phân bổ trạng thái bàn hiện tại">
@@ -94,35 +77,6 @@ export default function ReportOperationsCard({
             <span><i className="an-dot" style={{ background: "#D99B26" }} />Không khả dụng: <strong>{liveData.unavailableTables}</strong></span>
             <span><i className="an-dot" style={{ background: "#B6ABA1" }} />Vô hiệu hóa: <strong>{liveData.disabledTables}</strong></span>
           </div>
-
-          {historicalData && historicalData.durationBuckets.length > 0 ? (
-            <div className="an-top-list">
-              {historicalData.durationBuckets.map((bucket) => {
-                const max = Math.max(1, ...historicalData.durationBuckets.map((b) => b.sessions));
-                return (
-                  <div key={bucket.label} className="an-top-item">
-                    <div className="an-top-row">
-                      <span>{bucket.label}</span>
-                      <strong>{bucket.sessions} lượt</strong>
-                    </div>
-                    <div className="an-progress-track">
-                      <div className="an-progress-fill" style={{ width: `${(bucket.sessions / max) * 100}%` }} />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : historicalData ? (
-            <div className="an-state-box">
-              <strong><Clock size={14} aria-hidden="true" /> Phân bổ thời gian sử dụng bàn</strong>
-              <span>Chưa có phiên bàn hoàn tất nào trong khoảng ngày đã chọn để thống kê thời lượng.</span>
-            </div>
-          ) : (
-            <div className="an-state-box">
-              <strong><Clock size={14} aria-hidden="true" /> Chưa có dữ liệu phiên bàn theo kỳ</strong>
-              <span>Không thể tải thống kê thời lượng sử dụng bàn cho khoảng ngày này.</span>
-            </div>
-          )}
         </>
       )}
     </AnalyticsSectionShell>
