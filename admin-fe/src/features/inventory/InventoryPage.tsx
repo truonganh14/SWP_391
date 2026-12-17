@@ -1,7 +1,7 @@
 import type { AdminSession } from "@/shared/auth";
 import { date, labels, manageable, movementLabels, number, tabs } from "./inventory";
 import { useInventory, type Inventory } from "./useInventory";
-import { Catalog, Editor, Tickets } from "./InventoryForms";
+import { Catalog, Editor, ExcelTools, Tickets } from "./InventoryForms";
 import "./inventory.css";
 
 function StockTable({ vm }: { vm: Inventory }) {
@@ -11,11 +11,13 @@ function StockTable({ vm }: { vm: Inventory }) {
       <label><span><input type="checkbox" checked={vm.low} onChange={e => vm.setLow(e.target.checked)} /> Chỉ hiện tồn thấp</span></label>
     </form>
     <table><thead><tr><th>Nguyên liệu</th><th>Tồn thực tế</th><th>Tối thiểu</th>
-      {manageable(vm.role) && <th>Giá vốn / đơn vị</th>}<th>Trạng thái</th></tr></thead>
+      {manageable(vm.role) && <th>Giá vốn / đơn vị</th>}<th>Trạng thái</th>{manageable(vm.role) && <th>Điều chỉnh</th>}</tr></thead>
       <tbody>{vm.rows.map(row => <tr key={row.ingredientId}><td>{vm.names.get(row.ingredientId)}</td>
         <td>{number(row.quantity)}</td><td>{number(vm.items.find(i => i.id === row.ingredientId)?.minStock)}</td>
         {manageable(vm.role) && <td>{number(row.avgCost)} ₫</td>}
-        <td><strong className={row.low ? "warn" : ""}>{row.quantity < 0 ? "Âm kho" : row.low ? "Tồn thấp" : "Đủ hàng"}</strong></td></tr>)}</tbody>
+        <td><strong className={row.low ? "warn" : ""}>{row.quantity < 0 ? "Âm kho" : row.low ? "Tồn thấp" : "Đủ hàng"}</strong></td>
+        {manageable(vm.role) && <td><button type="button" onClick={() => vm.openAdjustment(row.ingredientId)}>Tạo phiếu kiểm kê</button></td>}
+      </tr>)}</tbody>
     </table>
     {!vm.rows.length && <p>Không có nguyên liệu phù hợp.{vm.owner && " Mở Nguyên liệu để thêm mới."}</p>}
   </>;
@@ -46,24 +48,83 @@ function Reports({ vm }: { vm: Inventory }) {
   </>;
 }
 
+function Availability({ vm }: { vm: Inventory }) {
+  const { dishes, availability } = vm.data!;
+  return <div className="inv-costs">
+    <p>Mỗi cột là số phần còn nấu được tại một chi nhánh. Các món có thể dùng chung nguyên liệu.</p>
+    <table><thead><tr><th>Món ăn</th>
+      {availability.map(({ location }) => <th key={location.id}>{location.name}</th>)}
+      <th>Tổng số phần</th></tr></thead>
+      <tbody>{dishes.map(dish => {
+        const counts = availability.map(a => a.portions?.[dish.id]);
+        const complete = counts.every(n => n != null);
+        return <tr key={dish.id}><td>{dish.name}</td>
+          {availability.map(({ location, portions }, index) => <td key={location.id}>
+            {!portions ? "Lỗi tải kho" : counts[index] == null ? "—" :
+              <span className={counts[index] === 0 ? "warn" : "inv-profit"}>{number(counts[index])}</span>}
+          </td>)}
+          <td>{dish.cost == null ? <span className="inv-missing">Chưa định lượng</span>
+            : complete ? number(counts.reduce<number>((total, n) => total + (n ?? 0), 0)) : "Thiếu dữ liệu"}</td>
+        </tr>;
+      })}</tbody>
+    </table>
+  </div>;
+}
+
 function Dishes({ vm }: { vm: Inventory }) {
   return <>
-    {vm.owner && <label>Món cần định lượng<select value={vm.draft.id || ""} onChange={e => vm.chooseRecipe(e.target.value)}>
-      <option value="">Chọn món</option>{vm.data!.dishes.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+    <section className="inv-recipes">
+    <div className="inv-scope"><h3>Định lượng món ăn</h3>
+    <strong>Áp dụng cho tất cả chi nhánh</strong></div>
+    {vm.owner && <p>Chọn một món để sửa riêng hoặc nhập Excel nhiều món. Lưu sẽ thay toàn bộ công thức của từng món trong tệp.</p>}
+    {vm.owner && <label>Món cần định lượng<select disabled={!!vm.batch} value={vm.draft.id || ""} onChange={e => vm.chooseRecipe(e.target.value)}>
+      <option value="">Nhập Excel nhiều món</option>{vm.data!.dishes.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
     </select></label>}
+    {vm.owner && !vm.draft.id && <ExcelTools vm={vm} />}
     <Editor vm={vm} />
-    <table><thead><tr><th>Món ăn</th><th>Còn nấu được</th><th>Giá bán (₫)</th><th>Giá vốn (₫)</th><th>Lãi gộp (₫)</th></tr></thead>
+    </section>
+    <header>
+      <div><h3>{vm.allBranches ? "Khả năng phục vụ theo chi nhánh" : "Giá vốn chi nhánh"}</h3>
+        <p>Chọn một chi nhánh để xem giá vốn và lãi gộp. Công thức vẫn dùng chung.</p></div>
+      {vm.locations.length > 0 && <label>Chi nhánh xem tồn và giá vốn
+        <select value={vm.allBranches ? "all" : vm.branch} onChange={e => vm.selectScope(e.target.value)}>
+          <option value="all">Tất cả chi nhánh</option>
+          {vm.locations.filter(l => l.accessible).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
+        </select>
+      </label>}
+    </header>
+    {vm.allBranches ? <Availability vm={vm} /> : <div className="inv-costs"><table><thead><tr><th>Món ăn</th><th>Còn nấu được</th><th>Giá bán (₫)</th><th>Giá vốn (₫)</th><th>Lãi gộp (₫)</th></tr></thead>
       <tbody>{vm.data!.dishes.map(d => <tr key={d.id}><td>{d.name}</td><td>{number(vm.data!.stocks.portions[d.id])}</td>
-        <td>{number(d.price)}</td><td>{d.cost == null ? "Chưa định lượng" : number(d.cost)}</td><td>{number(d.margin)}</td></tr>)}</tbody></table>
+        <td>{number(d.price)}</td><td>{d.cost == null ? <span className="inv-missing">Chưa định lượng</span> : number(d.cost)}</td><td>{d.margin == null ? "—" : <span className={d.margin < 0 ? "warn" : "inv-profit"}>{number(d.margin)}</span>}</td></tr>)}</tbody></table></div>}
   </>;
+}
+
+function ExportTools({ vm }: { vm: Inventory }) {
+  const { tab, owner, allBranches, exportFile } = vm;
+  if (tab === "wastes" && !manageable(vm.role)) return null;
+  const shared = tab === "ingredients" || tab === "suppliers";
+  const pending = (tab === "report" && !vm.report) || (tab === "history" && !vm.history);
+  const aggregate = tab === "report" && vm.filter?.chain;
+  const comparison = tab === "recipes" && allBranches;
+  return <div className="inv-export">
+    {tab === "recipes" && <button type="button" onClick={() => exportFile("formulas")}>Xuất định lượng Excel</button>}
+    <button type="button" disabled={pending} onClick={() => exportFile("current")}>
+      {comparison ? "Xuất số phần theo chi nhánh" : tab === "recipes" ? "Xuất giá vốn Excel" : "Xuất dữ liệu Excel"}
+    </button>
+    {owner && !shared && !aggregate && <button type="button" disabled={pending} onClick={() => exportFile("chain")}>
+      {tab === "recipes" ? "Xuất giá vốn toàn chuỗi" : "Xuất Excel toàn chuỗi"}
+    </button>}
+    {pending ? <small>Chọn kỳ và bấm Xem dữ liệu trước khi xuất.</small> :
+      vm.batch && <small>Chỉ xuất dữ liệu đã lưu.</small>}
+  </div>;
 }
 
 export default function InventoryPage({ session }: { session: AdminSession }) {
   const vm = useInventory(session);
   const { tab, data, navigate, branch, busy } = vm;
   return <section className="inventory">
-    <header><div><h1>Kho nguyên liệu</h1><p>Quản lý theo chi nhánh</p></div>
-      {vm.locations.length > 0 && <select aria-label="Chi nhánh" disabled={busy} value={branch} onChange={e => navigate(tab, e.target.value)}>
+    <header><div><h1>Kho nguyên liệu</h1><p>{tab === "recipes" ? "Menu gốc và giá vốn" : "Quản lý theo chi nhánh"}</p></div>
+      {tab !== "recipes" && vm.locations.length > 0 && <select aria-label="Chi nhánh" disabled={busy} value={branch} onChange={e => navigate(tab, e.target.value)}>
         {vm.locations.filter(l => l.accessible).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
       </select>}
       <button disabled={busy} onClick={() => navigate(tab)}>Làm mới</button>
@@ -75,12 +136,12 @@ export default function InventoryPage({ session }: { session: AdminSession }) {
     {!branch && <p>Chưa chọn được chi nhánh.</p>}
     {branch && !data && !vm.error && <p>Đang tải dữ liệu…</p>}
     {data && <fieldset disabled={busy}>
-      <h2>{labels[tab]}</h2>
+      <div className="inv-title"><h2>{labels[tab]}</h2><ExportTools vm={vm} /></div>
       {tab === "stocks" ? <StockTable vm={vm} /> :
         tab === "ingredients" || tab === "suppliers" ? <Catalog vm={vm} /> :
         tab === "recipes" ? <Dishes vm={vm} /> :
         tab === "history" || tab === "report" ? <Reports vm={vm} /> :
-        <><Editor vm={vm} /><Tickets vm={vm} /></>}
+        <><Editor vm={vm} />{!vm.batch && <Tickets vm={vm} />}</>}
     </fieldset>}
   </section>;
 }

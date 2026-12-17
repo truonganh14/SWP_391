@@ -1,5 +1,90 @@
 import { blank, date, number, statuses } from "./inventory";
 import type { Inventory } from "./useInventory";
+import { columns, editCell, hints, sheetFor } from "./inventoryExcel";
+
+function CatalogAction({ item }: { item?: import("./inventory").Ingredient | import("./inventory").Supplier }) {
+  if (!item) return <>Thêm mới</>;
+  return <><strong>Ghi đè</strong><br />{"minStock" in item
+    ? "Tối thiểu cũ " + item.minStock + " " + item.baseUnit + " · 1 " + item.purchaseUnit + " = " + item.purchaseFactor + " " + item.baseUnit
+    : [item.phone, item.address].filter(Boolean).join(" · ")}</>;
+}
+
+function EditablePreview({ vm }: { vm: Inventory }) {
+  const { batch, batchError, setBatch } = vm;
+  if (!batch) return null;
+  const headers = columns[batch.sheet];
+  const multi = batch.sheet === "menuRecipes";
+  const catalog = batch.sheet === "ingredients" || batch.sheet === "suppliers";
+  const invalidRow = Number(batchError?.match(/^Dòng (\d+)/)?.[1]);
+  return <>
+    <h3>Kiểm tra và sửa {batch.rows.length} dòng</h3>
+    <p>Chọn ô để sửa. Dữ liệu chỉ được ghi khi bạn xác nhận.</p>
+    {catalog && <label><input type="checkbox" checked={!!batch.overwrite} disabled={vm.busy}
+      onChange={e => setBatch({ ...batch, overwrite: e.currentTarget.checked })} />
+      Ghi đè các dòng trùng tên trong danh mục</label>}
+    {catalog && batch.overwrite && <p>Thay toàn bộ trường trong mẫu, kể cả ô trống. Tên mới sẽ được thêm.</p>}
+    {batchError && <p role="alert">{batchError}</p>}
+    {multi && <datalist id="inv-dishes">{vm.data!.dishes.map(d => <option key={d.id} value={d.name} />)}</datalist>}
+    {!catalog && <datalist id="inv-ingredient-names">
+      {vm.items.map(item => <option key={item.id} value={item.name} />)}
+    </datalist>}
+    <div className="inv-preview">
+      <table>
+        <thead><tr><th>Dòng</th>{catalog && batch.overwrite && <th>Thao tác</th>}{headers.map(label => <th key={label}>{label}</th>)}{multi && <th>Đơn vị gốc</th>}<th /></tr></thead>
+        <tbody>{batch.rows.map((row, i) => <tr key={i} className={invalidRow === i + 2 ? "inv-invalid" : ""}>
+          <td>{i + 2}</td>
+          {catalog && batch.overwrite && <td>{vm.targets ? <CatalogAction item={vm.targets[i]} /> : "Chờ kiểm tra"}</td>}
+          {row.map((value, j) => <td key={j}>
+            <input aria-label={headers[j] + " dòng " + (i + 2)} value={value}
+              list={multi && j === 0 ? "inv-dishes" : !catalog && j === (multi ? 1 : 0) ? "inv-ingredient-names" : undefined}
+              onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
+              onChange={e => setBatch(editCell(batch, i, j, e.currentTarget.value))} />
+          </td>)}
+          {multi && <td>{vm.items.find(item => item.name.trim().normalize().toLowerCase() === row[1].trim().normalize().toLowerCase())?.baseUnit ?? "—"}</td>}
+          <td><button type="button" disabled={batch.rows.length === 1}
+            onClick={() => setBatch({ ...batch, rows: batch.rows.filter((_, index) => index !== i) })}>Bỏ dòng</button></td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+    <div className="inv-excel-actions">
+      <button type="button" disabled={batch.rows.length >= 500}
+        onClick={() => setBatch({ ...batch, rows: [...batch.rows, headers.map(() => "")] })}>+ Thêm dòng</button>
+      {multi && !batchError && <>
+        <div className="inv-recipe-tags">{vm.groups.map(g => <span key={g.id} className={g.existing ? "replace" : ""}>
+          {g.name} · {g.existing ? "Ghi đè" : "Mới"} · {g.lines.length} nguyên liệu
+        </span>)}</div>
+        <button type="button" className="primary" disabled={!vm.groups.length || vm.busy} onClick={vm.saveRecipes}>
+          Lưu {vm.groups.length} món cho tất cả chi nhánh
+        </button>
+      </>}
+      {catalog && <button type="button" className="primary" disabled={vm.busy || !!batchError} onClick={vm.saveBatch}>
+        {batch.overwrite && vm.targets
+          ? "Xác nhận ghi đè " + vm.targets.filter(Boolean).length + " và thêm " + vm.targets.filter(t => !t).length + " dòng"
+          : "Xác nhận thêm " + batch.rows.length + " dòng"}
+      </button>}
+      <button type="button" onClick={() => setBatch(undefined)}>Hủy nhập</button>
+    </div>
+  </>;
+}
+
+export function ExcelTools({ vm }: { vm: Inventory }) {
+  const sheet = sheetFor(vm.tab, vm.draft);
+  return <div className="inv-excel">
+    <div className="inv-excel-actions">
+      <a href={"/templates/wf6-" + sheet + ".xlsx"} download>Tải Excel mẫu</a>
+      <label className="inv-file">Nhập Excel
+        <input type="file" accept=".xlsx" onChange={event => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          void vm.upload(file);
+        }} />
+      </label>
+      <small>.xlsx · Tối đa 5 MB và 500 dòng</small>
+    </div>
+    <p>{hints[sheet]} {!vm.batch && "Thay các dòng mẫu bằng dữ liệu của bạn trước khi nhập."}</p>
+    <EditablePreview vm={vm} />
+  </div>;
+}
 
 export function Catalog({ vm }: { vm: Inventory }) {
   const { tab, data, draft, items, owner, run, setDraft, submit } = vm;
@@ -9,7 +94,8 @@ export function Catalog({ vm }: { vm: Inventory }) {
   const item = items.find(row => row.id === draft.id);
   const supplier = data!.suppliers.find(row => row.id === draft.id);
   return <>
-    {owner && <form key={tab + draft.id + vm.version} onSubmit={submit}>
+    {owner && !current && <ExcelTools vm={vm} />}
+    {owner && !vm.batch && <form key={tab + draft.id + vm.version} onSubmit={submit}>
       <label>Tên<input name="name" required defaultValue={current?.name} /></label>
       {ingredients ? <>
         <label>Đơn vị gốc<input name="baseUnit" required placeholder="g" defaultValue={item?.baseUnit} /></label>
@@ -28,7 +114,7 @@ export function Catalog({ vm }: { vm: Inventory }) {
       <tbody>{list.map(row => <tr key={row.id}><td>{row.name}</td>
         {"baseUnit" in row ? <><td>1 {row.purchaseUnit} = {row.purchaseFactor} {row.baseUnit}</td><td>{number(row.minStock)}</td></>
           : <><td>{row.phone}</td><td>{row.address}</td></>}
-        <td>{owner && <>
+        <td>{owner && !vm.batch && <>
           <button onClick={() => setDraft({ id: row.id, lines: [] })}>Sửa</button>
           <button onClick={() => window.confirm("Xóa " + row.name + "?") && run("/" + tab + "/" + row.id, "DELETE")}>Xóa</button>
         </>}</td></tr>)}</tbody></table>
@@ -36,7 +122,7 @@ export function Catalog({ vm }: { vm: Inventory }) {
 }
 
 export function Editor({ vm }: { vm: Inventory }) {
-  const { tab, draft, locations, items, data, setDraft, edit, submit, branch, upload } = vm;
+  const { tab, draft, locations, items, data, setDraft, edit, submit, branch } = vm;
   const receipt = tab === "receipts";
   const count = tab === "counts";
   const opening = tab === "opening";
@@ -44,6 +130,7 @@ export function Editor({ vm }: { vm: Inventory }) {
   if (count && !draft.id) return <button className="primary" onClick={() => vm.run(vm.root)}>Bắt đầu kiểm kê</button>;
   if (tab === "recipes" && (!draft.id || !vm.owner)) return null;
   return <form key={tab + draft.id + vm.version} onSubmit={submit}>
+    <ExcelTools vm={vm} />
     {receipt && <label>Nhà cung cấp<select required name="supplierId" defaultValue={draft.supplierId ?? ""}>
       <option value="">Chọn nhà cung cấp</option>
       {data!.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
@@ -53,9 +140,8 @@ export function Editor({ vm }: { vm: Inventory }) {
       {locations.filter(l => l.id !== branch).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
     </select></label>}
     {(count || tab === "wastes") && <label>Lý do<input required name="reason" defaultValue={draft.reason} /></label>}
-    {opening && <label>Excel có tiêu đề, 3 cột theo thứ tự tên nguyên liệu, số lượng gốc, đơn giá gốc
-      <input type="file" accept=".xlsx" onChange={e => upload(e.target.files?.[0])} /></label>}
-    {draft.lines.map((line, i) => <div className="inv-line" key={i}>
+    {receiving && <p>Kiểm tra số lượng thực nhận trước khi xác nhận phiếu.</p>}
+    {!vm.batch && draft.lines.map((line, i) => <div className="inv-line" key={i}>
       <label>Nguyên liệu<select required disabled={count || receiving} value={line.ingredientId}
         onChange={e => edit(i, { ingredientId: e.target.value })}>
         <option value="">Chọn nguyên liệu</option>
@@ -71,8 +157,8 @@ export function Editor({ vm }: { vm: Inventory }) {
       {!count && !receiving && <button type="button" disabled={draft.lines.length === 1 && tab !== "recipes"}
         onClick={() => setDraft({ ...draft, lines: draft.lines.filter((_, index) => i !== index) })}>Bỏ dòng</button>}
     </div>)}
-    {!count && !receiving && <button type="button" onClick={() => setDraft({ ...draft, lines: [...draft.lines, { ingredientId: "" }] })}>+ Thêm dòng</button>}
-    <button className="primary">{receiving ? "Xác nhận nhận hàng" : receipt ? "Lưu nháp" : count ? "Lưu số đếm" :
+    {!vm.batch && !count && !receiving && <button type="button" onClick={() => setDraft({ ...draft, lines: [...draft.lines, { ingredientId: "" }] })}>+ Thêm dòng</button>}
+    <button className="primary" disabled={!!vm.batchError}>{receiving ? "Xác nhận nhận hàng" : receipt ? "Lưu nháp" : count ? "Lưu số đếm" :
       tab === "transfers" ? "Gửi hàng" : tab === "wastes" ? "Ghi hủy" : tab === "recipes" ? "Lưu định lượng" : "Ghi tồn đầu kỳ"}</button>
     {draft.id && <button type="button" onClick={() => setDraft(blank())}>Đóng</button>}
   </form>;

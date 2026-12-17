@@ -196,6 +196,12 @@ Các test backend thuộc `InventoryIntegrationTest` và `CookingServiceTest`. T
 | BR5-16 → BR5-23 | countingPreservesConcurrentSalesAndNeedsApproval, transferDoesNotDeductShortageTwice, ownerCanRecordOpeningAndReadStockThroughHttp |
 | BR5-24 → BR5-26 | ownerCanRecordOpeningAndReadStockThroughHttp (tồn cuối, giá vốn, lãi gộp và khoảng ngày đảo) |
 
+### Kiểm thử nhập Excel trên admin-fe
+
+Bảng xem trước cho phép sửa ô, thêm và bỏ dòng trước khi lưu. Kiểm tra lại tất cả các dòng sau khi chỉnh sửa. Khi lưu danh mục bị gián đoạn, bỏ khỏi bảng các dòng đã được API xác nhận thành công. Điều chỉnh số lượng sau khi ghi sổ dùng phiếu kiểm kê hiện hữu theo BR5-19 và BR5-20. Test sửa ô, nhập lại sau lỗi và quyền tạo phiếu ở `inventoryExcel.test.mjs` và `inventoryViews.test.mjs`.
+
+`inventoryExcel.test.mjs` kiểm tra 10 mẫu tải xuống, nhóm định lượng theo món trong menu gốc, thử lại các món chưa lưu, trùng tên, số lượng, đơn giá, hạn dùng, đối chiếu kiểm kê và nhận chuyển kho. `inventoryViews.test.mjs` kiểm tra quyền hiển thị và xem trước danh mục. Dùng lại các API ở mục 5. Xem [hướng dẫn nhập](../../../docs/WF6-kho.md).
+
 ## 9. Xác nhận
 
 | Vai trò | Người | Đồng ý (ký / ngày) |
