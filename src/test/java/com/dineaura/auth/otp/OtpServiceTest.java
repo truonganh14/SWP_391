@@ -1,6 +1,5 @@
 package com.dineaura.auth.otp;
 
-import com.dineaura.auth.captcha.CaptchaService;
 import com.dineaura.common.ApiException;
 import com.dineaura.mail.EmailService;
 import com.dineaura.ratelimit.RateLimiter;
@@ -36,11 +35,10 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-/** SPEC WF1: BR1-3 (OTP het han sau 10 phut), BR1-4 (sai 6 lan thi bat buoc captcha, toi da 10 lan thi huy), BR1-5 (gui lai: 60 giay, 5 lan / gio). */
+/** SPEC WF1: BR1-3 (OTP het han sau 10 phut), BR1-4 (sai 5 lan thi huy), BR1-5 (gui lai: 60 giay, 5 lan / gio). */
 class OtpServiceTest {
     private static final String ADDRESS = "owner@dineaura.vn";
 
@@ -48,8 +46,7 @@ class OtpServiceTest {
     private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
     private final EmailService email = mock(EmailService.class);
     private final RateLimiter rateLimiter = mock(RateLimiter.class);
-    private final CaptchaService captchas = mock(CaptchaService.class);
-    private final OtpService service = new OtpService(mongo, encoder, email, rateLimiter, captchas);
+    private final OtpService service = new OtpService(mongo, encoder, email, rateLimiter);
 
     /** "Bang otps" gia lap: findAndModify tang attempts nguyen tu, remove xoa ma, giong MongoDB that. */
     private final AtomicReference<Otp> store = new AtomicReference<>();
@@ -66,14 +63,9 @@ class OtpServiceTest {
         when(mongo.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class), eq(Otp.class)))
                 .thenAnswer(inv -> {
                     Otp otp = store.get();
-                    if (otp == null) return null;
-                    // Giong MongoDB that: dieu kien "attempts < N" trong query khong khop thi khong tang.
-                    Object cond = ((Query) inv.getArgument(0)).getQueryObject().get("attempts");
-                    if (cond instanceof Document d && otp.getAttempts() >= ((Number) d.get("$lt")).intValue()) return null;
-                    otp.setAttempts(otp.getAttempts() + 1);
+                    if (otp != null) otp.setAttempts(otp.getAttempts() + 1);
                     return otp;
                 });
-        when(mongo.exists(any(Query.class), eq(Otp.class))).thenAnswer(inv -> store.get() != null);
         when(mongo.remove(any(Query.class), eq(Otp.class))).thenAnswer(inv -> {
             store.set(null);
             return null;
@@ -95,11 +87,7 @@ class OtpServiceTest {
     }
 
     private void submit(String code) {
-        service.verifyAndConsume(ADDRESS, OtpPurpose.VERIFY_EMAIL, code, null, null);
-    }
-
-    private void submitWithCaptcha(String code) {
-        service.verifyAndConsume(ADDRESS, OtpPurpose.VERIFY_EMAIL, code, "cap1", "AB3KD");
+        service.verifyAndConsume(ADDRESS, OtpPurpose.VERIFY_EMAIL, code);
     }
 
     private static void assertApi(Throwable t, HttpStatus status, String errorCode) {
@@ -162,87 +150,36 @@ class OtpServiceTest {
     }
 
     @Test
-    void sixthWrongAttemptAsksForCaptchaAndKeepsTheCode() {
-        // AC1-3: 5 lan sai dau van INVALID_OTP, lan sai thu 6 moi yeu cau captcha; ma chua bi huy.
+    void fifthWrongAttemptCancelsTheCodeAndTheCorrectCodeAfterwardsIsStillRejected() {
+        // AC1-3
         seedValid("123456", 0);
 
-        for (int i = 1; i <= 5; i++) {
+        for (int i = 1; i <= 4; i++) {
             assertThatThrownBy(() -> submit("000000"))
                     .satisfies(t -> assertApi(t, HttpStatus.BAD_REQUEST, "INVALID_OTP"));
         }
         assertThatThrownBy(() -> submit("000000"))
-                .satisfies(t -> assertApi(t, HttpStatus.BAD_REQUEST, "CAPTCHA_REQUIRED"));
-        assertThat(store.get()).isNotNull();
-        assertThat(store.get().getAttempts()).isEqualTo(6);
-        verifyNoInteractions(captchas);
-    }
-
-    @Test
-    void afterSixWrongAttemptsMissingCaptchaIsRejectedWithoutBurningAnAttempt() {
-        seedValid("123456", 6);
-        doThrow(ApiException.badRequest("CAPTCHA_REQUIRED", "x")).when(captchas).verifyAndConsume(null, null);
-
-        assertThatThrownBy(() -> submit("123456"))
-                .satisfies(t -> assertApi(t, HttpStatus.BAD_REQUEST, "CAPTCHA_REQUIRED"));
-        assertThat(store.get()).isNotNull();
-        assertThat(store.get().getAttempts()).isEqualTo(6);
-    }
-
-    @Test
-    void afterSixWrongAttemptsWrongCaptchaIsRejectedWithoutCheckingTheOtp() {
-        seedValid("123456", 6);
-        doThrow(ApiException.badRequest("CAPTCHA_INVALID", "x")).when(captchas).verifyAndConsume("cap1", "AB3KD");
-
-        assertThatThrownBy(() -> submitWithCaptcha("123456"))
-                .satisfies(t -> assertApi(t, HttpStatus.BAD_REQUEST, "CAPTCHA_INVALID"));
-        assertThat(store.get()).isNotNull();
-        assertThat(store.get().getAttempts()).isEqualTo(6);
-    }
-
-    @Test
-    void afterSixWrongAttemptsCorrectCodeWithValidCaptchaIsAccepted() {
-        seedValid("123456", 6);
-
-        assertThatCode(() -> submitWithCaptcha("123456")).doesNotThrowAnyException();
-        verify(captchas).verifyAndConsume("cap1", "AB3KD");
-        assertThat(store.get()).isNull();
-    }
-
-    @Test
-    void afterSixWrongAttemptsWrongCodeWithValidCaptchaCountsAndAsksForCaptchaAgain() {
-        seedValid("123456", 6);
-
-        assertThatThrownBy(() -> submitWithCaptcha("000000"))
-                .satisfies(t -> assertApi(t, HttpStatus.BAD_REQUEST, "CAPTCHA_REQUIRED"));
-        assertThat(store.get().getAttempts()).isEqualTo(7);
-    }
-
-    @Test
-    void tenthWrongAttemptCancelsTheCodeEvenWithCaptcha() {
-        seedValid("123456", 9);
-
-        assertThatThrownBy(() -> submitWithCaptcha("000000"))
                 .satisfies(t -> assertApi(t, HttpStatus.BAD_REQUEST, "OTP_TOO_MANY_ATTEMPTS"));
         assertThat(store.get()).isNull();
-        assertThatThrownBy(() -> submitWithCaptcha("123456"))
+
+        assertThatThrownBy(() -> submit("123456"))
                 .satisfies(t -> assertApi(t, HttpStatus.BAD_REQUEST, "INVALID_OTP"));
     }
 
     @Test
-    void correctCodeOnTheSixthAttemptNeedsNoCaptcha() {
-        seedValid("123456", 5);
+    void correctCodeOnTheFifthAttemptIsStillAccepted() {
+        seedValid("123456", 4);
 
         assertThatCode(() -> submit("123456")).doesNotThrowAnyException();
         assertThat(store.get()).isNull();
-        verifyNoInteractions(captchas);
     }
 
     @Test
-    void correctCodeBeyondTheTotalAttemptLimitIsRejected() {
-        // Hai request song song: request thu 11 khong duoc nhan du dung ma va du captcha.
-        seedValid("123456", 10);
+    void correctCodeBeyondTheAttemptLimitIsRejected() {
+        // Hai request song song: request thu 6 khong duoc nhan du dung ma.
+        seedValid("123456", 5);
 
-        assertThatThrownBy(() -> submitWithCaptcha("123456"))
+        assertThatThrownBy(() -> submit("123456"))
                 .satisfies(t -> assertApi(t, HttpStatus.BAD_REQUEST, "OTP_TOO_MANY_ATTEMPTS"));
         assertThat(store.get()).isNull();
     }
@@ -277,7 +214,7 @@ class OtpServiceTest {
 
     @Test
     void secondRequestWithinSixtySecondsGets429() {
-        OtpService real = new OtpService(mongo, encoder, email, new RateLimiter(true), captchas);
+        OtpService real = new OtpService(mongo, encoder, email, new RateLimiter(true));
 
         real.throttle(OtpPurpose.RESET_PASSWORD, ADDRESS);
 

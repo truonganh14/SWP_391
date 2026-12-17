@@ -1,6 +1,5 @@
 package com.dineaura.auth.otp;
 
-import com.dineaura.auth.captcha.CaptchaService;
 import com.dineaura.common.ApiException;
 import com.dineaura.mail.EmailService;
 import com.dineaura.ratelimit.RateLimiter;
@@ -24,10 +23,7 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 @RequiredArgsConstructor
 public class OtpService {
     static final Duration TTL = Duration.ofMinutes(10);
-    /** So lan nhap sai duoc phep truoc khi bat buoc giai captcha (tu lan thu 7 tro di). */
-    static final int FREE_ATTEMPTS = 6;
-    /** Tong so lan thu toi da cua 1 ma (ke ca khi co captcha); vuot thi huy ma, phai xin ma moi. */
-    static final int MAX_ATTEMPTS = 10;
+    static final int MAX_ATTEMPTS = 5;
     static final Duration RESEND_COOLDOWN = Duration.ofSeconds(60);
     static final int MAX_SENDS_PER_HOUR = 5;
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -36,7 +32,6 @@ public class OtpService {
     private final PasswordEncoder passwordEncoder;
     private final EmailService email;
     private final RateLimiter rateLimiter;
-    private final CaptchaService captchas;
 
     /** Chong gui don dap cho 1 email: cach nhau toi thieu 60 giay va toi da 5 lan / gio. */
     public void throttle(OtpPurpose purpose, String address) {
@@ -62,46 +57,28 @@ public class OtpService {
     }
 
     /**
-     * Dung thi huy ma, sai thi nem 400. {@value #FREE_ATTEMPTS} lan dau nhap sai khong can captcha; lan sai thu
-     * {@value #FREE_ATTEMPTS} tra CAPTCHA_REQUIRED, tu do moi lan thu deu phai kem captcha (dung 1 lan). Tong cong toi
-     * da {@value #MAX_ATTEMPTS} lan roi huy ma (OTP_TOO_MANY_ATTEMPTS). So lan thu duoc tang NGUYEN TU co dieu kien
-     * (attempts < gioi han) nen gui song song cung khong vuot gioi han; thieu / sai captcha khong ton lan thu cua OTP.
+     * Dung thi huy ma, sai thi nem 400. So lan thu duoc tang NGUYEN TU truoc khi so sanh, nen gui song song
+     * cung khong vuot qua MAX_ATTEMPTS lan.
      */
-    public void verifyAndConsume(String address, OtpPurpose purpose, String code, String captchaId, String captchaAnswer) {
-        var byKey = where("email").is(address).and("purpose").is(purpose);
-        var options = FindAndModifyOptions.options().returnNew(true);
-        Otp otp = mongo.findAndModify(query(where("email").is(address).and("purpose").is(purpose)
-                .and("attempts").lt(FREE_ATTEMPTS)), new Update().inc("attempts", 1), options, Otp.class);
-        if (otp == null) {
-            if (!mongo.exists(query(byKey), Otp.class)) throw invalid();
-            captchas.verifyAndConsume(captchaId, captchaAnswer);
-            otp = mongo.findAndModify(query(where("email").is(address).and("purpose").is(purpose)
-                    .and("attempts").lt(MAX_ATTEMPTS)), new Update().inc("attempts", 1), options, Otp.class);
-            if (otp == null) {
-                mongo.remove(query(byKey), Otp.class);
-                throw tooMany();
-            }
-        }
+    public void verifyAndConsume(String address, OtpPurpose purpose, String code) {
+        var byKey = query(where("email").is(address).and("purpose").is(purpose));
+        Otp otp = mongo.findAndModify(byKey, new Update().inc("attempts", 1),
+                FindAndModifyOptions.options().returnNew(true), Otp.class);
+        if (otp == null) throw invalid();
         if (otp.getExpiresAt() == null || otp.getExpiresAt().isBefore(Instant.now())) {
-            mongo.remove(query(byKey), Otp.class);
+            mongo.remove(byKey, Otp.class);
             throw ApiException.badRequest("OTP_EXPIRED", "Ma OTP da het han. Hay yeu cau ma moi.");
         }
-        if (code != null && passwordEncoder.matches(code.trim(), otp.getCodeHash())) {
-            mongo.remove(query(byKey), Otp.class);
+        boolean correct = code != null && passwordEncoder.matches(code.trim(), otp.getCodeHash());
+        if (correct && otp.getAttempts() <= MAX_ATTEMPTS) {
+            mongo.remove(byKey, Otp.class);
             return;
         }
         if (otp.getAttempts() >= MAX_ATTEMPTS) {
-            mongo.remove(query(byKey), Otp.class);
-            throw tooMany();
-        }
-        if (otp.getAttempts() >= FREE_ATTEMPTS) {
-            throw ApiException.badRequest("CAPTCHA_REQUIRED", "Nhap sai qua nhieu lan. Hay giai captcha roi nhap lai.");
+            mongo.remove(byKey, Otp.class);
+            throw ApiException.badRequest("OTP_TOO_MANY_ATTEMPTS", "Nhap sai qua nhieu lan. Hay yeu cau ma moi.");
         }
         throw invalid();
-    }
-
-    private static ApiException tooMany() {
-        return ApiException.badRequest("OTP_TOO_MANY_ATTEMPTS", "Nhap sai qua nhieu lan. Hay yeu cau ma moi.");
     }
 
     private void ensureIndexes() {

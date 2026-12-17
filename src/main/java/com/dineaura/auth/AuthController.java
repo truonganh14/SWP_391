@@ -1,6 +1,5 @@
 package com.dineaura.auth;
 
-import com.dineaura.auth.captcha.CaptchaService;
 import com.dineaura.auth.dto.AuthRequests;
 import com.dineaura.common.ApiException;
 import com.dineaura.common.ApiResponse;
@@ -15,7 +14,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -30,7 +28,6 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class AuthController {
     private final AuthService auth;
-    private final CaptchaService captcha;
     private final JwtService jwtService;
 
     @Operation(summary = "Dang ky chu nha hang, gui OTP xac thuc email")
@@ -46,14 +43,7 @@ public class AuthController {
     @RateLimit(limit = 20, windowSeconds = 600)
     @PostMapping("/auth/verify-email")
     public ResponseEntity<Map<String, Object>> verifyEmail(@Valid @RequestBody AuthRequests.VerifyEmail req) {
-        return ApiResponse.ok(auth.verifyEmail(req.email(), req.otp(), req.captchaId(), req.captchaAnswer()), "Xac thuc email thanh cong.");
-    }
-
-    @Operation(summary = "Lay captcha moi", description = "Dung khi API OTP tra CAPTCHA_REQUIRED. Anh PNG (data URL), dung 1 lan, het han sau 2 phut.")
-    @RateLimit(limit = 30, windowSeconds = 300)
-    @GetMapping("/auth/captcha")
-    public ResponseEntity<Map<String, Object>> captcha() {
-        return ApiResponse.ok(captcha.generate());
+        return ApiResponse.ok(auth.verifyEmail(req.email(), req.otp()), "Xac thuc email thanh cong.");
     }
 
     @Operation(summary = "Gui lai OTP xac thuc email")
@@ -106,7 +96,7 @@ public class AuthController {
     @RateLimit(limit = 20, windowSeconds = 600)
     @PostMapping("/auth/reset-password")
     public ResponseEntity<Map<String, Object>> reset(@Valid @RequestBody AuthRequests.ResetPassword req) {
-        auth.resetPassword(req.email(), req.otp(), req.newPassword(), req.captchaId(), req.captchaAnswer());
+        auth.resetPassword(req.email(), req.otp(), req.newPassword());
         return ApiResponse.message("Dat lai mat khau thanh cong. Hay dang nhap lai.");
     }
 

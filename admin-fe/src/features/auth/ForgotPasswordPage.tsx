@@ -4,7 +4,6 @@ import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { apiJson, AuthError } from "@/shared/auth";
 import { passwordHint, passwordProblem, useCooldown } from "./authForm";
-import { CaptchaField, useCaptcha } from "./CaptchaField";
 
 /** Buoc 1: nhap email de nhan OTP. Buoc 2: nhap OTP + mat khau moi. */
 export default function ForgotPasswordPage() {
@@ -14,7 +13,6 @@ export default function ForgotPasswordPage() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [cooldown, startCooldown] = useCooldown();
-  const captcha = useCaptcha();
 
   useLayoutEffect(() => { document.title = "Quên mật khẩu | DineAura"; }, []);
 
@@ -25,9 +23,6 @@ export default function ForgotPasswordPage() {
       await action();
     } catch (failure) {
       setError(failure instanceof AuthError ? failure.message : "Không thể kết nối máy chủ.");
-      const code = failure instanceof AuthError ? failure.code : undefined;
-      if (code === "OTP_TOO_MANY_ATTEMPTS" || code === "OTP_EXPIRED") captcha.reset();
-      else if (captcha.challenge || code === "CAPTCHA_REQUIRED") void captcha.load();
     } finally {
       setBusy(false);
     }
@@ -36,7 +31,6 @@ export default function ForgotPasswordPage() {
   const requestOtp = () => run(async () => {
     await apiJson("/auth/forgot-password", undefined, { body: { email } });
     setSent(true);
-    captcha.reset();
     startCooldown();
   });
 
@@ -49,9 +43,7 @@ export default function ForgotPasswordPage() {
     if (problem) { setError(problem); return; }
     void run(async () => {
       await apiJson("/auth/reset-password", undefined,
-        { body: { email, otp: String(values.get("otp")).trim(), newPassword,
-          captchaId: captcha.challenge?.captchaId,
-          captchaAnswer: captcha.challenge ? String(values.get("captcha") ?? "").trim() : undefined } });
+        { body: { email, otp: String(values.get("otp")).trim(), newPassword } });
       navigate("/login", { replace: true, state: { notice: "Đặt lại mật khẩu thành công. Hãy đăng nhập bằng mật khẩu mới." } });
     });
   }
@@ -72,7 +64,6 @@ export default function ForgotPasswordPage() {
           <label>Mật khẩu mới<input name="newPassword" type="password" required autoComplete="new-password" /></label>
           <label>Nhập lại mật khẩu mới<input name="confirm" type="password" required autoComplete="new-password" /></label>
           <p className="panel-note">{passwordHint}</p>
-          {captcha.challenge && <CaptchaField challenge={captcha.challenge} loading={captcha.loading} onRefresh={() => void captcha.load()} />}
         </>}
         {error && <p className="login-error" role="alert">{error}</p>}
         <button className="button primary" type="submit" disabled={busy}>

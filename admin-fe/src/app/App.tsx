@@ -19,7 +19,6 @@ import AdminDashboardPage from "@/features/admin/AdminDashboardPage";
 import AdminRestaurantsPage from "@/features/admin/AdminRestaurantsPage";
 import AdminUsersPage from "@/features/admin/AdminUsersPage";
 import AdminPlansPage from "@/features/admin/AdminPlansPage";
-import AdminTransactionsPage from "@/features/admin/AdminTransactionsPage";
 import CreateRestaurantPage from "@/features/restaurant/CreateRestaurantPage";
 import BranchManagementPage from "@/features/branches/BranchManagementPage";
 import BranchMenuPage from "@/features/menu/BranchMenuPage";
@@ -553,8 +552,6 @@ export default function App() {
             <AdminRestaurantsPage token={t} onExpired={expired} onNotice={setNotice} />)} />
           <Route path="/admin/users" element={adminOnly((t) =>
             <AdminUsersPage token={t} currentUserId={session!.profile.id} onExpired={expired} onNotice={setNotice} />)} />
-          <Route path="/admin/transactions" element={adminOnly((t) =>
-            <AdminTransactionsPage token={t} onExpired={expired} onNotice={setNotice} />)} />
           <Route path="/admin/plans" element={adminOnly((t) => <AdminPlansPage token={t} onExpired={expired} onNotice={setNotice} />)} />
           <Route path="/change-password" element={changePassword()} />
           <Route path="/dashboard" element={ownerDashboard(false)} />

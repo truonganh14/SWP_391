@@ -241,9 +241,9 @@ class AuthServiceTest {
 
     @Test
     void resetPasswordConsumesTheOtpRevokesTokensAndUnlocksTheAccount() {
-        service.resetPassword("  Owner@DineAura.vn ", "123456", "NewPassword2", "cap1", "AB3KD");
+        service.resetPassword("  Owner@DineAura.vn ", "123456", "NewPassword2");
 
-        verify(otp).verifyAndConsume(EMAIL, OtpPurpose.RESET_PASSWORD, "123456", "cap1", "AB3KD");
+        verify(otp).verifyAndConsume(EMAIL, OtpPurpose.RESET_PASSWORD, "123456");
         ArgumentCaptor<UpdateDefinition> update = ArgumentCaptor.forClass(UpdateDefinition.class);
         verify(mongo).updateFirst(any(Query.class), update.capture(), eq(User.class));
         Document body = ((Update) update.getValue()).getUpdateObject();
@@ -257,7 +257,7 @@ class AuthServiceTest {
     void resetPasswordIsRefusedForABannedAccount() {
         user.setStatus(User.STATUS_BANNED);
 
-        assertThatThrownBy(() -> service.resetPassword(EMAIL, "123456", "NewPassword2", null, null))
+        assertThatThrownBy(() -> service.resetPassword(EMAIL, "123456", "NewPassword2"))
                 .satisfies(t -> assertApi(t, HttpStatus.FORBIDDEN, "ACCOUNT_BANNED"));
         verify(mongo, never()).updateFirst(any(Query.class), any(UpdateDefinition.class), eq(User.class));
     }

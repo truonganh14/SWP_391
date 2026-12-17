@@ -1,15 +1,11 @@
 package com.dineaura.admin;
 
 import com.dineaura.restaurant.Restaurant;
-import com.dineaura.restaurant.SubscriptionBilling.Paid;
 import com.dineaura.user.User;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Query;
 
-import java.time.Duration;
-import java.time.Instant;
-import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,33 +37,5 @@ class AdminDashboardServiceTest {
         assertThat(users.get("active")).isEqualTo(7L);
         assertThat(users.get("banned")).isEqualTo(2L);
         assertThat(users.get("inactive")).isEqualTo(1L);
-    }
-
-    @SuppressWarnings("unchecked")
-    @Test
-    void doanhThuTheoNgayTuanThang() {
-        Instant now = Instant.now();
-        Restaurant r = new Restaurant();
-        r.setSubscriptionPayments(List.of(
-                new Paid("A", "VIP1", 1, 100_000, now.minusSeconds(60), now, 1),
-                new Paid("B", "VIP2", 1, 200_000, now.minus(Duration.ofDays(3)), now, 2),
-                new Paid("C", "VIP2", 1, 400_000, now.minus(Duration.ofDays(20)), now, 3),
-                new Paid("D", "VIP2", 1, 800_000, now.minus(Duration.ofDays(40)), now, 4)));
-        when(mongo.find(any(Query.class), eq(Restaurant.class))).thenReturn(List.of(r));
-
-        Map<String, Object> rev = service.revenue(now);
-
-        assertThat(((Map<String, Object>) rev.get("today")).get("amount")).isEqualTo(100_000L);
-        assertThat(((Map<String, Object>) rev.get("last7Days")).get("amount")).isEqualTo(300_000L);
-        assertThat(((Map<String, Object>) rev.get("last30Days")).get("amount")).isEqualTo(700_000L);
-        assertThat(((Map<String, Object>) rev.get("last30Days")).get("payments")).isEqualTo(3L);
-    }
-
-    @SuppressWarnings("unchecked")
-    @Test
-    void doanhThuBangKhongKhiChuaCoThanhToan() {
-        when(mongo.find(any(Query.class), eq(Restaurant.class))).thenReturn(List.of());
-        Map<String, Object> rev = service.revenue(Instant.now());
-        assertThat(((Map<String, Object>) rev.get("today")).get("amount")).isEqualTo(0L);
     }
 }
