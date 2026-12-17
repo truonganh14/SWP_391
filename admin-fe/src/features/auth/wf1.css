@@ -82,3 +82,8 @@
   .wf1-columns { grid-template-columns: 1fr; }
   .wf1-checks, .wf1-two { grid-template-columns: 1fr; }
 }
+
+.captcha-field { display: grid; gap: 8px; }
+.captcha-row { display: flex; align-items: center; gap: 10px; }
+.captcha-row img { border: 1px solid var(--border); border-radius: 8px; background: #f7f3ee; }
+.captcha-input { letter-spacing: .3em; text-transform: uppercase; font-size: 18px; }

@@ -111,6 +111,8 @@ const authMessages: Record<string, (server: string) => string> = {
   EMAIL_EXISTS: () => "Email này đã được sử dụng.",
   EMAIL_NOT_VERIFIED: () => "Email đã đăng ký nhưng chưa xác thực. Mã OTP mới đã được gửi tới email này.",
   INVALID_OTP: () => "Mã OTP không đúng.",
+  CAPTCHA_REQUIRED: () => "Bạn đã nhập sai OTP nhiều lần. Hãy nhập mã captcha trong ảnh rồi thử lại.",
+  CAPTCHA_INVALID: () => "Captcha không đúng hoặc đã hết hạn. Hãy nhập captcha mới.",
   OTP_EXPIRED: () => "Mã OTP đã hết hạn. Hãy yêu cầu mã mới.",
   OTP_TOO_MANY_ATTEMPTS: () => "Nhập sai quá nhiều lần. Hãy yêu cầu mã mới.",
   OTP_RESEND_TOO_SOON: (m) => "Bạn vừa yêu cầu mã OTP." + count(m, /sau (\d+) giay/, " Thử lại sau {n} giây."),
