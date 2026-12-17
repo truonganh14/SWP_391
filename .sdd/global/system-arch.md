@@ -493,4 +493,4 @@ Mỗi WF ký thêm ở mục 5 trong spec của mình.
 
 ## Phụ lục B. Tài liệu chi tiết liên quan
 
-`.sdd/global/constitution.md`, `AGENTS.md`, `CLAUDE.md`, `docs/WF4-luong-code.md` (nút nào gọi code nào của WF4), `docs/WF3-thanh-toan.md` (phần thanh toán của WF3, trước là `docs/WF5.md`), `.sdd/specs/wf5-inventory/SPEC.md` (dữ liệu và API dự kiến của kho), `docs/TENANT_ISOLATION.md`, `docs/REALTIME_TABLE_STATUS_API.md`, `docs/BRANCH_API.md`, `docs/BRANCH_STAFF_API.md`, `docs/ROOM_TABLE_API.md`, `docs/RESTAURANT_API.md`, `docs/DEFAULT_BANK_ACCOUNT_API.md`, `docs/BRANCH_BANK_ACCOUNT_API.md`, `docs/TABLE_QR_CODE.md`.
+`.sdd/global/constitution.md`, `AGENTS.md`, `CLAUDE.md`, `docs/WF4-luong-code.md` (nút nào gọi code nào của WF4), `docs/WF3-thanh-toan.md` (phần thanh toán của WF3, trước là `docs/WF5.md`), `.sdd/specs/wf5-inventory/SPEC.md` (dữ liệu và API dự kiến của kho), `docs/TENANT_ISOLATION.md`, `docs/REALTIME_TABLE_STATUS_API.md`, `docs/BRANCH_API.md`, `docs/BRANCH_STAFF_API.md`, `docs/ROOM_TABLE_API.md`, `docs/RESTAURANT_API.md`, `docs/DEFAULT_BANK_ACCOUNT_API.md`, `docs/BRANCH_BANK_ACCOUNT_API.md`, `docs/TABLE_QR.md`.

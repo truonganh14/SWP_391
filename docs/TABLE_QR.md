@@ -1,5 +1,7 @@
 # DineAura · Quản Lý, Tải Xuống và In Mã QR Theo Bàn (WF2-09 / WF2-11)
 
+> Gộp từ `TABLE_QR_PRINTING.md` (bản đầy đủ) và `TABLE_QR_CODE.md` (bản ID12). Phần chỉ có ở bản ID12 nằm ở mục 16.
+
 ## 1. Tổng quan QR Management
 
 Chức năng quản lý và in mã QR cho bàn trong **Admin Frontend (`admin-fe/`)** cho phép quản trị viên xem, sao chép đường link gọi món, tải mã QR ở định dạng ảnh vector/raster (**PNG** & **SVG**), tùy chỉnh bố cục bản in và in mã QR cho:
@@ -230,3 +232,29 @@ Kết quả kiểm thử thực tế đã chạy trên nhánh `feature/wf2-resta
 5. **In toàn bộ QR chi nhánh:**
    - Nhấn **"In toàn bộ QR chi nhánh"** trên thanh công cụ.
    - Kiểm tra số bàn hợp lệ / số QR sẵn sàng, chọn theo từng khu vực hoặc từng bàn, điều chỉnh bố cục bản in và nhấn **"In toàn bộ mã đã chọn"** (chọn máy in hoặc **Save as PDF** trong hộp thoại trình duyệt).
+
+---
+
+## 16. Luồng phía khách, giới hạn và kiểm thử tích hợp (từ bản ID12)
+
+### Khách mở QR
+
+| Bước | API hoặc route | Mục đích |
+| --- | --- | --- |
+| Khách mở QR | `/` trên Customer Frontend WF4 | Nhận bốn ID từ query string |
+| WF4 tải thông tin | `GET /api/customer/restaurants/{restaurantId}/{branchId}?tableId=` | Tải nhà hàng, chi nhánh và tên bàn, tên phòng của khách |
+| Khách nhập tên | `POST /api/customer/auth/{restaurantId}/{branchId}/{tableId}` với `{ "name": "…" }` | Backend WF4 mở hoặc lấy phiên đang hoạt động của bàn, tạo Guest và cấp guest token |
+
+Admin không cấp guest token và không tạo phiên. Xem và in QR không gửi POST hay ghi MongoDB.
+
+### Giới hạn của hợp đồng hiện tại
+
+- `roomId` chỉ hỗ trợ định tuyến giao diện. WF4 khôi phục phòng từ danh sách bàn khi bàn đã chuyển khu vực. Việc xác minh lại toàn bộ chuỗi gồm Room và dấu xoá mềm từ phía public thuộc WF4.
+- Không có mã công khai độc lập, hạn dùng, phát hành lại hay thu hồi từng mã. Mã giấy đã in dùng lại được nếu bàn được kích hoạt lại. Nếu cần hết hạn hoặc thu hồi, phải duyệt hợp đồng WF4 mới: định danh ngẫu nhiên do server lưu, resolver công khai chỉ trả thông tin định tuyến tối thiểu, thu hồi phía server và xác minh lại quan hệ trước khi mở phiên.
+- Trạng thái giữ bàn không ảnh hưởng việc in. Bộ lọc, tìm kiếm trên màn phòng/bàn chỉ ảnh hưởng danh sách hiển thị; in hàng loạt lấy toàn bộ bàn đủ điều kiện.
+
+### Kiểm thử tích hợp
+
+- `RoomTableIntegrationTest` kiểm tra dấu xoá mềm với MongoDB tạm, xác minh bàn của tenant khác không truy cập được và thao tác tạo bàn không ghi cờ từ request.
+- `admin-fe/browser-tests/room-table-flow.mjs` chạy với Admin, Spring Boot và MongoDB thử nghiệm. Đặt `DINEAURA_TEST_BACKEND`, `DINEAURA_TEST_FRONTEND` và `DINEAURA_TEST_CUSTOMER_BASE` (khớp `VITE_CUSTOMER_BASE_URL`). Dùng `DINEAURA_CHROMIUM` nếu không dùng browser do Playwright cài.
+- Đặt thêm `DINEAURA_TEST_WF4_BACKEND` để kiểm tra mở QR, hiển thị đúng bàn, tạo hoặc dùng lại GuestSession và từ chối chi nhánh của nhà hàng khác. Hai backend thử nghiệm phải dùng chung một MongoDB tạm; bài test tạo dữ liệu thật trong database đó.
