@@ -442,7 +442,7 @@ Chi tiết ở `TASKS.md` của từng WF và [`.sdd/reviews/`](../reviews/READM
 
 Một thay đổi được coi là **xong** khi đủ cả 4 lớp:
 
-1. **Tự động:** `./mvnw test` qua hết với biến `DINEAURA_TEST_MONGOD` trỏ tới `mongod` (đo ngày 2026-12-18 trên nhánh `docs/spec-kit`: **327/327**; thiếu biến thì test tích hợp bị bỏ qua); `admin-fe`: `npm test` (cùng ngày: **124/124**) và `npm run build`; `customer-fe`: `npm run lint` và `npm run build`.
+1. **Tự động:** `./mvnw test` qua hết với biến `DINEAURA_TEST_MONGOD` trỏ tới `mongod` (đo ngày 2026-12-18 trên `main` `aa5f1ff`: **330/330**; thiếu biến thì test tích hợp bị bỏ qua); `admin-fe`: `npm test` (cùng ngày: **130/130**) và `npm run build`; `customer-fe`: `npm run lint` và `npm run build`.
 2. **Theo spec:** mỗi yêu cầu `BR` bị chạm tới có code tương ứng; thêm luật mới thì **thêm test** và thêm dòng vào mục Truy vết của spec WF; không có code cho tính năng ở mục 2.2.
 3. **Theo constitution:** không vi phạm luật ở `.sdd/global/constitution.md` (không secret, có kiểm quyền, có lọc tenant).
 4. **Nghiệm thu:** chạy tay tiêu chí ✋ liên quan ở mục Nghiệm thu của spec WF; PR có mô tả, không xung đột với `main`, được ít nhất một thành viên khác xem.

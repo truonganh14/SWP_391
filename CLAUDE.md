@@ -13,7 +13,7 @@
 | Việc | Lệnh |
 |---|---|
 | Chạy backend khi dev | `$env:SPRING_PROFILES_ACTIVE='dev'; ./mvnw spring-boot:run` |
-| Test backend | `$env:DINEAURA_TEST_MONGOD='<đường dẫn mongod.exe>'; ./mvnw test`. **Thiếu biến này thì các test tích hợp bị bỏ qua**, số test sẽ thấp hơn 327 |
+| Test backend | `$env:DINEAURA_TEST_MONGOD='<đường dẫn mongod.exe>'; ./mvnw test`. **Thiếu biến này thì các test tích hợp bị bỏ qua**, số test sẽ thấp hơn 330 |
 | admin-fe | `cd admin-fe; npm run dev` · `npm test` · `npm run build` |
 | customer-fe | `cd customer-fe; npm run dev` · `npm run lint` · `npm run build` |
 | Quét QR bằng điện thoại khi dev | `powershell -ExecutionPolicy Bypass -File scripts\qr-tunnel.ps1` |

@@ -332,7 +332,7 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf3-menu-payment/SPEC.md)
 - **AC4-2** (BR4-6, BR4-7): **Given** món `confirmed`, **When** bếp đặt thẳng `ready`, **Then** bị từ chối; đặt `cooking` thì được.
 
 <details>
-<summary>Toàn bộ 25 luật của WF4 Gọi món, bếp</summary>
+<summary>Toàn bộ 26 luật của WF4 Gọi món, bếp</summary>
 
 - **BR4-1 [E]:** WHEN khách nhập tên ở bàn chưa có phiên mở, THE hệ thống SHALL mở phiên bàn mới và cấp `guestToken` hạn **12 giờ**; nếu bàn đã có phiên mở thì cho khách vào phiên đó. Lúc này bàn mới được giữ (`UNAVAILABLE`), chưa phải `OCCUPIED` (BR2-10).
 - **BR4-24 [E]:** WHEN khách đặt đơn đầu tiên của phiên, THE hệ thống SHALL đánh dấu phiên `hasOrder = true` và chuyển bàn sang `OCCUPIED`.
@@ -358,12 +358,13 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf3-menu-payment/SPEC.md)
 - **BR4-14 [U]:** THE hệ thống SHALL phát mọi sự kiện đơn hàng qua **một chỗ duy nhất** là `OrderEvents.send`, trừ `order:paid` do `PaymentLifecycleService` (WF3) phát sau khi thanh toán ([system-arch mục 9.1](../../.sdd/global/system-arch.md)).
 - **BR4-15 [X]:** IF một phiên gọi nhân viên lần nữa trong vòng **60 giây**, THEN THE hệ thống SHALL từ chối (429). Loại yêu cầu hợp lệ: `WET_TISSUES`, `REFILL_WATER`, `GENERAL_ASSISTANCE`, `CASH_PAYMENT`.
 - **BR4-16 [E]:** WHEN khách gọi nhân viên, THE hệ thống SHALL tạo thông báo và phát `staff:call` tới Staff của chi nhánh và Owner.
+- **BR4-26 [E]:** WHEN admin-fe của Staff nhận `staff:call`, THE giao diện SHALL rung chuông và hiện thông báo gồm tên bàn, loại yêu cầu, ghi chú và giờ gọi ở **mọi trang**, giữ tới khi Staff bấm "Đã xử lý". Yêu cầu `CASH_PAYMENT` có thêm nút mở trang Thanh Toán. Cùng bàn gọi lại cùng yêu cầu thì cập nhật giờ, không thêm dòng.
 - **BR4-17 [X]:** IF khách dùng `guestToken` của phiên khác hoặc đã hết hạn, THEN THE hệ thống SHALL trả 401 và không trả dữ liệu đơn.
 
 </details>
 
 <details>
-<summary>9 tiêu chí nghiệm thu</summary>
+<summary>10 tiêu chí nghiệm thu</summary>
 
 - **AC4-1** (BR4-4) ✋: **Given** hai điện thoại cùng bàn, **When** máy 1 thêm món, **Then** giỏ máy 2 cập nhật trong 2 giây.
 - **AC4-2** (BR4-6, BR4-7): **Given** món `confirmed`, **When** bếp đặt thẳng `ready`, **Then** bị từ chối; đặt `cooking` thì được.
@@ -374,6 +375,7 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf3-menu-payment/SPEC.md)
 - **AC4-8** (BR4-21): **Given** món đang `ready`, **When** khách bấm "Đã nhận", **Then** nhận `ITEM_NOT_SERVED`; khi món `served` thì được và trạng thái vẫn là `served`.
 - **AC4-6** (BR4-15): **Given** khách vừa gọi nhân viên, **When** gọi lần nữa sau 30 giây, **Then** nhận 429.
 - **AC4-9** (BR4-1, BR4-24): **Given** bàn trống, **When** nhiều khách cùng quét QR và nhập tên, **Then** mọi khách vào cùng một phiên, bàn ở `UNAVAILABLE`; **When** có đơn đầu tiên, **Then** bàn chuyển `OCCUPIED`.
+- **AC4-10** (BR4-16, BR4-26): **Given** Staff đang mở admin-fe ở trang bất kỳ, **When** khách chọn trả tiền mặt và bấm "Gọi nhân viên", **Then** màn Staff hiện tên bàn, yêu cầu tiền mặt và nút mở trang Thanh Toán; bấm "Đã xử lý" thì thông báo mất.
 
 </details>
 
@@ -421,6 +423,7 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf4-ordering/SPEC.md)
 | Nấu 2 phần phở, mỗi phần 80 g | Trừ đúng 160 g, bấm hai lần vẫn 160 g | BR5-9, BR5-10 |
 | Bò còn 100 g, nấu 1 phần | Còn 20 g, không đủ một phần, món tự báo hết | BR5-13 |
 | Kiểm kê lệch 800.000đ trên 10.000.000đ | Lệch 8%, quá 5%, chờ Owner duyệt | BR5-20 |
+| Còn 9 kg, lập phiếu chuyển 10 kg sang chi nhánh khác | Từ chối cả phiếu, tồn vẫn 9 kg; chuyển đúng 9 kg thì được | BR5-21 |
 
 **Viết trong spec như sau:**
 
@@ -447,10 +450,10 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf4-ordering/SPEC.md)
 - **BR5-15 [U]:** THE thay đổi định lượng SHALL chỉ áp dụng cho các lần trừ kho sau thời điểm lưu.
 - **BR5-16 [E]:** WHEN tồn xuống dưới `minStock`, THE hệ thống SHALL gửi một thông báo cho Manager của chi nhánh và Owner; không gửi lại cho tới khi tồn lên lại trên ngưỡng.
 - **BR5-17 [X]:** IF ghi hủy hàng không có lý do hoặc `quantity` ≤ 0, THEN THE hệ thống SHALL từ chối với `400`; hợp lệ thì ghi `WASTE`.
-- **BR5-18 [U]:** THE báo cáo hao hụt SHALL tính cả món bị huỷ sau khi đã `cooking` (nguyên liệu đã trừ ở BR5-9, tồn không đổi thêm). Hiện WF4 không cho huỷ món đã `cooking` (BR4-9), nên luật này chỉ có tác dụng nếu sau này mở quyền huỷ.
-- **BR5-19 [E]:** WHEN gửi kiểm kê, THE hệ thống SHALL ghi `ADJUST` = số đếm − tồn sổ tại `startedAt` cộng các dòng sổ phát sinh sau `startedAt`.
+- **BR5-18 [U]:** THE báo cáo hao hụt SHALL tính cả món bị huỷ sau khi đã `cooking` (nguyên liệu đã trừ ở BR5-9, tồn không đổi thêm).
+- **BR5-19 [E]:** WHEN gửi kiểm kê, THE hệ thống SHALL cộng `ADJUST` = số đếm − tồn sổ tại `startedAt` vào tồn hiện tại để giữ các phát sinh sau thời điểm mở phiếu. Trên giao diện và Excel, ô trống dùng số sổ lúc mở phiếu, còn 0 là số đếm thực tế. Nếu sổ âm, người dùng phải nhập số đếm không âm.
 - **BR5-20 [X]:** IF tổng giá trị chênh lệch kiểm kê vượt 5% giá trị tồn sổ, THEN THE hệ thống SHALL chuyển phiếu sang `PENDING_APPROVAL`, trả `STOCK_COUNT_NEEDS_APPROVAL`, và chỉ ghi `ADJUST` khi OWNER duyệt.
-- **BR5-21 [E]:** WHEN tạo phiếu chuyển kho, THE hệ thống SHALL ghi `TRANSFER_OUT` ở chi nhánh gửi; WHEN chi nhánh nhận xác nhận, THE hệ thống SHALL ghi `TRANSFER_IN` theo số thực nhận và ghi phần thiếu là `WASTE` ở chi nhánh gửi.
+- **BR5-21 [E]:** WHEN chọn nguyên liệu chuyển, THE hệ thống SHALL hiển thị số dư chi nhánh gửi theo đơn vị gốc. Khi gửi, kiểm tra lại từng dòng, từ chối toàn bộ phiếu với `INVALID_FIELDS` nếu lượng gửi không dương hoặc vượt tồn hiện tại. Phiếu hợp lệ ghi `TRANSFER_OUT` ở chi nhánh gửi. Khi nhận, ghi `TRANSFER_IN` theo số thực nhận và ghi phần thiếu là `WASTE` ở chi nhánh gửi.
 - **BR5-22 [X]:** IF nhận hoặc huỷ phiếu chuyển không ở `IN_TRANSIT`, hoặc hai chi nhánh khác nhà hàng, THEN THE hệ thống SHALL trả `TRANSFER_NOT_IN_TRANSIT` / 404.
 - **BR5-23 [E]:** WHEN có thao tác ghi kho thành công, THE hệ thống SHALL ghi `audit_logs` của chi nhánh với người làm và giá trị trước/sau.
 - **BR5-24 [U]:** THE báo cáo kho SHALL cho tồn đầu kỳ, nhập, xuất (`CONSUME`), hao hụt (`WASTE`), điều chỉnh và tồn cuối kỳ theo khoảng ngày và múi giờ nhà hàng.

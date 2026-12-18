@@ -128,12 +128,12 @@ Tạo sẵn nhà hàng, món, nhân viên và tài khoản ngân hàng để kh�
 
 ## 7. Kết quả và hạn chế (1 phút)
 
-Đo ngày 2026-12-18 trên nhánh `docs/spec-kit`. **Chạy lại trước hôm bảo vệ và thay số mới.**
+Đo ngày 2026-12-18 trên `main` `aa5f1ff`. **Chạy lại trước hôm bảo vệ và thay số mới.**
 
 | Phần | Kết quả |
 |---|---|
-| Backend | 327/327 test qua |
-| admin-fe | 124/124 test qua |
+| Backend | 330/330 test qua |
+| admin-fe | 130/130 test qua |
 
 > "Khi so code với spec, nhóm em tìm ra lỗi thật: hai khách quét QR cùng lúc có thể mở hai phiên bàn. Nhóm sửa code theo spec và viết test: test rớt trên code cũ, qua trên code mới. Những điểm chưa chốt được ghi rõ ở phần Convergence, nhóm em không giấu."
 

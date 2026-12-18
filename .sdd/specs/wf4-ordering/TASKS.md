@@ -23,3 +23,4 @@ Việc còn lệch sau khi so code với spec và plan (`/speckit-converge`, 202
 
 - [ ] T408 Chốt câu chữ BR4-5 theo quyết định về việc tự thử lại theo BR4-5 (`partial`: làm một phần)
 - [ ] T409 Bổ sung phòng tắt và mã `ROOM_INACTIVE` vào BR4-2 nếu đồng ý theo BR4-2 (`partial`: làm một phần)
+- [x] T410 Hiện thông báo khách gọi trên admin-fe của Staff, test trong `admin-fe/tests/staffCall.test.mjs` theo BR4-26 (`missing`: thiếu)
