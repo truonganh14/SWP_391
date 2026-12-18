@@ -2,8 +2,8 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.5.0** |
-| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf4-ordering/v1.5.0` |
+| Phiên bản | **1.6.0** |
+| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf4-ordering/v1.6.0` |
 | Phụ trách | Trường Anh |
 | Căn cứ | Đối chiếu API, mã yêu cầu và test với code `main` `8ecd22e` (2026-12-18), cộng các thay đổi ghi ở CHANGELOG cùng ngày |
 | Phần chung | [`system-arch.md`](../../global/system-arch.md): vai trò, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, mã lỗi. [`constitution.md`](../../global/constitution.md): luật bất biến |
@@ -82,6 +82,7 @@ Ghi theo bước `/speckit-clarify`. Câu đã trả lời lấy từ spec và c
 - **BR4-14 [U]:** THE hệ thống SHALL phát mọi sự kiện đơn hàng qua **một chỗ duy nhất** là `OrderEvents.send`, trừ `order:paid` do `PaymentLifecycleService` (WF3) phát sau khi thanh toán ([system-arch mục 9.1](../../global/system-arch.md)).
 - **BR4-15 [X]:** IF một phiên gọi nhân viên lần nữa trong vòng **60 giây**, THEN THE hệ thống SHALL từ chối (429). Loại yêu cầu hợp lệ: `WET_TISSUES`, `REFILL_WATER`, `GENERAL_ASSISTANCE`, `CASH_PAYMENT`.
 - **BR4-16 [E]:** WHEN khách gọi nhân viên, THE hệ thống SHALL tạo thông báo và phát `staff:call` tới Staff của chi nhánh và Owner.
+- **BR4-26 [E]:** WHEN admin-fe của Staff nhận `staff:call`, THE giao diện SHALL rung chuông và hiện thông báo gồm tên bàn, loại yêu cầu, ghi chú và giờ gọi ở **mọi trang**, giữ tới khi Staff bấm "Đã xử lý". Yêu cầu `CASH_PAYMENT` có thêm nút mở trang Thanh Toán. Cùng bàn gọi lại cùng yêu cầu thì cập nhật giờ, không thêm dòng.
 - **BR4-17 [X]:** IF khách dùng `guestToken` của phiên khác hoặc đã hết hạn, THEN THE hệ thống SHALL trả 401 và không trả dữ liệu đơn.
 
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
@@ -97,6 +98,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC4-8** (BR4-21): **Given** món đang `ready`, **When** khách bấm "Đã nhận", **Then** nhận `ITEM_NOT_SERVED`; khi món `served` thì được và trạng thái vẫn là `served`.
 - **AC4-6** (BR4-15): **Given** khách vừa gọi nhân viên, **When** gọi lần nữa sau 30 giây, **Then** nhận 429.
 - **AC4-9** (BR4-1, BR4-24): **Given** bàn trống, **When** nhiều khách cùng quét QR và nhập tên, **Then** mọi khách vào cùng một phiên, bàn ở `UNAVAILABLE`; **When** có đơn đầu tiên, **Then** bàn chuyển `OCCUPIED`.
+- **AC4-10** (BR4-16, BR4-26): **Given** Staff đang mở admin-fe ở trang bất kỳ, **When** khách chọn trả tiền mặt và bấm "Gọi nhân viên", **Then** màn Staff hiện tên bàn, yêu cầu tiền mặt và nút mở trang Thanh Toán; bấm "Đã xử lý" thì thông báo mất.
 
 ## 3. Truy vết (yêu cầu → test)
 
@@ -122,6 +124,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR4-21 | `customer/CustomerOrderReceivedTest` |
 | BR4-22, BR4-23 | ✋ (giao diện, T407) |
 | BR4-24 | `customer/GuestFlowIntegrationTest#guestsShareOneCartOrderOccupiesTheTableAndAPaidSessionIsClosedForChanges` (đặt đơn đầu tiên), `table/TableSessionsTest`, `table/TableStatusServiceTest` |
+| BR4-26 | `admin-fe/tests/staffCall.test.mjs` |
 | BR4-25 | `order/CookingServiceTest#kitchenStatusSurvivesStockFailureAndRetryUsesOriginalRecipe` |
 | BR4-17 | `customer/GuestTokenServiceTest` (ký và kiểm token), `payment/GuestPaymentStatusTest` |
 

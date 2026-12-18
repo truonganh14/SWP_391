@@ -34,6 +34,7 @@ import BranchActivityPage from "@/features/activity/BranchActivityPage";
 import BranchSettingsPage from "@/features/branches/BranchSettingsPage";
 import TableStatusDiagramPage from "@/features/tables/TableStatusDiagramPage";
 import StaffOrdersPage from "@/features/orders/StaffOrdersPage";
+import StaffCallAlerts from "@/features/orders/components/StaffCallAlerts";
 import KitchenPage from "@/features/orders/KitchenPage";
 import InventoryPage from "@/features/inventory/InventoryPage";
 import OrderHistoryPage from "@/features/orders/OrderHistoryPage";
@@ -606,6 +607,7 @@ export default function App() {
             blocker.proceed();
           }
         }} />}
+      {session?.profile.role === "STAFF" && <StaffCallAlerts key={session.profile.id} token={session.accessToken} />}
       {notice && <div className="restaurant-toast" role="status"><Check size={18} aria-hidden="true" /> {notice}
         <button type="button" aria-label="Đóng thông báo" onClick={() => setNotice("")}><X size={17} /></button>
       </div>}

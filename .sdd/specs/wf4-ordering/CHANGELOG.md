@@ -8,3 +8,4 @@
 | 1.3.0 | 2026-12-14 | Trường Anh | **Thêm, không vỡ hợp đồng:** lọc lịch sử đơn (`tableId`, `paid`, `guest`), `GET /orders/{orderId}` chi tiết đơn, khách xác nhận đã nhận món (`receivedAt`, mã lỗi `ITEM_NOT_SERVED`), báo món sai qua gọi nhân viên, lọc đơn theo bàn và gom món ở bếp (BR4-20 tới BR4-23). WF4 còn 20 API |
 | 1.4.0 | 2026-12-18 | Trường Anh | Đối chiếu với code `8ecd22e`: thêm BR4-24 (bàn `OCCUPIED` khi có đơn), BR4-25 (móc trừ kho WF5), ghi ngoại lệ `order:paid` ở BR4-14, sửa tên tag. Không đổi code |
 | 1.5.0 | 2026-12-18 | Trường Anh (Claude hỗ trợ) | Clarify, PLAN, checklist, analyze và converge theo Spec Kit. Thêm AC4-9, truy vết đủ test. **Có đổi code theo spec:** khách quét QR mở phiên qua `TableStatusService`, bàn được giữ ngay (BR4-1) |
+| 1.6.0 | 2026-12-18 | Trường Anh (Claude hỗ trợ) | Thêm BR4-26, AC4-10: màn Staff hiện thông báo khi khách gọi. Trước đó backend phát `staff:call` nhưng admin-fe không nghe. Không đổi API hay sự kiện |
