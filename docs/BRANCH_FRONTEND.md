@@ -38,15 +38,15 @@ Thẻ gói lấy `numberOfBranches` và `subscriptionExpireTime` từ hồ sơ O
 
 `numberOfBranch` và `allowedRightKeys` thuộc bản ghi gói nội bộ. API hiện chưa trả hạn mức, số suất còn lại hoặc quyền `manage_branch` trong hồ sơ. Vì vậy UI hiển thị số đã dùng và trạng thái thiếu dữ liệu hạn mức. Backend xác thực quyền gói khi gọi Branch API và quyết định giới hạn tạo hoặc mở khóa. UI hiển thị mã lỗi gói và tắt tạo khi xác định gói hết hạn, thiếu quyền hoặc không hợp lệ.
 
-## Phiên đăng nhập và tenant
+## Phiên đăng nhập và phạm vi nhà hàng
 
 Owner được tạo, sửa, đổi trạng thái, xóa, cấu hình ngân hàng và phân công theo quyền Backend. Manager chỉ xem và chỉnh các trường vận hành trong phạm vi được phân công. Sidebar chỉ đọc vai trò từ hồ sơ xác thực. Staff và KDS không vào được trang chi nhánh.
 
-Route Owner kiểm tra slug với hồ sơ nhà hàng. Request Branch không gửi restaurant ID hoặc owner ID. Backend tiếp tục quyết định quyền theo JWT, tenant và phân công. Xem [Tenant Isolation](TENANT_ISOLATION.md) và [Restaurant API](RESTAURANT_API.md).
+Route Owner kiểm tra slug với hồ sơ nhà hàng. Request Branch không gửi restaurant ID hoặc owner ID. Backend tiếp tục quyết định quyền theo JWT, tenant và phân công. Xem [cách ly nhà hàng](TENANT_ISOLATION.md) và [Restaurant API](RESTAURANT_API.md).
 
 HTTP 401 chuyển qua màn đăng nhập hiện có. Bản nháp form được giữ trong bộ nhớ và chỉ khôi phục cho cùng tài khoản và phạm vi nhà hàng. Người dùng tự gửi lại khi sẵn sàng. HTTP 400, 403, 404, 409, 500, 503 và lỗi mạng hiển thị thông báo tiếng Việt. Lỗi trùng tên và lỗi khóa ghi bận có thông báo riêng. Các thao tác ghi không tự gửi lại. Danh sách và chi tiết có nút **Thử lại**.
 
-## Responsive
+## Hiển thị theo cỡ màn hình (responsive)
 
 Desktop hiển thị thẻ theo hàng ngang. Tablet dùng lưới hai cột khi không gian giảm. Mobile xếp ô tìm kiếm và form theo cột, giữ bộ lọc cuộn ngang khi cần và cho phép cuộn nội dung dialog. Trình duyệt được kiểm tra tại 1440, 1280, 1024, 768 và 390 px bằng kịch bản bên dưới.
 
@@ -63,11 +63,11 @@ npm run build
 npm test
 ```
 
-- **Unit** · `tests/branch.test.mjs` kiểm tra DTO, các route và JWT, tìm kiếm và lọc, validation, partial PUT và ánh xạ lỗi. HTTP được mô phỏng trong unit test.
+- **Unit** · `tests/branch.test.mjs` kiểm tra DTO, các route và JWT, tìm kiếm và lọc, validation, partial PUT và ánh xạ lỗi. HTTP được mô phỏng trong kiểm thử đơn vị.
 - **Browser** · `browser-tests/branch-flow.mjs` sử dụng Chromium và API thật, kiểm tra đăng nhập, onboarding, danh sách, tìm kiếm, lọc, validation, trùng tên, tạo, sửa, tài khoản ngân hàng, giờ mở cửa, khóa, mở khóa, xóa, quota, slug khác tenant và tràn ngang tại năm kích thước. Kịch bản mô phỏng mất kết nối ở lượt đọc và gửi token không hợp lệ để kiểm tra HTTP 401 từ Backend, đăng nhập lại và khôi phục form. Kịch bản tạo tài khoản riêng và để lại dữ liệu trong database kiểm thử.
 - **Backend integration** · Chạy Maven với `DINEAURA_TEST_MONGOD` trỏ đến binary MongoDB để suite Branch và tenant chạy trên MongoDB thật. Phân công, giới hạn tenant và xung đột ghi được kiểm tra ở lớp này.
 
-Chạy browser test từ `admin-fe` với Playwright và Chromium đã cài. Có thể đặt `DINEAURA_PLAYWRIGHT_MODULE` thành đường dẫn tuyệt đối tới package Playwright đã có, và `DINEAURA_CHROMIUM` thành đường dẫn executable Chromium hoặc Chrome.
+Chạy kiểm thử trên trình duyệt từ `admin-fe` với Playwright và Chromium đã cài. Có thể đặt `DINEAURA_PLAYWRIGHT_MODULE` thành đường dẫn tuyệt đối tới package Playwright đã có, và `DINEAURA_CHROMIUM` thành đường dẫn executable Chromium hoặc Chrome.
 
 ```powershell
 npm install --no-save --package-lock=false playwright
@@ -79,6 +79,6 @@ node browser-tests/branch-flow.mjs
 
 ## Kết quả nghiệm thu
 
-- `npm run build` và 14 unit test frontend đạt.
+- `npm run build` và 14 kiểm thử đơn vị frontend đạt.
 - Chromium đạt luồng trên Spring Boot biên dịch từ source hiện tại và MongoDB cục bộ tại cả năm kích thước.
 - Branch có 30 bài kiểm thử đạt, gồm 20 bài tích hợp MongoDB. Tenant và Restaurant cũng đạt. Bộ Java đầy đủ có kết quả qua nhiều lượt chạy. Room/Table đạt 14 bài ở lượt đầu, sau đó MongoDB không khởi động được trong lượt chạy lại vì ổ đĩa hết chỗ.

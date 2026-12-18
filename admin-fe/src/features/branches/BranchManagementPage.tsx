@@ -113,7 +113,7 @@ export default function BranchManagementPage({ token, profile, dashboardPath, re
         if (!Array.isArray(result)) throw new BranchApiError(502);
         setList({ items: result });
         const stats = await Promise.all(result.map((branch) =>
-          branchStaffService.loadBranchStats(token, signal, branch.id)));
+          branchStaffService.loadBranchStats(token, signal, branch.id).stats));
         if (signal.aborted) return;
         const managerIds = new Set(stats.flatMap((branchStats) => branchStats.managers.map((manager) => manager.userId)));
         setStaffSummary({

@@ -1,6 +1,6 @@
-# Kho nguyên liệu trên nhánh feature/wf6
+# Kho nguyên liệu (WF5)
 
-Trong [spec của main](../.sdd/specs/wf5-inventory/SPEC.md), kho mang số WF5. Tên WF6 theo tài liệu Word được giữ ở tên nhánh.
+Code đã có trên `main`. Xem [spec WF5](../.sdd/specs/wf5-inventory/SPEC.md). Tài liệu Word và nhánh `feature/wf6` gọi phần này là WF6.
 
 ## Chạy cục bộ
 

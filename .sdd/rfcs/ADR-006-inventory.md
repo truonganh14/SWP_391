@@ -1,6 +1,6 @@
 # ADR-006 — Tính nhất quán của sổ kho
 
-Trạng thái đề xuất trên nhánh feature/wf6, chờ duyệt cùng WF5. Tài liệu Word gọi kho là WF6. Dự án dùng số WF5 sau khi gộp thanh toán vào WF3.
+Trạng thái đề xuất, đã có code trên `main`, chờ duyệt cùng WF5. Tài liệu Word gọi kho là WF6. Dự án dùng số WF5 sau khi gộp thanh toán vào WF3.
 
 ## Quyết định
 

@@ -35,6 +35,7 @@ export interface Branch<Manager = string> {
   isActive: boolean | null;
   isDeleted: boolean | null;
   isSeed: boolean | null;
+  autoAssignNewMenuItems: boolean;
   openningHours: OpeningHour[] | null;
   customBankAccount: BankSummary | null;
   createdAt: string | null;
@@ -46,10 +47,12 @@ export interface BranchChanges {
   address?: string;
   phone?: string;
   openningHours?: OpeningHour[];
+  autoAssignNewMenuItems?: boolean;
   customBankAccount?: { bankName?: string; accountName?: string; accountNumber?: string };
 }
 
 const messages: Record<string, string> = {
+  BRANCH_AUTO_ASSIGN_NOT_PERSISTED: "Máy chủ chưa lưu được cấu hình này. Hãy khởi động lại backend bản mới nhất rồi thử lại.",
   DUPLICATE_BRANCH: "Đã tồn tại chi nhánh có tên này trong nhà hàng.",
   BRANCH_MUTATION_BUSY: "Chi nhánh đang được xử lý. Vui lòng thử lại sau.",
   MAX_BRANCHES_REACHED: "Đã đạt hạn mức chi nhánh của gói dịch vụ.",

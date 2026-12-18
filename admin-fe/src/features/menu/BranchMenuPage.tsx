@@ -1,13 +1,14 @@
 import { Leaf, Plus, RefreshCw, Search, UtensilsCrossed, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useBranchDetail } from "@/features/branches/useBranchDetail";
+import { BranchApiError, branchErrorMessage, branchService } from "@/features/branches/branch";
 import BranchMenuTable from "./components/BranchMenuTable";
 import { useBranchMenu } from "./hooks/useBranchMenu";
 import { formatVnd } from "./menuService";
 import "./menu.css";
 
 export default function BranchMenuPage() {
-  const { branch, branchId, token, onExpired, onNotice } = useBranchDetail();
+  const { branch, branchId, token, onExpired, onNotice, updateBranchState } = useBranchDetail();
   const {
     categories,
     items,
@@ -38,6 +39,41 @@ export default function BranchMenuPage() {
   const [addDialogOpen, setAddDialogOpen] = useState(false);
   const [candidateSearch, setCandidateSearch] = useState("");
   const [selectedCandidateIds, setSelectedCandidateIds] = useState<Set<string>>(new Set());
+  const [autoSyncBusy, setAutoSyncBusy] = useState(false);
+  const [autoSyncError, setAutoSyncError] = useState("");
+  const autoSyncRequest = useRef<AbortController | null>(null);
+
+  useEffect(() => () => autoSyncRequest.current?.abort(), []);
+
+  const toggleAutoSync = async (enabled: boolean) => {
+    autoSyncRequest.current?.abort();
+    const controller = new AbortController();
+    autoSyncRequest.current = controller;
+    const previous = branch.autoAssignNewMenuItems === true;
+    updateBranchState({ ...branch, autoAssignNewMenuItems: enabled });
+    setAutoSyncBusy(true);
+    setAutoSyncError("");
+    try {
+      const updated = await branchService.update(token, controller.signal, branchId,
+        { autoAssignNewMenuItems: enabled });
+      if (controller.signal.aborted) return;
+      if (updated.autoAssignNewMenuItems !== enabled) {
+        throw new BranchApiError(502, "BRANCH_AUTO_ASSIGN_NOT_PERSISTED");
+      }
+      updateBranchState(updated);
+      onNotice(`Đã ${enabled ? "bật" : "tắt"} tự động thêm món mới vào thực đơn chi nhánh.`);
+    } catch (failure) {
+      if (controller.signal.aborted) return;
+      updateBranchState({ ...branch, autoAssignNewMenuItems: previous });
+      if (failure instanceof BranchApiError && failure.status === 401) onExpired();
+      else setAutoSyncError(branchErrorMessage(failure));
+    } finally {
+      if (autoSyncRequest.current === controller) {
+        autoSyncRequest.current = null;
+        setAutoSyncBusy(false);
+      }
+    }
+  };
 
   const getCandidateCategoryName = (item: (typeof unassignedItems)[number]) =>
     item.category?.name
@@ -84,6 +120,15 @@ export default function BranchMenuPage() {
             <p>
               Tùy chỉnh giá bán riêng, ẩn/hiện món hoặc báo hết hàng trong ngày cho chi nhánh này.
             </p>
+            <label className="branch-menu-auto-sync">
+              <input type="checkbox" checked={branch.autoAssignNewMenuItems === true} disabled={autoSyncBusy}
+                onChange={(event) => void toggleAutoSync(event.currentTarget.checked)} />
+              <span>
+                <strong>Tự động thêm món mới từ thực đơn gốc</strong>
+                <small>Khi bật, món mới đang bán sẽ được thêm với giá gốc. Món đã có trước đó không được thêm tự động.</small>
+              </span>
+            </label>
+            {autoSyncError && <p className="menu-alert" role="alert">{autoSyncError}</p>}
           </div>
         </div>
         <div className="menu-header-actions">

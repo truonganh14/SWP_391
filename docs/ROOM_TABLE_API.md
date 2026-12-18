@@ -8,7 +8,7 @@ Gửi `Authorization: Bearer <accessToken>` cho mọi request và `Content-Type:
 
 Owner và Manager cần gói còn hạn có `manage_room` hoặc `manage_table` tương ứng. Staff dùng các quyền theo endpoint như Express. Hai API danh sách Room hỗ trợ Owner theo yêu cầu ID 7. Manager cũng có thể dùng danh sách theo chi nhánh được phân công. Mỗi route kiểm tra role, mỗi thao tác kiểm tra chuỗi liên kết nhà hàng, chi nhánh, phòng và bàn. ID từ client chỉ dùng để chọn tài nguyên. [Phân quyền Room Express](https://github.com/dineaura/dineaura-be/blob/main/routers/api/room.route.js) · [Phân quyền Table Express](https://github.com/dineaura/dineaura-be/blob/main/routers/api/table.route.js) · [Tenant isolation](TENANT_ISOLATION.md)
 
-## Room
+## Phòng (Room)
 
 | Method | Endpoint | Quyền | Request | `data` |
 | --- | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ Owner và Manager cần gói còn hạn có `manage_room` hoặc `manage_table` 
 
 POST xác minh chi nhánh đang hoạt động, đặt `numberOfTable: 0` và `isActive: true`. Manager được phân công đúng một chi nhánh có thể bỏ qua `branchId`. Manager được phân công nhiều chi nhánh cần gửi ID cụ thể. Các API danh sách trả cả phòng đang tắt. Thao tác bật/tắt chỉ ghi trạng thái phòng. [Controller Room Express](https://github.com/dineaura/dineaura-be/blob/main/controllers/room.controller.js)
 
-## Table
+## Bàn (Table)
 
 | Method | Endpoint | Quyền | Request | `data` |
 | --- | --- | --- | --- | --- |
@@ -79,7 +79,7 @@ Tên phải có ký tự khác khoảng trắng. Capacity là số nguyên dươ
 
 Java dùng envelope `ApiResponse` cho mọi route. Client Express cần chuyển `table`, `updatedTable`, `currentSession` và `result` sang `data`. Java trả bộ đếm cho hai thao tác bulk deactivate. So với Express, danh sách bàn cấp nhà hàng chấp nhận bỏ qua `branchId` để liệt kê theo toàn bộ phạm vi được phân công. Tạo bàn yêu cầu phòng hợp lệ theo ID 7. Các bàn Express cũ thiếu phòng hoặc có liên kết sai cần được chuẩn hóa dữ liệu trước khi xuất hiện ở danh sách quản lý. Swagger Express liệt kê 14 route trong phạm vi. Hai thao tác bulk deactivate và route priority có trong router Express và được đưa vào OpenAPI Java. [Swagger Express](https://github.com/dineaura/dineaura-main-fe/blob/main/swagger-output.json) · [Router Room](https://github.com/dineaura/dineaura-be/blob/main/routers/api/room.route.js) · [Router Table](https://github.com/dineaura/dineaura-be/blob/main/routers/api/table.route.js)
 
-## Tích hợp Frontend và các ID tiếp theo
+## Tích hợp frontend và các việc tiếp theo
 
 - **ID 11**. Lấy phòng bằng `GET /api/rooms/{branchId}` hoặc `GET /api/rooms/?branchId=...`. Dùng `GET /api/tables/{roomId}` cho một phòng, hoặc `GET /api/tables/?branchId=...` cho danh sách bàn đã nhóm. POST tạo từ ID phòng, tên và sức chứa. PUT đơn cập nhật chi tiết. Gửi danh sách ID tới `change-room`, rồi tải lại phòng nguồn và đích. Dùng route trạng thái phù hợp với cờ cần sửa.
 - **ID 12**. Dùng ID bàn từ response. Luồng QR cần xác thực chuỗi liên kết và quyền truy cập riêng của khách.

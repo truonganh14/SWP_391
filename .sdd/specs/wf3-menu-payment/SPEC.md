@@ -2,10 +2,10 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **2.0.0** |
-| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 6. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf3-menu-payment/v2.0.0` |
+| Phiên bản | **2.3.0** |
+| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 6. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf3-menu-payment/v2.3.0` |
 | Phụ trách | Tùng |
-| Căn cứ | Code `main` commit `377cc92` (sau PR #30) |
+| Căn cứ | Đối chiếu API, mã yêu cầu và test với code `main` `8ecd22e` (2026-12-18), cộng các thay đổi ghi ở CHANGELOG cùng ngày |
 | Phần chung | [`system-arch.md`](../../global/system-arch.md): vai trò, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, mã lỗi. [`constitution.md`](../../global/constitution.md): luật bất biến |
 
 > Spec đã APPROVED thì **không sửa trong sprint**. Phát sinh thì ghi `SPEC_addendum.md` trong thư mục này, gộp vào bản sau. Đổi hợp đồng theo [system-arch mục 15](../../global/system-arch.md).
@@ -13,6 +13,20 @@
 > **Bản 2.0.0 gộp hai spec cũ:** WF3 thực đơn (`wf3-menu`) và WF5 thanh toán (`wf5-payment`). Từ bản này, **WF5 là Quản lý kho** ([`wf5-inventory`](../wf5-inventory/SPEC.md)). Luật thanh toán đổi số theo bảng ở mục 5. Code cũ ghi chữ "WF5" trong comment, tên class CSS (`wf5-…`) và biến môi trường `WF5_CASSO_ENABLED` vẫn là phần **thanh toán**; các tên đó giữ nguyên, không đổi.
 
 Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, M, S, K, A, G): xem đầu [`system-arch.md`](../../global/system-arch.md).
+
+## Clarifications
+
+Ghi theo bước `/speckit-clarify`. Câu đã trả lời lấy từ spec và code hiện có, người phụ trách WF xác nhận lại khi ký. Câu còn mở chưa được tự quyết.
+
+### Session 2026-12-18
+
+- Q: Món hết và món hết suất khác nhau thế nào với khách? → A: Món báo hết vẫn hiện nhưng không đặt được (BR3-7). Món hết suất theo định mức thì ẩn khỏi menu (BR3-16).
+- Q: Kho tự báo hết món có ghi nhật ký không? → A: Có, dùng chung hành động `MENU_ITEM_SOLD_OUT_UPDATED`. Người thực hiện là người bấm thao tác làm tồn kho đổi.
+
+**Còn mở, chờ người quyết:**
+
+- Đổi định mức suất bán có cần ghi nhật ký không? BR3-14 không liệt kê, code không ghi. (Người quyết: Tùng)
+- Giá món có bắt buộc là số nguyên VND không? (Người quyết: Tùng)
 
 ## 1. Yêu cầu
 
@@ -44,11 +58,13 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 - **BR3-9 [E]:** WHEN khách đặt món, THE hệ thống SHALL chụp lại tên, giá hiệu lực và thuế suất vào món trong đơn (INV-3).
 - **BR3-10 [U]:** THE báo cáo món bán chạy SHALL xếp theo số lượng giảm dần và bỏ qua món đã huỷ.
 - **BR3-11 [X]:** IF khoảng ngày báo cáo sai định dạng hoặc ngày bắt đầu sau ngày kết thúc, THEN THE hệ thống SHALL trả 400.
-- **BR3-12 [U]:** THE món gốc SHALL chỉ xuất hiện trong menu của khách tại một chi nhánh khi món đã được gán cho chi nhánh đó; tạo món gốc không tự động áp dụng món cho các chi nhánh.
+- **BR3-12 [U]:** THE món gốc SHALL chỉ xuất hiện trong menu của chi nhánh sau khi được gán thủ công hoặc gán tự động qua cấu hình `autoAssignNewMenuItems` đang bật của chi nhánh đó; tạo món gốc SHALL NOT tự gán vào chi nhánh đang tắt cấu hình này.
 - **BR3-13 [E]:** WHEN Owner hoặc Manager gán món gốc đang bán cho chi nhánh, THE hệ thống SHALL tạo cấu hình món chi nhánh với giá được xác nhận và món SHALL xuất hiện trong danh sách thực đơn chi nhánh; menu khách SHALL tuân theo BR3-2 và BR3-7.
 - **BR3-14 [E]:** WHEN OWNER hoặc MANAGER thay đổi thành công cấu hình menu của chi nhánh (gán món, giá riêng, ẩn/hiện hoặc trạng thái hết món), THE hệ thống SHALL ghi nhật ký hoạt động thuộc chi nhánh đó với dữ liệu trước/sau; thao tác không đổi giá trị SHALL NOT tạo nhật ký.
 - **BR3-15 [U]:** THE định mức suất bán (`dailyQuota`, `weeklyQuota`, `monthlyQuota`) nếu khai báo SHALL là số nguyên dương và thoả mãn `ngày ≤ tuần ≤ tháng`; vi phạm trả `400 INVALID_MENU_QUOTA`.
-- **BR3-16 [E]:** WHEN tổng số suất đã đặt (không tính món `cancelled`) chạm định mức ngày, tuần hoặc tháng (`remainingServings == 0`), THE hệ thống SHALL tự ẩn món khỏi menu khách và phát `menuItem:soldOut` (`hidden: true`); IF khách thêm giỏ/đặt vượt số suất còn lại, THEN THE hệ thống SHALL trả `400 MENU_ITEM_INSUFFICIENT_STOCK`; WHEN huỷ món làm số suất còn lại > 0, THE hệ thống SHALL tự hiện lại món (nếu không bị ẩn thủ công).
+- **BR3-16 [E]:** WHEN tổng số suất đã đặt (không tính món `cancelled`) chạm định mức ngày, tuần hoặc tháng (`remainingServings == 0`), THE hệ thống SHALL tự ẩn món khỏi menu khách và phát `menuItem:soldOut` (`hidden: true`); IF khách thêm giỏ/đặt vượt số suất còn lại, THEN THE hệ thống SHALL trả `400 MENU_ITEM_INSUFFICIENT_STOCK` (đã hết sạch suất thì trả `400 MENU_ITEM_SOLD_OUT`); WHEN huỷ món làm số suất còn lại > 0, THE hệ thống SHALL tự hiện lại món (nếu không bị ẩn thủ công).
+- **BR3-35 [U]:** THE trạng thái hết món trong ngày SHALL lưu nguồn `source` là `MANUAL` (người bấm) hoặc `INVENTORY` (kho tự báo, WF5); kho SHALL chỉ mở lại món do chính kho đóng.
+- **BR3-34 [E]:** WHEN OWNER tạo món gốc mới đang bán, THE hệ thống SHALL tự động gán món đó với giá gốc vào từng chi nhánh đang hoạt động cùng nhà hàng có `autoAssignNewMenuItems=true`; SHALL NOT gán ngược các món đã tạo trước lúc bật, và chi nhánh đang tắt giữ nguyên.
 
 ### 1.2 Thanh toán và doanh thu
 
@@ -105,6 +121,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC3-10** (BR3-22, BR3-23): **Given** chi nhánh có ngân hàng riêng, **When** tạo VietQR, **Then** QR dùng tài khoản chi nhánh với đúng số tiền hoá đơn; **Given** không có ngân hàng nào, **Then** nhận `BANK_NOT_CONFIGURED`.
 - **AC3-11** (BR3-25): **Given** yêu cầu chuyển khoản 185.000đ, **When** nhân viên xác nhận 180.000đ, **Then** nhận `AMOUNT_MISMATCH` và phiên vẫn mở.
 - **AC3-12** (BR3-27): **Given** webhook Casso, **When** chữ ký bị sửa hoặc quá 10 phút, **Then** bị từ chối.
+- **AC3-13** (BR3-34): **Given** có chi nhánh đang bật và chi nhánh đang tắt cấu hình, **When** tạo mới một món gốc đang bán, **Then** món chỉ được tự gán theo giá gốc cho chi nhánh đang bật; bật cấu hình không tự thêm lại các món đã tạo trước đó.
 
 ## 3. Truy vết (yêu cầu → test)
 
@@ -121,7 +138,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR3-9 | `order/OrderRulesTest#orderTotalSkipsCancelledItemsAndAddsTax` (tính từ ảnh chụp giá) |
 | BR3-10, BR3-11 | `menu/MenuAnalyticsServiceTest` (3 test) |
 | BR3-12, BR3-13 | `menu/Wf3MenuApiIntegrationTest#branchMenuListsUnassignedItemsAndAssignsWithAValidPrice`, kiểm tra tay AC3-4 trên admin-fe và customer-fe |
-| BR3-14 | CHƯA CÓ TEST |
+| BR3-14 | `menu/BranchMenuAuditLogTest` (4 test) |
 | BR3-15, BR3-16 | `menu/MenuQuotaServiceTest` (4 test) |
 | BR3-17 | `payment/PaymentLifecycleServiceTest#rejectsCheckoutWhileFoodIsCooking` |
 | BR3-18, BR3-20 | `payment/PaymentLifecycleServiceTest#rejectsInsufficientCashAndStaleTotals` |
@@ -137,6 +154,8 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR3-31 | ✋ in thử |
 | BR3-32 | `security/CassoTokenEncryptionServiceTest` (4 test), `customer/GuestTokenServiceTest#publicBankAccountKeepsAccountNumberButNotCassoToken` |
 | BR3-33 | `payment/PaymentAnalyticsServiceTest` (3 test), `payment/BranchAnalyticsServiceTest` (2 test) |
+| BR3-35 | `inventory/InventoryIntegrationTest#openingImportAndCookingReconcile`, `#ownerCanRecordOpeningAndReadStockThroughHttp` (qua WF5; chưa có test riêng ở WF3) |
+| BR3-34 | `menu/DefaultMenuItemServiceTest#createAutoAssignsToEnabledBranchesAtBasePrice_BR3_15` |
 
 ## 4. Lịch sử
 

@@ -39,8 +39,8 @@ public class CustomerService {
     /** Khach quet QR tai ban, nhap ten -> tao Guest trong phien dang mo cua ban, tra token guest. */
     public Map<String, Object> createGuest(String restaurantId, String branchId, String tableId, String name) {
         Branch branch = guard.activeBranchOf(restaurantId, branchId);
-        activeTableOf(branchId, tableId);
-        GuestSession session = sessionService.openOrGet(restaurantId, branchId, tableId);
+        Table table = activeTableOf(branchId, tableId);
+        GuestSession session = sessionService.openOrGet(restaurantId, branchId, table);
         Guest guest = new Guest();
         guest.setName(name.trim());
         guest.setSessionId(session.getId());

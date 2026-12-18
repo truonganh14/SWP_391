@@ -130,6 +130,7 @@ export default function BranchStaffPageClient({
   const [busyUserId, setBusyUserId] = useState<string>();
 
   const mutationRef = useRef<AbortController>(null);
+  const activeSummary = useRef<Promise<BranchStaffPageResult>>(null);
   const expire = useEffectEvent(() => onExpired());
 
   const showStaffSection = roleFilter === "ALL" || roleFilter === "STAFF";
@@ -177,8 +178,13 @@ export default function BranchStaffPageClient({
   useEffect(() => {
     const controller = new AbortController();
     setStatsError("");
-    void branchStaffService
-      .loadBranchStats(token, controller.signal, branch.id)
+    const { firstPage, stats: pendingStats } = branchStaffService.loadBranchStats(token, controller.signal, branch.id);
+    activeSummary.current = firstPage;
+    const clearSummary = () => {
+      if (activeSummary.current === firstPage) activeSummary.current = null;
+    };
+    void firstPage.then(clearSummary, clearSummary);
+    void pendingStats
       .then((result) => {
         if (controller.signal.aborted) return;
         setStats(result);
@@ -191,7 +197,10 @@ export default function BranchStaffPageClient({
         }
         setStatsError(branchStaffErrorMessage(failure));
       });
-    return () => controller.abort();
+    return () => {
+      clearSummary();
+      controller.abort();
+    };
   }, [token, branch.id, reloadTick]);
 
   // Load Removed Managers when viewing REMOVED assignments
@@ -240,7 +249,7 @@ export default function BranchStaffPageClient({
         search: debouncedSearch || undefined,
         page: staffPage,
         limit: staffLimit,
-      })
+      }, activeSummary.current ?? undefined)
       .then((result) => {
         if (controller.signal.aborted) return;
         if (staffPage > 1 && result.items.length === 0 && result.pagination.total > 0) {
@@ -290,7 +299,7 @@ export default function BranchStaffPageClient({
         search: debouncedSearch || undefined,
         page: kdsPage,
         limit: kdsLimit,
-      })
+      }, activeSummary.current ?? undefined)
       .then((result) => {
         if (controller.signal.aborted) return;
         if (kdsPage > 1 && result.items.length === 0 && result.pagination.total > 0) {

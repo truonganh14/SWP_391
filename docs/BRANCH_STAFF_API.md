@@ -9,7 +9,7 @@ Tài liệu kỹ thuật và hợp đồng API (API Contract) cho **WF2-14** tr�
 
 ---
 
-## 1. Kiến trúc & Ranh giới WF1 ↔ WF2
+## 1. Kiến trúc và Ranh giới WF1 ↔ WF2
 
 WF2-14 **không** tạo User Model thứ hai, **không** tạo Authentication thứ hai, và **không** tạo RBAC thứ hai:
 
@@ -54,7 +54,7 @@ WF2-14 **không** tạo User Model thứ hai, **không** tạo Authentication th
 
 ---
 
-## 3. Danh sách Endpoints
+## 3. Danh sách API
 
 Mọi endpoint đều yêu cầu header `Authorization: Bearer <accessToken>`. Các request có body yêu cầu `Content-Type: application/json`.
 
@@ -74,7 +74,7 @@ Mọi endpoint đều yêu cầu header `Authorization: Bearer <accessToken>`. C
 
 ---
 
-## 4. Ma trận phân quyền (RBAC & Tenant Isolation)
+## 4. Ma trận phân quyền theo vai trò và nhà hàng
 
 | Hành động | `OWNER` | `MANAGER` (chi nhánh được gán) | `MANAGER` (chi nhánh khác) | `STAFF` / `KDS` / `ADMIN` | Tenant khác |
 | --- | :---: | :---: | :---: | :---: | :---: |
@@ -88,9 +88,9 @@ Mọi endpoint đều yêu cầu header `Authorization: Bearer <accessToken>`. C
 
 ---
 
-## 5. Chi tiết Request & Response Contract (Cho WF2-15)
+## 5. Chi tiết hợp đồng request và response (cho WF2-15)
 
-### 5.1 Response DTO (`BranchStaffResponse`)
+### 5.1 Cấu trúc response (`BranchStaffResponse`)
 
 Không bao giờ trả `password`, `passwordHash`, hay token.
 
@@ -225,7 +225,7 @@ Không cần body. Trả `200 OK` với `assignmentStatus: "REMOVED"`, `removedA
 
 ---
 
-## 6. Tính nhất quán dữ liệu trên MongoDB Standalone
+## 6. Tính nhất quán dữ liệu khi MongoDB chạy một máy (standalone)
 
 Hệ thống **không** giả định MongoDB standalone hỗ trợ multi-document transactions. Tính nhất quán được đảm bảo bởi:
 
@@ -249,7 +249,7 @@ Hệ thống **không** giả định MongoDB standalone hỗ trợ multi-docume
 
 ---
 
-## 7. Bảng mã lỗi (Error Codes)
+## 7. Bảng mã lỗi
 
 | HTTP | `errorCode` | Tình huống |
 | --- | --- | --- |
@@ -299,4 +299,4 @@ $env:DINEAURA_TEST_MONGOD = 'C:\path\to\mongod.exe'
 ```
 
 - `BranchStaffIntegrationTest` tự khởi chạy tiến trình `mongod` độc lập trên cổng ngẫu nhiên với database kiểm thử riêng `dineaura_branch_staff_test` (không chạm dữ liệu thật hay Atlas).
-- Bao phủ: danh sách/lọc/tìm kiếm, tạo Manager/Staff/KDS, từ chối thiếu mật khẩu, kiểm tra đăng nhập WF1 `/auth/login`, trùng email cùng/khác tenant, phân công đa chi nhánh cho Manager, chuyển chi nhánh, tách biệt gỡ phân công vs khóa tài khoản, bảo vệ `BANNED` của Super Admin, xác nhận khóa multi-branch Manager, JWT thiếu/hết hạn, RBAC đầy đủ, Tenant Isolation, đồng thời (race conditions) và OpenAPI `/api-docs`.
+- Bao phủ: danh sách/lọc/tìm kiếm, tạo Manager/Staff/KDS, từ chối thiếu mật khẩu, kiểm tra đăng nhập WF1 `/auth/login`, trùng email cùng/khác tenant, phân công đa chi nhánh cho Manager, chuyển chi nhánh, tách biệt gỡ phân công vs khóa tài khoản, bảo vệ `BANNED` của Super Admin, xác nhận khóa multi-branch Manager, JWT thiếu/hết hạn, RBAC đầy đủ, cách ly nhà hàng, đồng thời (race conditions) và OpenAPI `/api-docs`.

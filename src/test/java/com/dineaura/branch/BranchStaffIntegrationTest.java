@@ -573,6 +573,28 @@ class BranchStaffIntegrationTest {
         assertThat(finalStaff.accountActive()).isTrue();
     }
 
+    /** BR2-21 (T204): nhat ky nhan su co nguoi lam, truoc/sau; khong ghi mat khau. */
+    @Test
+    void staffChangesAreAuditedInTheirBranchWithoutPasswords() throws Exception {
+        Fixture tenant = fixture("AuditStaff");
+        Branch branch = branch(tenant, "Audit-Staff");
+        String body = createAccount(branch.getId(), tenant.owner(), "Staff Audit", "staff.audit@test.vn",
+                "StaffPass123", "0901000088", "STAFF");
+        String id = JSON.readTree(body).path("data").path("userId").asText();
+        ok(send("PUT", "/api/branches/" + branch.getId() + "/staff/" + id, tenant.owner(),
+                "{\"fullName\":\"Staff Renamed\"}"), 200);
+        var logs = mongo.find(query(where("branchId").is(branch.getId())), com.dineaura.activity.AuditLog.class);
+        assertThat(logs).extracting(com.dineaura.activity.AuditLog::getAction).contains("STAFF_ASSIGNED", "STAFF_UPDATED");
+        assertThat(logs).allSatisfy(log -> {
+            assertThat(log.getActorId()).isEqualTo(tenant.owner().getId());
+            assertThat(log.getBefore() + " " + log.getAfter()).doesNotContain("StaffPass123", "$2a$", "$2b$");
+        });
+        assertThat(logs).filteredOn(log -> "STAFF_UPDATED".equals(log.getAction())).singleElement().satisfies(log -> {
+            assertThat(String.valueOf(log.getBefore())).contains("Staff Audit");
+            assertThat(String.valueOf(log.getAfter())).contains("Staff Renamed");
+        });
+    }
+
     @Test
     void swaggerOpenApiDocumentsAllBranchStaffEndpoints() throws Exception {
         var docsResp = send("GET", "/api-docs", (String) null, null);

@@ -119,7 +119,8 @@ class RestaurantModelMappingTest {
         Document raw = insertAndRead(branch, "branches");
 
         assertThat(raw.keySet()).containsExactlyInAnyOrder("_id", "restaurantId", "managerIds", "name", "address",
-                "phone", "customBankAccount", "openningHours", "isActive", "isDeleted", "isSeed", "createdAt", "updatedAt");
+                "phone", "customBankAccount", "openningHours", "isActive", "isDeleted", "isSeed", "autoAssignNewMenuItems",
+                "createdAt", "updatedAt");
         assertThat(raw.getList("managerIds", ObjectId.class))
                 .containsExactlyElementsOf(branch.getManagerIds().stream().map(ObjectId::new).toList());
         assertThat(raw.getList("openningHours", Document.class))

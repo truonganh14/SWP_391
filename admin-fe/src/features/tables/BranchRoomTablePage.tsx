@@ -150,30 +150,45 @@ export default function BranchRoomTablePage() {
   const realtimeConnected = useRef(false);
   const snapshotInFlight = useRef(false);
   const bufferedEvents = useRef<TableStatusEvent[]>([]);
+  const currentStatus = useRef<TableStatusState>(undefined);
   const snapshotRequest = useRef<AbortController | null>(null);
   const expire = useEffectEvent(() => onExpired());
 
-  const refreshStatusSnapshot = useEffectEvent(async () => {
+  const showStatus = (state: TableStatusState | undefined) => {
+    currentStatus.current = state;
+    setStatuses(state);
+  };
+
+  /** Snapshot doc truoc khi mat su kien thi van thieu: con khoang trong revision thi tai lai them mot lan. */
+  const loadReconciled = async (signal: AbortSignal) => {
+    let snapshot = await tableStatusService.snapshot(token, signal, branch.id);
+    signal.throwIfAborted();
+    let result = reconcileSnapshot(currentStatus.current, snapshot, bufferedEvents.current);
+    if (result.needsReconciliation) {
+      snapshot = await tableStatusService.snapshot(token, signal, branch.id);
+      signal.throwIfAborted();
+      result = reconcileSnapshot(currentStatus.current, snapshot, bufferedEvents.current);
+    }
+    showStatus(result.state);
+    setStatusError("");
+  };
+
+  const refreshStatusSnapshot = useEffectEvent(async (triggeringEvent?: TableStatusEvent) => {
     snapshotRequest.current?.abort();
     const controller = new AbortController();
     snapshotRequest.current = controller;
     snapshotInFlight.current = true;
-    bufferedEvents.current = [];
+    bufferedEvents.current = triggeringEvent ? [triggeringEvent] : [];
     try {
-      const snapshot = await tableStatusService.snapshot(token, controller.signal, branch.id);
-      if (controller.signal.aborted) return;
-      const pending = bufferedEvents.current;
-      bufferedEvents.current = [];
-      setStatuses((current) => reconcileSnapshot(current, snapshot, pending));
-      setStatusError("");
+      await loadReconciled(controller.signal);
     } catch (failure) {
       if (!controller.signal.aborted) {
         if (failure instanceof BranchApiError && failure.status === 401) expire();
         else setStatusError(branchErrorMessage(failure));
         const pending = bufferedEvents.current;
         bufferedEvents.current = [];
-        if (pending.length) setStatuses((current) => pending.reduce((state, event) =>
-          state ? applyTableStatusEvent(state, event).state : state, current));
+        if (pending.length) showStatus(pending.reduce((state, event) =>
+          state ? applyTableStatusEvent(state, event).state : state, currentStatus.current));
       }
     } finally {
       if (snapshotRequest.current === controller) {
@@ -190,15 +205,14 @@ export default function BranchRoomTablePage() {
       bufferedEvents.current.push(event);
       return;
     }
-    let needsSnapshot = false;
-    setStatuses((current) => {
-      if (!current || current.branchId !== event.branchId) return current;
-      const result = applyTableStatusEvent(current, event);
-      needsSnapshot = result.needsReconciliation;
-      return result.state;
-    });
-    if (needsSnapshot) void refreshStatusSnapshot();
+    const current = currentStatus.current;
+    if (!current || current.branchId !== event.branchId) return;
+    const result = applyTableStatusEvent(current, event);
+    showStatus(result.state);
+    if (result.needsReconciliation) void refreshStatusSnapshot(event);
   });
+
+  const loadInitialStatus = useEffectEvent((signal: AbortSignal) => loadReconciled(signal));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -207,6 +221,7 @@ export default function BranchRoomTablePage() {
     snapshotRequest.current?.abort();
     snapshotRequest.current = statusController;
     setRooms(undefined);
+    currentStatus.current = undefined;
     setStatuses(undefined);
     setLoadError("");
     setStatusError("");
@@ -220,11 +235,7 @@ export default function BranchRoomTablePage() {
           setRooms(joinRoomTables(branch, roomList, tableGroups));
         }
         try {
-          const snapshot = await tableStatusService.snapshot(token, statusController.signal, branch.id);
-          if (!signal.aborted && !statusController.signal.aborted) {
-            setStatuses((current) => reconcileSnapshot(current, snapshot, bufferedEvents.current));
-            setStatusError("");
-          }
+          await loadInitialStatus(statusController.signal);
         } catch (failure) {
           if (!signal.aborted && !statusController.signal.aborted) {
             if (failure instanceof BranchApiError && failure.status === 401) expire();

@@ -1,8 +1,11 @@
 package com.dineaura.menu;
 
+import com.dineaura.branch.Branch;
+import com.dineaura.branch.BranchService;
 import com.dineaura.common.ApiException;
 import com.dineaura.common.tenant.TenantService;
 import com.dineaura.menu.dto.CreateDefaultMenuItemRequest;
+import com.dineaura.menu.service.BranchMenuItemService;
 import com.dineaura.menu.service.impl.DefaultMenuItemServiceImpl;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,8 +19,10 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -118,5 +123,34 @@ class DefaultMenuItemServiceTest {
                 .extracting(ex -> ((ApiException) ex).getErrorCode())
                 .isEqualTo("DUPLICATE_DISH_NAME");
         verify(itemRepository, never()).save(any());
+    }
+
+    @Test
+    void createAutoAssignsToEnabledBranchesAtBasePrice_BR3_15() {
+        BranchService branches = mock(BranchService.class);
+        BranchMenuItemService branchMenuItems = mock(BranchMenuItemService.class);
+        var autoService = new DefaultMenuItemServiceImpl(itemRepository, categoryRepository, tenantService, branches, branchMenuItems);
+
+        Category cat = new Category();
+        cat.setId(CAT_ID);
+        cat.setRestaurantId(REST_ID);
+        cat.setName("Món nước");
+        Branch enabled = new Branch();
+        enabled.setId("65f000000000000000000031");
+
+        when(tenantService.getCurrentRestaurantId()).thenReturn(REST_ID);
+        when(categoryRepository.findByIdAndRestaurantId(CAT_ID, REST_ID)).thenReturn(Optional.of(cat));
+        when(itemRepository.save(any(DefaultMenuItem.class))).thenAnswer(inv -> {
+            DefaultMenuItem i = inv.getArgument(0);
+            i.setId(ITEM_ID);
+            return i;
+        });
+        when(branches.branchesWithAutoAssignedNewMenuItems()).thenReturn(List.of(enabled));
+
+        autoService.create(new CreateDefaultMenuItemRequest(
+                "Bún chả", CAT_ID, "", List.of(), 55000d, null, null, false, 8d));
+
+        verify(branchMenuItems).assignItem("65f000000000000000000031", ITEM_ID, 55000d);
+        verifyNoMoreInteractions(branchMenuItems);
     }
 }
