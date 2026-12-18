@@ -29,8 +29,8 @@ test("staff sees tables, orders, history and change password only", () => {
   assert.deepEqual(visible("STAFF"), ["/dashboard/tables", "/orders", "/order-history", "/change-password"]);
 });
 
-test("kitchen sees tables, kitchen screen and change password only", () => {
-  assert.deepEqual(visible("KDS"), ["/dashboard/tables", "/kds", "/change-password"]);
+test("kitchen sees the kitchen screen and change password only", () => {
+  assert.deepEqual(visible("KDS"), ["/kds", "/change-password"]);
 });
 
 test("unknown pages are owner-only", () => {
