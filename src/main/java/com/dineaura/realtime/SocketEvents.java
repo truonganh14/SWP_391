@@ -5,13 +5,7 @@ public final class SocketEvents {
     private SocketEvents() {
     }
 
-    // Client -> server (khach dong bo gio hang trong cung ban)
-    public static final String ORDER_ITEM_CREATE = "order-item:create";
-    public static final String ORDER_ITEM_UPDATE = "order-item:update";
-
     // Server -> client
-    public static final String ORDER_ITEM_CREATED = "order-item:created";
-    public static final String ORDER_ITEM_UPDATED = "order-item:updated";
     public static final String ORDER_CREATE = "order:create";
     public static final String ORDER_UPDATE = "order:update";
     public static final String ORDER_CONFIRM = "order:confirm";

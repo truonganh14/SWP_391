@@ -27,6 +27,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -80,40 +81,7 @@ public class CustomerOrderService {
         Table table = customerService.activeTableOf(branchId, tableId);
         var previousTableStatus = tableStatus.captureSingleTableStatus(table);
 
-        Map<String, MenuItemView> menu = menuService
-                .branchMenu(restaurantId, branchId, true, CustomerMenuService.Filter.NONE).stream()
-                .collect(Collectors.toMap(MenuItemView::id, Function.identity()));
-        Set<String> soldOut = menuService.soldOutToday(branchId);
-        Set<String> checkedNames = new HashSet<>();
-
-        Map<String, Integer> requestedByItem = new LinkedHashMap<>();
-        List<OrderItem> items = new ArrayList<>();
-        for (CreateOrderRequest.Item it : req.orderItems()) {
-            MenuItemView m = menu.get(it.menuItemId());
-            if (m == null) {
-                throw ApiException.badRequest("MENU_ITEM_NOT_FOUND", "Menu item not found");
-            }
-            if (soldOut.contains(m.id()) || m.isSoldOut() || m.quotaExhausted()) {
-                throw ApiException.badRequest("MENU_ITEM_SOLD_OUT", "Menu item " + m.name() + " is sold out");
-            }
-            int cumulativeQty = requestedByItem.merge(m.id(), it.quantity(), Integer::sum);
-            if (m.remainingServings() != null && cumulativeQty > m.remainingServings()) {
-                throw ApiException.badRequest(
-                        "MENU_ITEM_INSUFFICIENT_STOCK",
-                        "Món " + m.name() + " chỉ còn " + m.remainingServings() + " suất.");
-            }
-            String createdBy = requireGuestName(session.getId(), it.createdBy(), checkedNames);
-            OrderItem oi = new OrderItem();
-            oi.setMenuItemId(m.id());
-            oi.setNameSnapshot(m.name());
-            oi.setPriceSnapshot(m.price());
-            oi.setTaxRateSnapshot(m.taxRate());
-            oi.setQuantity(it.quantity());
-            oi.setNote(it.note());
-            oi.setCreatedBy(createdBy);
-            oi.setIsSeed(guest.seeding() ? true : null);
-            items.add(oi);
-        }
+        List<OrderItem> items = toOrderItems(guest, session, req);
 
         Order order = new Order();
         order.setRestaurantId(restaurantId);
@@ -128,7 +96,7 @@ public class CustomerOrderService {
         String orderId = order.getId();
         items.forEach(i -> i.setOrderId(orderId));
         orderItemRepository.saveAll(items);
-        menuService.notifyQuotaStatus(restaurantId, branchId, requestedByItem.keySet());
+        menuService.notifyQuotaStatus(restaurantId, branchId, menuItemIds(items));
 
         table.setIsAvailable(false);
         Table updatedTable = tableRepository.save(table);
@@ -143,6 +111,59 @@ public class CustomerOrderService {
         taskNotifService.add(TaskNotifType.NEW_ORDER, "Bàn " + table.getName() + " có đơn chờ duyệt.",
                 order.getId(), "/orders", restaurantId, branchId, guest.seeding());
         return order;
+    }
+
+    /** Doi cac mon khach gui thanh OrderItem: kiem tra con ban, con suat; ten, gia, thue lay tu thuc don. */
+    private List<OrderItem> toOrderItems(GuestPrincipal guest, GuestSession session, CreateOrderRequest req) {
+        String branchId = session.getBranchId();
+        Map<String, MenuItemView> menu = menuService
+                .branchMenu(session.getRestaurantId(), branchId, true, CustomerMenuService.Filter.NONE).stream()
+                .collect(Collectors.toMap(MenuItemView::id, Function.identity()));
+        Set<String> soldOut = menuService.soldOutToday(branchId);
+        Set<String> checkedNames = new HashSet<>();
+        Map<String, Integer> requestedByItem = new HashMap<>();
+
+        List<OrderItem> items = new ArrayList<>();
+        for (CreateOrderRequest.Item it : req.orderItems()) {
+            MenuItemView m = menu.get(it.menuItemId());
+            if (m == null) {
+                throw ApiException.badRequest("MENU_ITEM_NOT_FOUND", "Menu item not found");
+            }
+            // Cung mot mon co the nam o nhieu dong: cong don roi moi so voi so suat con lai.
+            requireAvailable(m, soldOut, requestedByItem.merge(m.id(), it.quantity(), Integer::sum));
+            String createdBy = requireGuestName(session.getId(), it.createdBy(), checkedNames);
+            items.add(newItem(m, it, createdBy, guest.seeding()));
+        }
+        return items;
+    }
+
+    private static void requireAvailable(MenuItemView m, Set<String> soldOut, int requested) {
+        if (soldOut.contains(m.id()) || m.isSoldOut() || m.quotaExhausted()) {
+            throw ApiException.badRequest("MENU_ITEM_SOLD_OUT", "Menu item " + m.name() + " is sold out");
+        }
+        if (m.remainingServings() != null && requested > m.remainingServings()) {
+            throw ApiException.badRequest("MENU_ITEM_INSUFFICIENT_STOCK",
+                    "Món " + m.name() + " chỉ còn " + m.remainingServings() + " suất.");
+        }
+    }
+
+    private static OrderItem newItem(MenuItemView m, CreateOrderRequest.Item it, String createdBy, boolean seeding) {
+        OrderItem oi = new OrderItem();
+        oi.setMenuItemId(m.id());
+        oi.setNameSnapshot(m.name());
+        oi.setPriceSnapshot(m.price());
+        oi.setTaxRateSnapshot(m.taxRate());
+        oi.setQuantity(it.quantity());
+        oi.setNote(it.note());
+        oi.setCreatedBy(createdBy);
+        oi.setIsSeed(seeding ? true : null);
+        return oi;
+    }
+
+    private static Set<String> menuItemIds(List<OrderItem> items) {
+        return items.stream().map(OrderItem::getMenuItemId)
+                .filter(id -> id != null && !id.isBlank())
+                .collect(Collectors.toSet());
     }
 
     /** Cac don cua ban trong phien hien tai kem mon; null neu chua co don. */
@@ -208,11 +229,7 @@ public class CustomerOrderService {
         orderItemRepository.saveAll(changed);
         order.recalculate(new ArrayList<>(current.values()));
         Order saved = orderRepository.save(order);
-        Set<String> affectedMenuIds = changed.stream()
-                .map(OrderItem::getMenuItemId)
-                .filter(id -> id != null && !id.isBlank())
-                .collect(Collectors.toSet());
-        menuService.notifyQuotaStatus(order.getRestaurantId(), order.getBranchId(), affectedMenuIds);
+        menuService.notifyQuotaStatus(order.getRestaurantId(), order.getBranchId(), menuItemIds(changed));
 
         events.send(SocketEvents.ORDER_UPDATE, saved);
         return saved;
