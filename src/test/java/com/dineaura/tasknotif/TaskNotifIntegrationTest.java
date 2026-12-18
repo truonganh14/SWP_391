@@ -98,6 +98,9 @@ class TaskNotifIntegrationTest {
         restaurant.setName("Restaurant");
         restaurant.setSlug(restaurant.getId());
         restaurant.setStatus(RestaurantStatus.active);
+        // BR1-21: OWNER va MANAGER chi goi duoc API quan ly khi nha hang co goi con han.
+        restaurant.setSubscriptionId(new ObjectId().toHexString());
+        restaurant.setSubscriptionExpireTime(Instant.now().plus(Duration.ofDays(5)));
         mongo.insert(restaurant);
         branch = new Branch();
         branch.setName("Branch");
