@@ -55,6 +55,12 @@ public class PlanGuardInterceptor implements HandlerInterceptor {
         }
         Instant expiry = restaurant.getSubscriptionExpireTime();
         boolean manages = me.is(Role.OWNER) || me.is(Role.MANAGER);
+        // Khong con goi dung thu / goi mac dinh: nha hang chua mua goi thi OWNER, MANAGER chi duoc xem ho so va mua goi.
+        if (manages && !exactAllowed(request.getRequestURI())
+                && (restaurant.getSubscriptionId() == null || restaurant.getSubscriptionId().isBlank())) {
+            throw ApiException.conflict("SUBSCRIPTION_NOT_FOUND",
+                    "Nha hang chua mua goi dich vu. Vui long mua goi de su dung.");
+        }
         if (manages && expiry != null && !expiry.isAfter(Instant.now())) {
             throw ApiException.conflict("SUBSCRIPTION_EXPIRED",
                     "Goi dich vu da het han. Vui long lien he quan tri de gia han.");
@@ -78,6 +84,11 @@ public class PlanGuardInterceptor implements HandlerInterceptor {
             throw new ApiException(HttpStatus.FORBIDDEN, "PLAN_FEATURE_NOT_INCLUDED",
                     "Goi hien tai khong co tinh nang: " + String.join(", ", missing) + ".");
         }
+    }
+
+    /** Ho so nha hang (sua ten, dia chi...) duoc phep truoc khi mua goi; chi khop DUNG duong dan, khong khop duong dan con. */
+    static boolean exactAllowed(String uri) {
+        return "/api/restaurants".equals(uri) || "/api/restaurants/".equals(uri);
     }
 
     static boolean alwaysAllowed(String uri) {

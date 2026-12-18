@@ -53,31 +53,31 @@ class AdminTransactionServiceTest {
 
     @Test
     void sapXepMoiNhatTruocVaPhanTrang() {
-        var page = service.list(null, null, null, null, 1, 2);
+        var page = service.list(null, null, null, null, null, 1, 2);
         assertThat(page.total()).isEqualTo(3);
         assertThat(page.items()).extracting(m -> m.get("code")).containsExactly("SUB1", "SUB3");
-        assertThat(service.list(null, null, null, null, 2, 2).items()).extracting(m -> m.get("code")).containsExactly("SUB2");
+        assertThat(service.list(null, null, null, null, null, 2, 2).items()).extracting(m -> m.get("code")).containsExactly("SUB2");
     }
 
     @Test
     void locTheoGoiVaTuKhoa() {
-        assertThat(service.list(null, "vip2", null, null, 1, 20).items()).extracting(m -> m.get("code")).containsExactly("SUB2");
-        assertThat(service.list("bun bo", null, null, null, 1, 20).items()).extracting(m -> m.get("code")).containsExactly("SUB3");
-        assertThat(service.list("a@example.com", null, null, null, 1, 20).total()).isEqualTo(2);
-        assertThat(service.list("SUB1", null, null, null, 1, 20).total()).isEqualTo(1);
+        assertThat(service.list(null, "vip2", null, null, null, 1, 20).items()).extracting(m -> m.get("code")).containsExactly("SUB2");
+        assertThat(service.list("bun bo", null, null, null, null, 1, 20).items()).extracting(m -> m.get("code")).containsExactly("SUB3");
+        assertThat(service.list("a@example.com", null, null, null, null, 1, 20).total()).isEqualTo(2);
+        assertThat(service.list("SUB1", null, null, null, null, 1, 20).total()).isEqualTo(1);
     }
 
     @Test
     void locTheoKhoangNgayBaoGomNgayCuoi() {
         String today = now.atZone(AdminDashboardService.BUSINESS_ZONE).toLocalDate().toString();
         String threeDaysAgo = now.atZone(AdminDashboardService.BUSINESS_ZONE).toLocalDate().minusDays(3).toString();
-        assertThat(service.list(null, null, threeDaysAgo, today, 1, 20).total()).isEqualTo(2);
-        assertThat(service.list(null, null, today, today, 1, 20).total()).isEqualTo(0);
+        assertThat(service.list(null, null, null, threeDaysAgo, today, 1, 20).total()).isEqualTo(2);
+        assertThat(service.list(null, null, null, today, today, 1, 20).total()).isEqualTo(0);
     }
 
     @Test
     void tongHopTienVaDoanhThuTungGoi() {
-        Map<String, Object> s = service.summary(null, null, null, null);
+        Map<String, Object> s = service.summary(null, null, null, null, null);
         assertThat(s.get("amount")).isEqualTo(700_000L);
         assertThat(s.get("payments")).isEqualTo(3L);
         assertThat(s.get("average")).isEqualTo(233_333L);
@@ -88,7 +88,7 @@ class AdminTransactionServiceTest {
     @Test
     void tongHopRongKhongLoi() {
         when(mongo.find(any(Query.class), eq(Restaurant.class))).thenReturn(List.of());
-        Map<String, Object> s = service.summary(null, null, null, null);
+        Map<String, Object> s = service.summary(null, null, null, null, null);
         assertThat(s.get("amount")).isEqualTo(0L);
         assertThat(s.get("average")).isEqualTo(0L);
         assertThat(s.get("topPlan")).isNull();
@@ -96,17 +96,28 @@ class AdminTransactionServiceTest {
 
     @Test
     void ngayKhongHopLeVaKhoangNgaySaiBiTuChoi() {
-        assertThatThrownBy(() -> service.list(null, null, "13/12/2026", null, 1, 20))
+        assertThatThrownBy(() -> service.list(null, null, null, "13/12/2026", null, 1, 20))
                 .isInstanceOf(ApiException.class).hasMessageContaining("yyyy-MM-dd");
-        assertThatThrownBy(() -> service.list(null, null, "2026-12-10", "2026-12-01", 1, 20))
+        assertThatThrownBy(() -> service.list(null, null, null, "2026-12-10", "2026-12-01", 1, 20))
                 .isInstanceOf(ApiException.class);
     }
 
     @Test
     void csvCoBomVaChongCongThuc() {
-        String csv = service.exportCsv(null, null, null, null);
+        String csv = service.exportCsv(null, null, null, null, null);
         assertThat(csv).startsWith("\uFEFF");
         assertThat(csv.lines().count()).isEqualTo(4);
         assertThat(csv).contains("\"'=Pho Ha Noi\"").doesNotContain("\"=Pho Ha Noi\"");
+    }
+
+    @Test
+    void locTheoNhaHangChiTraGiaoDichCuaNhaHangDo() {
+        // mongo gia lap tra ve ca 2 nha hang; loc theo ma phai chay trong truy van DB, nen o day chi kiem tra truy van va id hop le.
+        assertThat(service.list(null, null, "khong-phai-objectid", null, null, 1, 20).total()).isZero();
+        org.mockito.ArgumentCaptor<Query> captor = org.mockito.ArgumentCaptor.forClass(Query.class);
+        service.list(null, null, "507f1f77bcf86cd799439099", null, null, 1, 20);
+        org.mockito.Mockito.verify(mongo, org.mockito.Mockito.atLeastOnce()).find(captor.capture(), eq(Restaurant.class));
+        assertThat(captor.getAllValues().get(captor.getAllValues().size() - 1).getQueryObject().toString())
+                .contains("507f1f77bcf86cd799439099");
     }
 }

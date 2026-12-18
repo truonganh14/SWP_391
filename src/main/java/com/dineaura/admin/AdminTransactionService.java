@@ -36,17 +36,17 @@ public class AdminTransactionService {
     record Tx(Restaurant restaurant, User owner, Paid paid) {
     }
 
-    public PageResult<Map<String, Object>> list(String q, String plan, String from, String to,
+    public PageResult<Map<String, Object>> list(String q, String plan, String restaurantId, String from, String to,
                                                 Integer page, Integer limit) {
         int p = PageResult.safePage(page);
         int l = Math.min(PageResult.safeLimit(limit), 100);
-        List<Tx> all = load(q, plan, from, to);
+        List<Tx> all = load(q, plan, restaurantId, from, to);
         List<Map<String, Object>> items = all.stream().skip((long) (p - 1) * l).limit(l).map(this::view).toList();
         return new PageResult<>(items, all.size(), p, l);
     }
 
-    public Map<String, Object> summary(String q, String plan, String from, String to) {
-        List<Tx> all = load(q, plan, from, to);
+    public Map<String, Object> summary(String q, String plan, String restaurantId, String from, String to) {
+        List<Tx> all = load(q, plan, restaurantId, from, to);
         long amount = all.stream().mapToLong(t -> t.paid().amount()).sum();
         Map<String, List<Tx>> byPlan = all.stream().collect(Collectors.groupingBy(
                 t -> t.paid().planName() == null ? "" : t.paid().planName(), LinkedHashMap::new, Collectors.toList()));
@@ -67,10 +67,10 @@ public class AdminTransactionService {
     }
 
     /** CSV (UTF-8 co BOM de Excel doc dung tieng Viet). Chong CSV injection bang cach chen dau ' truoc = + - @. */
-    public String exportCsv(String q, String plan, String from, String to) {
+    public String exportCsv(String q, String plan, String restaurantId, String from, String to) {
         StringBuilder sb = new StringBuilder("\uFEFF");
         sb.append("Mã giao dịch,Nhà hàng,Chủ nhà hàng,Email chủ nhà hàng,Gói,Số tháng,Số tiền (VND),Thanh toán lúc,Hết hạn mới\r\n");
-        for (Tx t : load(q, plan, from, to)) {
+        for (Tx t : load(q, plan, restaurantId, from, to)) {
             Paid pd = t.paid();
             sb.append(csv(pd.code())).append(',').append(csv(t.restaurant().getName())).append(',')
                     .append(csv(t.owner() == null ? "" : t.owner().getName())).append(',')
@@ -81,7 +81,7 @@ public class AdminTransactionService {
         return sb.toString();
     }
 
-    List<Tx> load(String q, String plan, String from, String to) {
+    List<Tx> load(String q, String plan, String restaurantId, String from, String to) {
         Instant start = from == null || from.isBlank() ? null : day(from).atStartOfDay(AdminDashboardService.BUSINESS_ZONE).toInstant();
         Instant end = to == null || to.isBlank() ? null
                 : day(to).plusDays(1).atStartOfDay(AdminDashboardService.BUSINESS_ZONE).toInstant();
@@ -94,6 +94,10 @@ public class AdminTransactionService {
         else if (end != null) inner = where("paidAt").lt(end);
         Criteria c = start == null && end == null ? where("subscriptionPayments.0").exists(true)
                 : where("subscriptionPayments").elemMatch(inner);
+        if (restaurantId != null && !restaurantId.isBlank()) {
+            if (!ObjectId.isValid(restaurantId)) return List.of();
+            c = new Criteria().andOperator(c, where("id").is(restaurantId));
+        }
         List<Restaurant> restaurants = mongo.find(query(c), Restaurant.class);
         Map<String, User> owners = mongo.find(query(where("id").in(restaurants.stream().map(Restaurant::getOwnerId)
                 .filter(id -> id != null && ObjectId.isValid(id)).distinct().toList())), User.class)

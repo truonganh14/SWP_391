@@ -1,5 +1,5 @@
 import {
-  Building2, ChartNoAxesCombined, ChefHat, ClipboardList, CreditCard, FileSpreadsheet, History, KeyRound,
+  Building2, ChartNoAxesCombined, ChefHat, ClipboardList, CreditCard, FileSpreadsheet, History, KeyRound, Landmark,
   LayoutDashboard, ScrollText, Settings, SquareMenu, Store, UsersRound, Utensils, Warehouse,
 } from "lucide-react";
 import { canAccessPage } from "./roleAccess";
@@ -50,6 +50,7 @@ export const adminNavigationGroups = [
       { path: "/admin/users", label: "Tài Khoản", icon: UsersRound },
       { path: "/admin/plans", label: "Gói Dịch Vụ", icon: ScrollText },
       { path: "/admin/transactions", label: "Giao Dịch", icon: CreditCard },
+      { path: "/admin/billing", label: "Cấu Hình Thanh Toán", icon: Landmark },
     ],
   },
   {

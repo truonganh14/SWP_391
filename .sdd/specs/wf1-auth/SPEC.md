@@ -28,21 +28,25 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 | PUT | `/api/users/me/password` | Đã đăng nhập | Đổi mật khẩu (trả token mới) |
 | GET / PUT | `/api/users/me` | Đã đăng nhập | Xem / sửa hồ sơ |
 | GET | `/api/admin/dashboard` | A | Số liệu tổng: nhà hàng, gói (số nhà hàng đang dùng / đã hết hạn theo từng gói), tài khoản hoạt động / bị khoá, theo vai trò, `revenue` (doanh thu bán gói hôm nay / 7 ngày / 30 ngày: `amount`, `payments`; tính từ `restaurants.subscriptionPayments`, ngày theo giờ Việt Nam) |
-| GET | `/api/admin/restaurants`, `/{id}` | A | Danh sách / chi tiết nhà hàng |
+| GET | `/api/admin/restaurants`, `/{id}` | A | Danh sách / chi tiết nhà hàng; lọc `q`, `status`, `planState` (active/expiring ≤ 7 ngày/expired/none), `planId` (sai định dạng → 400 `INVALID_PLAN`) |
 | PATCH | `/api/admin/restaurants/{id}/status` | A | Khoá / mở nhà hàng |
 | GET | `/api/admin/users`, `/{id}` | A | Danh sách / chi tiết tài khoản |
 | PATCH | `/api/admin/users/{id}/status` | A | Khoá / mở tài khoản |
 | POST | `/api/admin/users/{id}/unlock` | A | Mở khoá tạm do nhập sai mật khẩu |
-| GET | `/api/admin/transactions`, `/transactions/summary`, `/transactions/export` | A | Lịch sử thanh toán gói toàn hệ thống (chỉ đọc): lọc `q`, `plan`, `from`, `to` (yyyy-MM-dd, giờ VN), phân trang, tổng hợp, xuất CSV |
+| GET | `/api/admin/transactions`, `/transactions/summary`, `/transactions/export` | A | Lịch sử thanh toán gói toàn hệ thống (chỉ đọc): lọc `q`, `plan`, `restaurantId`, `from`, `to` (yyyy-MM-dd, giờ VN), phân trang, tổng hợp, xuất CSV |
+| GET/PUT | `/api/admin/billing/config` | A | Xem / lưu tài khoản nhận tiền mua gói (BIN 6 số, số TK 6-20 số, tên chủ TK); lưu ở `platform_settings`, ưu tiên hơn `PLATFORM_BILLING_*` |
+| POST | `/api/admin/billing/lookup` | A | Tra tên chủ tài khoản qua Casso (tuỳ chọn) |
+| GET | `/api/admin/billing/pending` | A | Yêu cầu chuyển khoản mua gói đang chờ |
+| POST / DELETE | `/api/admin/billing/pending/{code}/confirm`, `/pending/{code}` | A | Admin xác nhận thủ công đã nhận tiền (kích hoạt gói, `gatewayId` âm) / huỷ yêu cầu; 404 `PENDING_NOT_FOUND` |
 | GET/POST/PUT/DELETE | `/api/admin/plans/**` | A | Quản lý gói (xoá chỉ khi chưa nhà hàng nào dùng) |
 | GET | `/api/restaurants/owned/plans` | O | Đọc thông tin gói hiện tại và các gói đang bán của hệ thống |
 | GET / POST | `/api/restaurants/owned/plan-payments` | O | Xem yêu cầu chờ, lịch sử thanh toán hoặc tạo yêu cầu VietQR mua/gia hạn theo gói và kỳ |
 | POST | `/api/restaurants/bank-account/lookup` | O | Tra cứu tên chủ tài khoản từ BIN và số tài khoản qua Casso, không lưu kết quả |
 | POST | `/api/subscriptions/casso/webhook` | Casso (HMAC) | Xác nhận chuyển khoản vào tài khoản nền tảng |
 
-Owner gọi `POST /api/restaurants/owned/trial` để kích hoạt Starter Trial cho nhà hàng đủ điều kiện. API trả hồ sơ nhà hàng và mã `TRIAL_NOT_AVAILABLE` (409) nếu nhà hàng không đủ điều kiện. Nhà hàng mới bắt đầu chưa có gói. Trial kéo dài 10 ngày từ thời điểm Owner kích hoạt, chỉ cấp một lần và gửi lại yêu cầu không gia hạn trial. Các gói đã cấp giữ mốc hết hạn đã lưu.
+Nhà hàng mới bắt đầu **chưa có gói** (hệ thống không tự gắn gói nào) và Owner phải chọn gói ở mục Gói dịch vụ mới dùng được các chức năng quản lý (BR1-21). Có hai cách: mua gói trả phí (VietQR) hoặc tự bấm kích hoạt gói dùng thử `POST /api/restaurants/owned/trial` (một lần, 10 ngày kể từ lúc kích hoạt; `TRIAL_NOT_AVAILABLE` 409 nếu không đủ điều kiện; gửi lại không gia hạn). Các gói đã cấp giữ mốc hết hạn đã lưu.
 
-**BR1-16:** Owner xem các gói đang bán. Starter Trial được hiển thị riêng. Khi đã đăng ký gói trả phí, API trả chi tiết gói hiện tại và danh sách các gói khác đang bán. Gói hiện tại vẫn hiển thị nếu đã ngừng bán hoặc hết hạn.
+**BR1-16:** Owner xem các gói đang bán. Gói dùng thử hiển thị riêng, Owner tự chọn kích hoạt. Khi đã đăng ký gói trả phí, API trả chi tiết gói hiện tại và danh sách các gói khác đang bán. Gói hiện tại vẫn hiển thị nếu đã ngừng bán hoặc hết hạn.
 
 **BR1-17:** Owner mua hoặc gia hạn bằng VietQR. Giá và kỳ được lưu khi tạo yêu cầu. Webhook ký hợp lệ chỉ kích hoạt khi mã yêu cầu, số tiền và tài khoản nhận khớp. Gửi lại cùng giao dịch không tạo thêm lần gia hạn. Gia hạn cùng gói còn hạn tính từ ngày hết hạn hiện tại. Super Admin quản lý danh mục gói. Chuyển khoản VietQR yêu cầu Owner xác nhận từng lần.
 
@@ -65,6 +69,8 @@ Owner gọi `POST /api/restaurants/owned/trial` để kích hoạt Starter Trial
 - **BR1-15 [O]:** WHERE không cấu hình `MAIL_HOST`, THE hệ thống SHALL ghi OTP ra log thay vì gửi email (chỉ dùng khi dev).
 - **BR1-19 [S]:** WHILE nhà hàng bị ADMIN khoá (`inactive`), THE hệ thống SHALL chặn mọi API quản lý của OWNER, MANAGER, STAFF, KDS bằng 409 `RESTAURANT_INACTIVE` (trừ `/api/users/me`, `/api/restaurants/owned/**`), và chặn mọi API của phiên khách đang ngồi bàn bằng 400 `RESTAURANT_NOT_ACTIVE`; mở khoá thì dùng lại ngay, không cần đăng nhập lại.
 - **BR1-20 [S]:** WHEN ADMIN xem lịch sử thanh toán gói, THE hệ thống SHALL chỉ đọc `restaurants.subscriptionPayments` (không ghi), sắp mới nhất trước, lọc theo từ khoá / gói / khoảng ngày (bao gồm cả ngày kết thúc, giờ Việt Nam), trả 400 `INVALID_DATE` / `INVALID_DATE_RANGE` khi ngày sai, và chống CSV injection khi xuất (ô bắt đầu bằng `= + - @` được thêm dấu `'`).
+- **BR1-21 [S]:** WHILE nhà hàng chưa có gói (`subscriptionId` rỗng), THE hệ thống SHALL chặn OWNER và MANAGER gọi API quản lý bằng 409 `SUBSCRIPTION_NOT_FOUND` (trừ `/api/users/me`, `/api/restaurants/owned/**`, hồ sơ nhà hàng `/api/restaurants`), để Owner chỉ xem hồ sơ, xem gói và mua gói. Hệ thống KHÔNG tự cấp gói dùng thử hay gói mặc định khi tạo tài khoản hoặc nhà hàng; Owner phải tự mua gói hoặc tự bấm kích hoạt gói dùng thử.
+- **BR1-22 [E]:** WHEN ADMIN lưu tài khoản nhận tiền hoặc xác nhận thủ công một yêu cầu mua gói, THE hệ thống SHALL dùng cấu hình trong DB (nếu hợp lệ) thay cho biến môi trường khi tạo mã QR, và kích hoạt gói đúng số tiền đã lưu trong yêu cầu; Casso webhook là tuỳ chọn.
 
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
 
@@ -101,6 +107,8 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR1-18 | `restaurant/BankAccountLookupTest`, `restaurant/RestaurantIntegrationTest#bankLookupRequiresOwnerAndValidInputs` |
 | BR1-19 | `plan/PlanGuardInterceptorTest` (AC1-6), `customer/GuestAuthInterceptorTest` (AC1-6) |
 | BR1-20 | `admin/AdminTransactionServiceTest` |
+| BR1-21 | `plan/PlanGuardInterceptorTest#nhaHangChuaMuaGoiThiOwnerVaManagerKhongDungDuocApiQuanLy`, `#nhaHangChuaMuaGoiVanXemHoSoXemGoiVaMuaGoi`, `#nhaHangDaMuaGoiConHanThiOwnerDungBinhThuong`, `#nhanVienKhongBiChanBoiLuatChuaMuaGoi`; `restaurant/RestaurantIntegrationTest` (tạo nhà hàng chưa có gói, kích hoạt dùng thử một lần) |
+| BR1-22 | `restaurant/PlatformBillingConfigTest` |
 | AC1-1 | `auth/AuthServiceTest#unverifiedAccountCannotLogInEvenWithTheRightPassword` |
 | BR1-10 | `branch/BranchStaffIntegrationTest#createManagerStaffKdsValidationsAndWf1Login` |
 

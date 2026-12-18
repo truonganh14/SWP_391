@@ -47,7 +47,7 @@ Controller Express cập nhật `User.branchId` khi phân công và kiểm tra q
 
 Mỗi thao tác dùng `restaurants.subscriptionId` và `subscriptionExpireTime` từ MongoDB. Gói tương ứng trong `subscriptions` phải còn hạn và có `manage_branch` trong `allowedRightKeys`. POST và chuyển sang hoạt động đọc `numberOfBranch` từ gói. Hạn mức phải là số nguyên không âm do dữ liệu gói quy định.
 
-Khi Owner tạo nhà hàng, backend cấp gói dùng thử một tháng, tối đa 5 chi nhánh, có quyền quản lý chi nhánh, phòng và bàn. Nhà hàng cũ đang hoạt động, chưa từng dùng thử, chưa có thông tin gói và chưa có giao dịch mua chờ xử lý sẽ được cấp khi gọi API quản lý đủ điều kiện lần đầu. Gói đã hết hạn vẫn trả `409 SUBSCRIPTION_EXPIRED`.
+Khi Owner tạo nhà hàng, nhà hàng **chưa có gói**: không tự gắn gói dùng thử hay gói mặc định. Owner phải mua gói (VietQR) hoặc tự kích hoạt gói dùng thử thì mới dùng được các API quản lý chi nhánh, phòng và bàn; chưa mua thì nhận `409 SUBSCRIPTION_NOT_FOUND`. Gói đã hết hạn vẫn trả `409 SUBSCRIPTION_EXPIRED`.
 
 POST áp dụng điều kiện đếm của Express. Chỉ bản ghi đồng thời có `isDeleted:true` và `isActive:false` được loại khỏi quota. Do đó, xóa một chi nhánh vẫn mang cờ hoạt động sẽ giữ suất theo công thức cũ. `Restaurant.numberOfBranches` được đồng bộ từ kết quả đếm sau thao tác thay đổi. Quyết định hạn mức luôn đọc collection `branches`. Chưa xác minh được văn bản BR-05 về chính sách chính thức, và chưa tìm thấy RO01 hay RO01a–c. [Controller Express](https://github.com/dineaura/dineaura-be/blob/main/controllers/branch.controller.js)
 

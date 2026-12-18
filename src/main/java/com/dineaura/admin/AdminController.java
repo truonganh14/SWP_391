@@ -47,14 +47,15 @@ public class AdminController {
 
     // ---------- Nha hang ----------
 
-    @Operation(summary = "Danh sach nha hang", description = "status: active|inactive. planState: active|expired|none.")
+    @Operation(summary = "Danh sach nha hang", description = "status: active|inactive. planState: active|expiring(<=7 ngay)|expired|none. planId: loc theo goi.")
     @GetMapping("/restaurants")
     public ResponseEntity<Map<String, Object>> restaurants(@RequestParam(required = false) String q,
                                                            @RequestParam(required = false) String status,
                                                            @RequestParam(required = false) String planState,
+                                                           @RequestParam(required = false) String planId,
                                                            @RequestParam(required = false) Integer page,
                                                            @RequestParam(required = false) Integer limit) {
-        return ApiResponse.page(restaurants.list(q, status, planState, page, limit));
+        return ApiResponse.page(restaurants.list(q, status, planState, planId, page, limit));
     }
 
     @Operation(summary = "Chi tiet nha hang")
@@ -108,31 +109,34 @@ public class AdminController {
     @GetMapping("/transactions")
     public ResponseEntity<Map<String, Object>> transactions(@RequestParam(required = false) String q,
                                                             @RequestParam(required = false) String plan,
+                                                            @RequestParam(required = false) String restaurantId,
                                                             @RequestParam(required = false) String from,
                                                             @RequestParam(required = false) String to,
                                                             @RequestParam(required = false) Integer page,
                                                             @RequestParam(required = false) Integer limit) {
-        return ApiResponse.page(transactions.list(q, plan, from, to, page, limit));
+        return ApiResponse.page(transactions.list(q, plan, restaurantId, from, to, page, limit));
     }
 
     @Operation(summary = "Tong hop giao dich theo bo loc", description = "Tong tien, so giao dich, trung binh, doanh thu tung goi.")
     @GetMapping("/transactions/summary")
     public ResponseEntity<Map<String, Object>> transactionSummary(@RequestParam(required = false) String q,
                                                                   @RequestParam(required = false) String plan,
+                                                            @RequestParam(required = false) String restaurantId,
                                                                   @RequestParam(required = false) String from,
                                                                   @RequestParam(required = false) String to) {
-        return ApiResponse.ok(transactions.summary(q, plan, from, to));
+        return ApiResponse.ok(transactions.summary(q, plan, restaurantId, from, to));
     }
 
     @Operation(summary = "Xuat CSV giao dich theo bo loc")
     @GetMapping("/transactions/export")
     public ResponseEntity<String> exportTransactions(@RequestParam(required = false) String q,
                                                      @RequestParam(required = false) String plan,
+                                                            @RequestParam(required = false) String restaurantId,
                                                      @RequestParam(required = false) String from,
                                                      @RequestParam(required = false) String to) {
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"giao-dich-goi.csv\"")
                 .contentType(new MediaType("text", "csv", java.nio.charset.StandardCharsets.UTF_8))
-                .body(transactions.exportCsv(q, plan, from, to));
+                .body(transactions.exportCsv(q, plan, restaurantId, from, to));
     }
 }

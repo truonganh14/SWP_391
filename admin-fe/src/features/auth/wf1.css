@@ -87,3 +87,29 @@
 .captcha-row { display: flex; align-items: center; gap: 10px; }
 .captcha-row img { border: 1px solid var(--border); border-radius: 8px; background: #f7f3ee; }
 .captcha-input { letter-spacing: .3em; text-transform: uppercase; font-size: 18px; }
+
+/* Trang Nhà hàng: chip lọc nhanh, hàng bấm được, dialog 2 tab */
+.wf1-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.wf1-chip { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface, #fff); cursor: pointer; font-size: 13px; }
+.wf1-chip b { padding: 1px 8px; border-radius: 999px; background: var(--border); font-size: 12px; }
+.wf1-chip.on { border-color: var(--primary, #c2410c); color: var(--primary, #c2410c); font-weight: 600; }
+.wf1-clickable tbody tr { cursor: pointer; }
+.wf1-clickable tbody tr:hover { background: #00000008; }
+.wf1-rest { display: flex; align-items: center; gap: 10px; }
+.wf1-avatar { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--primary, #c2410c); color: #fff; font-weight: 700; flex: none; }
+.wf1-row-actions { white-space: nowrap; display: flex; gap: 6px; }
+.wf1-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); }
+.wf1-tabs button { padding: 8px 14px; border: 0; border-bottom: 2px solid transparent; background: none; cursor: pointer; font-size: 14px; }
+.wf1-tabs button.on { border-bottom-color: var(--primary, #c2410c); font-weight: 600; }
+.wf1-plan-box { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--border); border-radius: 10px; }
+.wf1-bar { height: 8px; border-radius: 999px; background: var(--border); overflow: hidden; }
+.wf1-bar i { display: block; height: 100%; background: var(--primary, #c2410c); }
+.wf1-links { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* Trang Cấu hình thanh toán */
+.wf1-bill-form { display: grid; gap: 12px; max-width: 460px; }
+.wf1-bill-form label { display: grid; gap: 4px; font-size: 13px; }
+.wf1-inline { display: flex; gap: 8px; }
+.wf1-inline input { flex: 1; }
+.wf1-qr { margin: 12px 0 0; text-align: center; width: max-content; }
+.wf1-qr figcaption { font-size: 12px; color: var(--muted); }
