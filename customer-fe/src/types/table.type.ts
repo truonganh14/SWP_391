@@ -6,9 +6,3 @@ export type Table = {
   roomId: string;
   roomName: string;
 };
-
-export type Room = {
-  roomId: string;
-  roomName: string;
-  tables: Omit<Table, "roomId" | "roomName">[];
-};

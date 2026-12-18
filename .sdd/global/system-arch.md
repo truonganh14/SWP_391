@@ -3,8 +3,8 @@
 | Mục | Nội dung |
 |---|---|
 | Dự án | DineAura: quản lý nhà hàng, gọi món tại bàn qua QR (SWP391) |
-| Phiên bản | **1.6.0** |
-| Trạng thái | **DRAFT**, chờ duyệt ở mục 16. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/system/v1.6.0` |
+| Phiên bản | **1.6.1** |
+| Trạng thái | **DRAFT**, chờ duyệt ở mục 16. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/system/v1.6.1` |
 | Chủ sở hữu | Trường Anh (trưởng nhóm) |
 | Căn cứ | Đối chiếu API, mã yêu cầu và test với code `main` `8ecd22e` (2026-12-18) |
 | Phạm vi | Phần dùng chung cho mọi WF: bối cảnh, phạm vi, vai trò, kiến trúc, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, phi chức năng |
@@ -329,7 +329,7 @@ Kết nối gửi token trong `auth: { token }`: access token với nhân viên,
 | `task-notif:created` | Có thông báo mới (gọi nhân viên, đơn mới, món nấu xong, tồn kho thấp) | Staff, Manager của chi nhánh + Owner (tồn kho thấp không gửi Staff) | `taskNotif` |
 | `task-notif:taken` | Có người nhận thông báo, hoặc hệ thống tự đánh dấu (BR4-28, BR4-29) | Như `task-notif:created` | `branchId` |
 
-Backend còn chuyển tiếp `order-item:create` / `order-item:update` do khách gửi thành `order-item:created` / `order-item:updated` cho cùng phiên bàn, giữ cho frontend cũ; customer-fe hiện không dùng.
+Socket.IO chỉ đi một chiều từ server tới client: backend không nhận sự kiện nghiệp vụ nào do client gửi, mọi thay đổi đi qua API. Giỏ chung của bàn đồng bộ bằng `cart:updated`.
 
 - **BR6-1 [X]:** IF kết nối socket không có token hợp lệ, THEN THE backend SHALL không cho vào phòng nào.
 - **BR6-2 [U]:** THE frontend SHALL coi sự kiện là **tín hiệu tải lại** dữ liệu qua REST, không dựa hoàn toàn vào payload.

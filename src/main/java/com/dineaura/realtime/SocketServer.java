@@ -27,7 +27,6 @@ import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -213,7 +212,6 @@ public class SocketServer {
         }
         connections.put(socket.getId(), new Connection(principal, expiry));
         socket.on("disconnect", args -> onDisconnect(socket));
-        registerClientEvents(socket);
         log.debug("Socket {} connected as {}", principal.userId(), principal.isCustomer() ? "CUSTOMER" : principal.role());
     }
 
@@ -266,28 +264,6 @@ public class SocketServer {
             if (p.restaurantId() != null) socket.joinRoom(SocketRooms.restaurantRole(p.role(), p.restaurantId()));
             if (p.branchId() != null) socket.joinRoom(SocketRooms.branchRole(p.role(), p.branchId()));
         }
-    }
-
-    // ---------------------------------------------------------------- client events
-
-    /** Khach them / sua mon trong gio -> bao cho cac khach khac cung ban (giu cho frontend cu). */
-    private void registerClientEvents(SocketIoSocket socket) {
-        socket.on(SocketEvents.ORDER_ITEM_CREATE, args -> relayToSession(socket, SocketEvents.ORDER_ITEM_CREATED,
-                args, "tableId", "orderItemId", "quantity", "createdBy"));
-        socket.on(SocketEvents.ORDER_ITEM_UPDATE, args -> relayToSession(socket, SocketEvents.ORDER_ITEM_UPDATED,
-                args, "tableId", "orderItemId", "quantity", "updatedBy"));
-    }
-
-    private void relayToSession(SocketIoSocket socket, String event, Object[] args, String... fields) {
-        Connection c = connections.get(socket.getId());
-        if (c == null || !c.principal().isCustomer() || args.length == 0 || !(args[0] instanceof JSONObject data)) {
-            return;
-        }
-        Map<String, Object> payload = new LinkedHashMap<>();
-        for (String f : fields) {
-            payload.put(f, data.isNull(f) ? null : data.get(f));
-        }
-        emitToRooms(event, payload, Set.of(SocketRooms.session(c.principal().sessionId())));
     }
 
     private static Pattern wildcard(String origin) {

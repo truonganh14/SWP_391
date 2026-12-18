@@ -4,13 +4,9 @@ import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 
 import { useHomeFeature } from "../../context/home-feature.context";
-import { startCallStaffCooldown, useCallStaffCooldown } from "../../hooks/useCallStaffCooldown";
-import {
-  CALL_STAFF_REQUEST_TYPES,
-  callStaff,
-  getCallStaffRetryAfter,
-  type CallStaffRequestType,
-} from "../../services/customer-auth.service";
+import { useCallStaffCooldown } from "../../hooks/useCallStaffCooldown";
+import { useCallStaffRequest } from "../../hooks/useCallStaffRequest";
+import { CALL_STAFF_REQUEST_TYPES, type CallStaffRequestType } from "../../services/customer-auth.service";
 
 const REQUEST_ICONS: Record<CallStaffRequestType, typeof PhoneCall> = {
   WET_TISSUES: Sparkles,
@@ -54,8 +50,10 @@ export default function CallStaffButton({ lifted = false }: CallStaffButtonProps
   const [requestType, setRequestType] = useState<CallStaffRequestType>("GENERAL_ASSISTANCE");
   const [note, setNote] = useState("");
   const cooldown = useCallStaffCooldown();
+  const requestStaff = useCallStaffRequest();
   const [position, setPosition] = useState(() => getInitialPosition(lifted));
-  const userMovedRef = useRef(false);
+  const [userMoved, setUserMoved] = useState(false);
+  const [placedLifted, setPlacedLifted] = useState(lifted);
   const dragRef = useRef({
     active: false,
     moved: false,
@@ -66,43 +64,34 @@ export default function CallStaffButton({ lifted = false }: CallStaffButtonProps
     originY: 0,
   });
 
+  // Nut "Thanh toan" hien/an thi doi cho mac dinh, tru khi khach da tu keo nut di.
+  if (placedLifted !== lifted) {
+    setPlacedLifted(lifted);
+    if (!userMoved) setPosition(getInitialPosition(lifted));
+  }
+
   useEffect(() => {
     const handleResize = () => setPosition((current) => clampPosition(current));
-
-    if (!userMovedRef.current) {
-      setPosition(getInitialPosition(lifted));
-    } else {
-      handleResize();
-    }
     window.addEventListener("resize", handleResize);
     return () => window.removeEventListener("resize", handleResize);
-  }, [lifted]);
+  }, []);
 
   const handleCallStaff = async () => {
     if (calling || cooldown > 0) return;
 
     setCalling(true);
-    try {
-      const result = await callStaff(requestType, note);
-      startCallStaffCooldown(result.cooldownSeconds);
-      toast.success(result.tableName
-        ? t("staff.callSuccessTable", { table: result.tableName })
-        : t("staff.callSuccess"));
-      setSheetOpen(false);
-      setNote("");
-    } catch (error) {
-      const retryAfter = getCallStaffRetryAfter(error);
-      if (retryAfter !== null) {
-        startCallStaffCooldown(retryAfter);
-        toast.error(t("staff.tooManyRequests", { seconds: retryAfter }));
-        setSheetOpen(false);
-        return;
-      }
-      console.warn("Failed to call staff", error);
-      toast.error(t("staff.callError"));
+    const outcome = await requestStaff(requestType, note);
+    setCalling(false);
+    if (outcome.status === "failed") {
       guest.refreshGuestAuth();
-    } finally {
-      setCalling(false);
+      return;
+    }
+    setSheetOpen(false);
+    if (outcome.status === "sent") {
+      toast.success(outcome.tableName
+        ? t("staff.callSuccessTable", { table: outcome.tableName })
+        : t("staff.callSuccess"));
+      setNote("");
     }
   };
 
@@ -129,7 +118,7 @@ export default function CallStaffButton({ lifted = false }: CallStaffButtonProps
     const dy = event.clientY - drag.startY;
     if (Math.abs(dx) + Math.abs(dy) > 4) {
       drag.moved = true;
-      userMovedRef.current = true;
+      setUserMoved(true);
     }
 
     setPosition(clampPosition({

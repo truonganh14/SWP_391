@@ -5,6 +5,13 @@ import type { CustomerOrder } from "../types/menu.type";
 
 export const formatCurrency = (value: number) => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(value) + "đ";
 
+/** Ngay gio hien tren don, theo ngon ngu khach chon; khong co gio thi tra chuoi rong. */
+export const formatOrderTime = (language: string, value?: string) => (value
+  ? new Intl.DateTimeFormat(language.startsWith("vi") ? "vi-VN" : "en-US", {
+    day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit",
+  }).format(new Date(value))
+  : "");
+
 /** Mon chua nau thi khach con sua / xoa duoc. */
 export const isEditableItemStatus = (status: string) => status === "pending" || status === "confirmed";
 
