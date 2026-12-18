@@ -12,6 +12,7 @@ import com.dineaura.security.AuthUser;
 import com.dineaura.table.Table;
 import com.dineaura.table.TableRepository;
 import com.dineaura.tasknotif.TaskNotifService;
+import com.dineaura.tasknotif.TaskNotifType;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -83,6 +84,7 @@ public class OrderService {
         orderRepository.save(order);
 
         events.send(SocketEvents.ORDER_CONFIRM, order);
+        taskNotifService.resolve(TaskNotifType.NEW_ORDER, orderId, me);
         return toCards(List.of(order)).get(0);
     }
 
@@ -171,9 +173,11 @@ public class OrderService {
         String tableName = tableRepository.findById(order.getTableId()).map(Table::getName).orElse("");
         if (OrderItemStatus.READY.equals(status)) {
             // Mon nau xong -> bao nhan vien mang ra ban.
-            taskNotifService.add("Order ready",
-                    "Ban " + tableName + ": " + item.getNameSnapshot() + " x" + item.getQuantity() + " da xong",
-                    order.getRestaurantId(), branchId, false);
+            taskNotifService.add(TaskNotifType.ORDER_READY,
+                    "Bàn " + tableName + ": " + item.getNameSnapshot() + " x" + item.getQuantity() + " chờ mang ra.",
+                    item.getId(), "/orders", order.getRestaurantId(), branchId, false);
+        } else if (OrderItemStatus.SERVED.equals(status)) {
+            taskNotifService.resolve(TaskNotifType.ORDER_READY, item.getId(), me);
         }
         return ticket(item, order.getId(), tableName, order.getCreatedAt());
     }

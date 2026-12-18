@@ -1,0 +1,8 @@
+/* WF4: thong bao goc phai (BR4-26) va danh sach o nut chuong (BR4-27) */
+.staff-calls { position: fixed; z-index: 2; top: 76px; right: 16px; display: grid; gap: 8px; width: min(360px, calc(100% - 32px)); max-height: calc(100vh - 150px); overflow-y: auto; }
+.staff-call { display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; padding: 12px; border: 1px solid #f0c9a8; border-left: 4px solid var(--primary); border-radius: 10px; background: #fff8f1; color: #5c2d0c; box-shadow: 0 8px 24px rgb(60 30 10 / 16%); }
+.staff-call strong { display: block; font-size: 14px; }
+.staff-call small { font-size: 12px; overflow-wrap: anywhere; }
+.staff-call-actions { grid-column: 2; display: flex; gap: 6px; }
+.notification-list { max-height: min(420px, calc(100vh - 260px)); overflow-y: auto; }
+.notification-actions { display: flex; gap: 6px; }

@@ -3,8 +3,8 @@
 | Mục | Nội dung |
 |---|---|
 | Dự án | DineAura: quản lý nhà hàng, gọi món tại bàn qua QR (SWP391) |
-| Phiên bản | **1.5.0** |
-| Trạng thái | **DRAFT**, chờ duyệt ở mục 16. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/system/v1.5.0` |
+| Phiên bản | **1.6.0** |
+| Trạng thái | **DRAFT**, chờ duyệt ở mục 16. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/system/v1.6.0` |
 | Chủ sở hữu | Trường Anh (trưởng nhóm) |
 | Căn cứ | Đối chiếu API, mã yêu cầu và test với code `main` `8ecd22e` (2026-12-18) |
 | Phạm vi | Phần dùng chung cho mọi WF: bối cảnh, phạm vi, vai trò, kiến trúc, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, phi chức năng |
@@ -248,7 +248,7 @@ Mọi API REST trả **cùng một khung**:
 |---|---|---|
 | `/dashboard` | OWNER | OWNER → `/dashboard` |
 | `/branches` | OWNER, MANAGER | MANAGER → `/branches` |
-| `/dashboard/tables` (sơ đồ bàn) | OWNER, MANAGER, STAFF, KDS | |
+| `/dashboard/tables` (sơ đồ bàn) | OWNER, MANAGER, STAFF | Bếp không dùng: phiếu ở `/kds` đã có tên bàn |
 | `/orders` (đơn theo bàn), `/order-history`, `/payments` | OWNER, MANAGER, STAFF | STAFF → `/orders` |
 | `/payment-settings` (doanh thu và cấu hình), `/subscriptions` (xem gói nhà hàng) | OWNER | Menu Owner dùng `/payment-settings`; `/payments` chuyển về cùng màn |
 | `/kds` (màn bếp) | OWNER, MANAGER, KDS | KDS → `/kds` |
@@ -286,7 +286,7 @@ Chỉ liệt kê trường có ý nghĩa nghiệp vụ. Mọi document có thêm
 | `orders` | `restaurantId`, `branchId`, `tableId`, `guestSessionId`, `isPaid`, `subtotal`, `taxAmount`, `total`, `note`, `staffId` | |
 | `orderitems` | `orderId`, `menuItemId`, `nameSnapshot`, `priceSnapshot`, `taxRateSnapshot`, `quantity`, `note`, `status`, `createdBy`, `updatedBy`, `receivedAt` | Giá và thuế là **ảnh chụp** lúc đặt; `receivedAt` là lúc khách bấm "Đã nhận" (BR4-21) |
 | `payments` | `paymentType`, `restaurantId`, `branchId`, `sessionId`, `method`, `paymentSuccess`, `amount`, `paidAt`, `staffId`, `onlineBankingDescription`, `invoice`, `cashReceived`, `change`, `receivingAccount`, `lastFailure`, `settlementKey`, `transactionKey`, `gatewayKey` | `settlementKey`, `transactionKey`, `gatewayKey` **duy nhất** (chặn thanh toán trùng) |
-| `tasknotifs` | `restaurantId`, `branchId`, `title`, `description`, `isTaken`, `takenById`, `link` | Thông báo gọi nhân viên, đơn mới, tồn kho thấp |
+| `tasknotifs` | `restaurantId`, `branchId`, `type`, `title`, `description`, `refId`, `isTaken`, `takenById`, `takenByName`, `link` | Thông báo gọi nhân viên, đơn mới, món nấu xong, tồn kho thấp |
 | `audit_logs` | `restaurantId`, `branchId`, `actorId`, `actorName`, `actorRole`, `category`, `action`, `description`, `targetType`, `targetId`, `before`, `after`, `changes[]` | Nhật ký theo chi nhánh; che số tài khoản, không ghi PIN hay khoá Casso (BR2-21) |
 
 **Kho (WF5, đã có trong code):** `ingredients`, `suppliers`, `recipes`, `branch_stocks`, `stock_movements`, `stock_receipts`, `stock_counts`, `stock_transfers`. Trường và bất biến (INV5-1 → INV5-4) ở [spec WF5 mục 4](../specs/wf5-inventory/SPEC.md). Ghi kho dùng giao dịch nên MongoDB phải chạy replica set hoặc Atlas ([ADR-006](../rfcs/ADR-006-inventory.md)).
@@ -326,7 +326,8 @@ Kết nối gửi token trong `auth: { token }`: access token với nhân viên,
 | `order:paid` | Có kết quả thanh toán | Staff, KDS, Manager của chi nhánh + Owner + `session` | `sessionId`, `tableId`, `isSuccess`, `amount`, `message` |
 | `menuItem:soldOut` | Báo hết / còn món, ẩn / hiện món | Staff, KDS, Manager của chi nhánh + Owner + mọi phiên bàn đang mở của chi nhánh | `defaultMenuItemId`, `name`, `isSoldOut` hoặc `hidden` |
 | `staff:call` | Khách gọi nhân viên | Staff của chi nhánh + Owner | Bàn, loại yêu cầu, ghi chú |
-| `task-notif:created` | Có thông báo mới (gọi nhân viên, đơn mới, tồn kho thấp) | Staff, Manager của chi nhánh + Owner (tồn kho thấp không gửi Staff) | `taskNotif` |
+| `task-notif:created` | Có thông báo mới (gọi nhân viên, đơn mới, món nấu xong, tồn kho thấp) | Staff, Manager của chi nhánh + Owner (tồn kho thấp không gửi Staff) | `taskNotif` |
+| `task-notif:taken` | Có người nhận thông báo, hoặc hệ thống tự đánh dấu (BR4-28, BR4-29) | Như `task-notif:created` | `branchId` |
 
 Backend còn chuyển tiếp `order-item:create` / `order-item:update` do khách gửi thành `order-item:created` / `order-item:updated` cho cùng phiên bàn, giữ cho frontend cũ; customer-fe hiện không dùng.
 
@@ -442,7 +443,7 @@ Chi tiết ở `TASKS.md` của từng WF và [`.sdd/reviews/`](../reviews/READM
 
 Một thay đổi được coi là **xong** khi đủ cả 4 lớp:
 
-1. **Tự động:** `./mvnw test` qua hết với biến `DINEAURA_TEST_MONGOD` trỏ tới `mongod` (đo ngày 2026-12-18 trên `main` `aa5f1ff`: **330/330**; thiếu biến thì test tích hợp bị bỏ qua); `admin-fe`: `npm test` (cùng ngày: **130/130**) và `npm run build`; `customer-fe`: `npm run lint` và `npm run build`.
+1. **Tự động:** `./mvnw test` qua hết với biến `DINEAURA_TEST_MONGOD` trỏ tới `mongod` (đo ngày 2026-12-18 trên nhánh `feature/thong-bao-goi-nhan-vien`: **333/333**; thiếu biến thì test tích hợp bị bỏ qua); `admin-fe`: `npm test` (cùng ngày: **134/134**) và `npm run build`; `customer-fe`: `npm run lint` và `npm run build`.
 2. **Theo spec:** mỗi yêu cầu `BR` bị chạm tới có code tương ứng; thêm luật mới thì **thêm test** và thêm dòng vào mục Truy vết của spec WF; không có code cho tính năng ở mục 2.2.
 3. **Theo constitution:** không vi phạm luật ở `.sdd/global/constitution.md` (không secret, có kiểm quyền, có lọc tenant).
 4. **Nghiệm thu:** chạy tay tiêu chí ✋ liên quan ở mục Nghiệm thu của spec WF; PR có mô tả, không xung đột với `main`, được ít nhất một thành viên khác xem.
@@ -497,6 +498,7 @@ Mỗi WF ký thêm ở mục 5 trong spec của mình.
 | `CART_CONFLICT` | 409 | 4 | Giỏ đang được người khác cập nhật, thử lại |
 | `NOT_ALLOW_UPDATE` | 400 | 4 | Món đã vào bếp hoặc phiên đã thanh toán |
 | `ITEM_NOT_SERVED` | 400 | 4 | Khách xác nhận đã nhận món chưa được mang ra |
+| `TASK_ALREADY_TAKEN` | 409 | 4 | Người khác đã nhận thông báo này |
 | `ORDER_PAID` | 400 | 4 | Đơn đã thanh toán, không sửa được |
 | `BILL_NOT_READY` | 409 | 3 | Còn món chưa xong |
 | `BILL_CHANGED` | 409 | 3 | Hoá đơn đã thay đổi, tải lại |

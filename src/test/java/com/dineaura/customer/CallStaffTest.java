@@ -7,6 +7,7 @@ import com.dineaura.room.RoomRepository;
 import com.dineaura.table.Table;
 import com.dineaura.table.TableRepository;
 import com.dineaura.tasknotif.TaskNotifService;
+import com.dineaura.tasknotif.TaskNotifType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -58,7 +59,7 @@ class CallStaffTest {
     void callCreatesATaskAndNotifiesBranchStaffAndOwner() {
         Map<String, Object> result = service.callStaff(guestOf("s1"), CallStaffType.REFILL_WATER, " 2 cốc ");
         assertThat(result).containsEntry("tableName", "A1").containsEntry("cooldownSeconds", 60L);
-        verify(notifs).add("Customer call", "Table A1: Refill water - 2 cốc", "r1", "b1", false);
+        verify(notifs).add(TaskNotifType.CUSTOMER_CALL, "Bàn A1: Cần thêm nước - 2 cốc", "t1", null, "r1", "b1", false);
         verify(notifier).emit(eq("staff:call"),
                 argThat(event -> ((Map<?, ?>) event).get("requestType") == CallStaffType.REFILL_WATER),
                 eq("branch:STAFF:b1"), eq("restaurant:OWNER:r1"));

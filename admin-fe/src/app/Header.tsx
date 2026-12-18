@@ -1,19 +1,19 @@
 import {
-  Bell, ChevronDown, KeyRound, LogIn, LogOut, PanelLeft, Search, Settings, UserRound, X,
+  ChevronDown, KeyRound, LogIn, LogOut, PanelLeft, Search, Settings, UserRound, X,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { roleLabels } from "@/shared/auth";
 import type { AdminProfile } from "@/shared/auth";
 import Dropdown from "@/shared/Dropdown";
-import NotificationErrorBoundary from "./NotificationErrorBoundary";
-
-const loadNotificationList = () => import("./NotificationList");
+import NotificationBell from "@/features/notifications/NotificationBell";
+import type { TaskNotifs } from "@/features/notifications/useTaskNotifs";
 
 interface Props {
   title: string;
   profile?: AdminProfile;
   settingsPath: string;
+  notifications?: TaskNotifs;
   onToggle: () => void;
   onLogout: () => void;
 }
@@ -44,38 +44,6 @@ function SearchBox() {
         </button>
       ) : <kbd>Ctrl K</kbd>}
     </div>
-  );
-}
-
-function Notifications() {
-  const [pendingOnly, setPendingOnly] = useState(true);
-  const [accepted, setAccepted] = useState(false);
-  const [NotificationList, setNotificationList] = useState(() => lazy(loadNotificationList));
-  const count = accepted ? 0 : 1;
-
-  return (
-    <Dropdown label={`Thông báo, ${count} mục chờ xử lý`} variant="notifications" trigger={
-      <><Bell size={21} />{count > 0 && <span className="notification-badge">{count}</span>}</>
-    }>
-      {() => (
-        <>
-          <div className="notification-heading">
-            <h2 className="popover-title">Thông báo</h2>
-            <span>{count} chờ xử lý</span>
-          </div>
-          <p className="panel-note">Dữ liệu mẫu · thao tác chỉ áp dụng trên giao diện</p>
-          <div className="notification-tabs" role="group" aria-label="Lọc thông báo">
-            <button type="button" aria-pressed={pendingOnly} onClick={() => setPendingOnly(true)}>Chưa xử lý</button>
-            <button type="button" aria-pressed={!pendingOnly} onClick={() => setPendingOnly(false)}>Tất cả</button>
-          </div>
-          <NotificationErrorBoundary onRetry={() => setNotificationList(() => lazy(loadNotificationList))}>
-            <Suspense fallback={<p className="panel-note" role="status">Đang tải thông báo mẫu…</p>}>
-              <NotificationList accepted={accepted} pendingOnly={pendingOnly} onAccept={() => setAccepted(true)} />
-            </Suspense>
-          </NotificationErrorBoundary>
-        </>
-      )}
-    </Dropdown>
   );
 }
 
@@ -113,7 +81,7 @@ function Profile({ profile, settingsPath, onLogout }: Pick<Props, "profile" | "s
   );
 }
 
-export default function Header({ title, profile, settingsPath, onToggle, onLogout }: Props) {
+export default function Header({ title, profile, settingsPath, notifications, onToggle, onLogout }: Props) {
   return (
     <header className="topbar">
       <div className="topbar-title">
@@ -124,7 +92,7 @@ export default function Header({ title, profile, settingsPath, onToggle, onLogou
       </div>
       <SearchBox />
       <div className="header-actions">
-        <Notifications />
+        {notifications && <NotificationBell notifications={notifications} role={profile?.role} />}
         <Profile profile={profile} settingsPath={settingsPath} onLogout={onLogout} />
       </div>
     </header>

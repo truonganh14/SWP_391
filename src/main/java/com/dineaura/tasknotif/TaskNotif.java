@@ -21,6 +21,10 @@ public class TaskNotif extends BaseDocument {
     @Field(targetType = FieldType.OBJECT_ID)
     private String takenById;
 
+    private String takenByName;
+    private TaskNotifType type;
+    /** Ban (CUSTOMER_CALL), don (NEW_ORDER) hoac mon (ORDER_READY) ma thong bao noi toi (BR4-26, BR4-29). */
+    private String refId;
     private String title;
     private String description;
     private Boolean isTaken = false;

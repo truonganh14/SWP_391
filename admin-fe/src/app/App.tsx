@@ -34,7 +34,8 @@ import BranchActivityPage from "@/features/activity/BranchActivityPage";
 import BranchSettingsPage from "@/features/branches/BranchSettingsPage";
 import TableStatusDiagramPage from "@/features/tables/TableStatusDiagramPage";
 import StaffOrdersPage from "@/features/orders/StaffOrdersPage";
-import StaffCallAlerts from "@/features/orders/components/StaffCallAlerts";
+import StaffCallAlerts from "@/features/notifications/StaffCallAlerts";
+import { useTaskNotifs } from "@/features/notifications/useTaskNotifs";
 import KitchenPage from "@/features/orders/KitchenPage";
 import InventoryPage from "@/features/inventory/InventoryPage";
 import OrderHistoryPage from "@/features/orders/OrderHistoryPage";
@@ -97,6 +98,8 @@ export default function App() {
   const branchDetailMatch = matchBranchDetailPath(pathname);
   const inSettings = Boolean(settingsRoute || matchPath("/settings", pathname));
   const onLoginPage = Boolean(matchPath("/login", pathname));
+  const receivesNotifs = !!session && ["OWNER", "MANAGER", "STAFF"].includes(session.profile.role);
+  const notifications = useTaskNotifs(receivesNotifs ? session.accessToken : undefined);
   const token = session?.profile.role === "OWNER" ? session.accessToken : undefined;
   const dashboardPath = restaurant ? restaurantDashboard(restaurant.slug) : "/dashboard";
   const from = typeof state?.from === "string" ? state.from : "";
@@ -107,7 +110,7 @@ export default function App() {
       || matchPath("/:slug/dashboard/analytics", from) || fromBranchDetail);
   const canReturnAsManager = ["/branches", "/dashboard/tables", "/rooms-tables"].includes(from)
     || fromBranchDetail?.scope === "manager";
-  const canReturnAsStaffOrKds = ["/dashboard/tables", "/rooms-tables"].includes(from);
+  const canReturnAsStaff = ["/dashboard/tables", "/rooms-tables"].includes(from);
   const isAdmin = session?.profile.role === "ADMIN";
   const homePath = isAdmin ? "/admin/dashboard" : "/dashboard";
 
@@ -204,7 +207,7 @@ export default function App() {
       || (isAdmin ? from.startsWith("/admin/")
       : token ? canReturn
       : session.profile.role === "MANAGER" ? canReturnAsManager
-      : (session.profile.role === "STAFF" || session.profile.role === "KDS") && canReturnAsStaffOrKds);
+      : session.profile.role === "STAFF" && canReturnAsStaff);
     return <Navigate to={returnToPage ? from : homePath} replace />;
   }
 
@@ -460,7 +463,7 @@ export default function App() {
     if (!session) return toLogin;
     const role = session.profile.role;
     const owner = role === "OWNER";
-    if (!["OWNER", "MANAGER", "STAFF", "KDS"].includes(role)) {
+    if (!canAccessPage("/dashboard/tables", role)) {
       return <StatusPage title="Không có quyền truy cập"
         message="Tài khoản này không có quyền theo dõi sơ đồ trạng thái bàn." dashboardPath={dashboardPath} />;
     }
@@ -544,7 +547,7 @@ export default function App() {
         <Route path="/forgot-password" element={publicOnly(<ForgotPasswordPage />)} />
         <Route path="/create-restaurant" element={onboarding()} />
         <Route element={<AdminLayout profile={session?.profile} dashboardPath={isAdmin ? homePath : dashboardPath}
-          banner={planBanner}
+          banner={planBanner} notifications={notifications}
           onLogout={() => { if (settingsDirty.current) setConfirmLogout(true); else logout(); }} />}>
           <Route index element={<Navigate to={homePath} replace />} />
           <Route path="/admin" element={<Navigate to="/admin/dashboard" replace />} />
@@ -607,7 +610,7 @@ export default function App() {
             blocker.proceed();
           }
         }} />}
-      {session?.profile.role === "STAFF" && <StaffCallAlerts key={session.profile.id} token={session.accessToken} />}
+      {session?.profile.role === "STAFF" && <StaffCallAlerts notifications={notifications} />}
       {notice && <div className="restaurant-toast" role="status"><Check size={18} aria-hidden="true" /> {notice}
         <button type="button" aria-label="Đóng thông báo" onClick={() => setNotice("")}><X size={17} /></button>
       </div>}

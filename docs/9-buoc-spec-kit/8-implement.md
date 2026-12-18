@@ -10,8 +10,8 @@
 
 | Phần | Kết quả ngày 2026-12-18 |
 |---|---|
-| Backend | **330/330** test qua |
-| admin-fe | **130/130** test qua |
+| Backend | **333/333** test qua |
+| admin-fe | **134/134** test qua |
 | customer-fe | lint và build qua |
 
 Chạy thử tại chỗ, không cần MongoDB (28 test):

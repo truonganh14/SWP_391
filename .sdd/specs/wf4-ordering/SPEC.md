@@ -2,8 +2,8 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.6.0** |
-| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf4-ordering/v1.6.0` |
+| Phiên bản | **1.7.0** |
+| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf4-ordering/v1.7.0` |
 | Phụ trách | Trường Anh |
 | Căn cứ | Đối chiếu API, mã yêu cầu và test với code `main` `8ecd22e` (2026-12-18), cộng các thay đổi ghi ở CHANGELOG cùng ngày |
 | Phần chung | [`system-arch.md`](../../global/system-arch.md): vai trò, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, mã lỗi. [`constitution.md`](../../global/constitution.md): luật bất biến |
@@ -58,6 +58,13 @@ Ghi theo bước `/speckit-clarify`. Câu đã trả lời lấy từ spec và c
 | GET | `/kitchen/items` | O, M, S, K | Hàng đợi bếp: món `confirmed`/`cooking`/`ready`, đặt trước lên trước |
 | PUT | `/kitchen/items/{itemId}/status` | O, M, S, K | `{ "status": "cooking" \| "ready" \| "served" }` |
 
+**Thông báo cho nhân viên (`/api/task-notifs`):**
+
+| Method | Đường dẫn | Quyền | Chức năng |
+|---|---|---|---|
+| GET | `/api/task-notifs` | O, M, S | Thông báo 24 giờ gần nhất của các chi nhánh được phép xem, mới nhất trước, tối đa 100 (BR4-27) |
+| PUT | `/api/task-notifs/{id}/take` | O, M, S | Nhận một thông báo (BR4-28) |
+
 - **BR4-1 [E]:** WHEN khách nhập tên ở bàn chưa có phiên mở, THE hệ thống SHALL mở phiên bàn mới và cấp `guestToken` hạn **12 giờ**; nếu bàn đã có phiên mở thì cho khách vào phiên đó. Lúc này bàn mới được giữ (`UNAVAILABLE`), chưa phải `OCCUPIED` (BR2-10).
 - **BR4-24 [E]:** WHEN khách đặt đơn đầu tiên của phiên, THE hệ thống SHALL đánh dấu phiên `hasOrder = true` và chuyển bàn sang `OCCUPIED`.
 - **BR4-25 [E]:** WHEN món chuyển sang `cooking`, THE hệ thống SHALL gọi WF5 trừ kho theo định lượng (BR5-9). IF trừ kho lỗi, THEN trạng thái món SHALL vẫn được giữ và hệ thống SHALL thử lại mỗi 30 giây.
@@ -82,7 +89,10 @@ Ghi theo bước `/speckit-clarify`. Câu đã trả lời lấy từ spec và c
 - **BR4-14 [U]:** THE hệ thống SHALL phát mọi sự kiện đơn hàng qua **một chỗ duy nhất** là `OrderEvents.send`, trừ `order:paid` do `PaymentLifecycleService` (WF3) phát sau khi thanh toán ([system-arch mục 9.1](../../global/system-arch.md)).
 - **BR4-15 [X]:** IF một phiên gọi nhân viên lần nữa trong vòng **60 giây**, THEN THE hệ thống SHALL từ chối (429). Loại yêu cầu hợp lệ: `WET_TISSUES`, `REFILL_WATER`, `GENERAL_ASSISTANCE`, `CASH_PAYMENT`.
 - **BR4-16 [E]:** WHEN khách gọi nhân viên, THE hệ thống SHALL tạo thông báo và phát `staff:call` tới Staff của chi nhánh và Owner.
-- **BR4-26 [E]:** WHEN admin-fe của Staff nhận `staff:call`, THE giao diện SHALL rung chuông và hiện thông báo gồm tên bàn, loại yêu cầu, ghi chú và giờ gọi ở **mọi trang**, giữ tới khi Staff bấm "Đã xử lý". Yêu cầu `CASH_PAYMENT` có thêm nút mở trang Thanh Toán. Cùng bàn gọi lại cùng yêu cầu thì cập nhật giờ, không thêm dòng.
+- **BR4-26 [E]:** WHEN có khách gọi, THE màn admin-fe của Staff SHALL rung chuông và hiện thông báo gồm tên bàn, loại yêu cầu, ghi chú và giờ gọi ở **mọi trang**, giữ tới khi có người nhận hoặc quá 60 phút. Yêu cầu `CASH_PAYMENT` có thêm nút mở trang Thanh Toán. Cùng bàn gọi lại cùng yêu cầu thì gộp thành một dòng.
+- **BR4-27 [U]:** THE nút chuông của Owner, Manager, Staff SHALL hiện thông báo thật lấy từ API: khách gọi, đơn mới, món nấu xong, tồn kho thấp; chỉ của chi nhánh mình được phép, và Staff SHALL không thấy tồn kho thấp. Số trên chuông là số thông báo chưa ai nhận.
+- **BR4-28 [E]:** WHEN một người nhận thông báo, THE hệ thống SHALL ghi người nhận và phát `task-notif:taken` để các máy khác cập nhật. IF người khác đã nhận trước, THEN trả `TASK_ALREADY_TAKEN` (409); cùng người bấm lại thì trả kết quả cũ. IF thông báo ngoài phạm vi, THEN trả 404.
+- **BR4-29 [E]:** WHEN đơn được duyệt hoặc món được mang ra, THE hệ thống SHALL tự đánh dấu đã nhận cho thông báo "Đơn mới" hoặc "Món đã xong" tương ứng.
 - **BR4-17 [X]:** IF khách dùng `guestToken` của phiên khác hoặc đã hết hạn, THEN THE hệ thống SHALL trả 401 và không trả dữ liệu đơn.
 
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
@@ -98,7 +108,9 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC4-8** (BR4-21): **Given** món đang `ready`, **When** khách bấm "Đã nhận", **Then** nhận `ITEM_NOT_SERVED`; khi món `served` thì được và trạng thái vẫn là `served`.
 - **AC4-6** (BR4-15): **Given** khách vừa gọi nhân viên, **When** gọi lần nữa sau 30 giây, **Then** nhận 429.
 - **AC4-9** (BR4-1, BR4-24): **Given** bàn trống, **When** nhiều khách cùng quét QR và nhập tên, **Then** mọi khách vào cùng một phiên, bàn ở `UNAVAILABLE`; **When** có đơn đầu tiên, **Then** bàn chuyển `OCCUPIED`.
-- **AC4-10** (BR4-16, BR4-26): **Given** Staff đang mở admin-fe ở trang bất kỳ, **When** khách chọn trả tiền mặt và bấm "Gọi nhân viên", **Then** màn Staff hiện tên bàn, yêu cầu tiền mặt và nút mở trang Thanh Toán; bấm "Đã xử lý" thì thông báo mất.
+- **AC4-10** (BR4-16, BR4-26): **Given** Staff đang mở admin-fe ở trang bất kỳ, **When** khách chọn trả tiền mặt và bấm "Gọi nhân viên", **Then** màn Staff hiện tên bàn, yêu cầu tiền mặt và nút mở trang Thanh Toán; tải lại trang vẫn còn; bấm "Đã xử lý" thì thông báo mất.
+- **AC4-11** (BR4-27, BR4-28): **Given** hai Staff cùng chi nhánh thấy một thông báo, **When** người thứ nhất nhận, **Then** người thứ hai bấm nhận thì có 409 `TASK_ALREADY_TAKEN`; Staff chi nhánh khác không thấy thông báo và nhận 404.
+- **AC4-12** (BR4-29): **Given** có thông báo "Đơn mới", **When** Staff duyệt đơn đó, **Then** thông báo thành đã nhận.
 
 ## 3. Truy vết (yêu cầu → test)
 
@@ -124,7 +136,8 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR4-21 | `customer/CustomerOrderReceivedTest` |
 | BR4-22, BR4-23 | ✋ (giao diện, T407) |
 | BR4-24 | `customer/GuestFlowIntegrationTest#guestsShareOneCartOrderOccupiesTheTableAndAPaidSessionIsClosedForChanges` (đặt đơn đầu tiên), `table/TableSessionsTest`, `table/TableStatusServiceTest` |
-| BR4-26 | `admin-fe/tests/staffCall.test.mjs` |
+| BR4-26, BR4-27 (giao diện) | `admin-fe/tests/taskNotif.test.mjs` |
+| BR4-27, BR4-28, BR4-29 | `tasknotif/TaskNotifIntegrationTest` (AC4-11, AC4-12) |
 | BR4-25 | `order/CookingServiceTest#kitchenStatusSurvivesStockFailureAndRetryUsesOriginalRecipe` |
 | BR4-17 | `customer/GuestTokenServiceTest` (ký và kiểm token), `payment/GuestPaymentStatusTest` |
 
