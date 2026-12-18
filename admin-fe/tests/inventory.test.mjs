@@ -44,6 +44,19 @@ test("staff view balances and kitchen can record waste", () => {
   assert.ok(!tabs("MANAGER").includes("ingredients"));
 });
 
+test("blank counts use the original book quantity while an explicit zero stays zero", () => {
+  const draft = { id: "c", lines: [
+    { ingredientId: "a", bookQty: 4.125 },
+    { ingredientId: "b", bookQty: 7, quantity: 0 },
+    { ingredientId: "c", bookQty: 5, quantity: 6 },
+  ] };
+  const result = action("counts", "b", draft, new FormData());
+  assert.equal(result.path, "/branches/b/stock-counts/c");
+  assert.equal(result.method, "PUT");
+  assert.deepEqual([...result.body.lines.map(l => l.quantity)], [4.125, 0, 6]);
+  assert.equal(draft.lines[0].quantity, undefined);
+});
+
 test("receiving a transfer uses the transfer endpoint and actual quantity", () => {
   const input = { id: "ticket", lines: [{ ingredientId: "a", quantity: 2 }] };
   const result = action("transfers", "branch", input, new FormData());

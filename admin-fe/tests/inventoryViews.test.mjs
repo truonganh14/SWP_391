@@ -152,6 +152,23 @@ function render(tab, role, overrides = {}) {
   return renderToStaticMarkup(createElement(InventoryPage, { session: { ...session, ...overrides } }));
 }
 
+test("transfer labels show current balance and reject amounts over stock", () => {
+  const draft = { lines: [{ ingredientId: "a", quantity: 6 }] };
+  const html = render("transfers", "MANAGER", { draft });
+  assert.match(html, /Hiện có: 5 g/);
+  assert.match(html, /max="5"/);
+  assert.match(html, /vượt tồn kho/);
+});
+
+test("stock count inputs allow blanks for nonnegative balances only", () => {
+  const draft = { id: "c", lines: [{ ingredientId: "a", bookQty: 5 }] };
+  const html = render("counts", "MANAGER", { draft });
+  assert.match(html, /placeholder="Giữ 5"/);
+  assert.doesNotMatch(html, /<input[^>]*type="number"[^>]*required/);
+  draft.lines[0].bookQty = -2;
+  assert.match(render("counts", "MANAGER", { draft }), /Cần nhập số đếm thực tế/);
+});
+
 test("owner inventory views render populated content for every tab", () => {
   for (const tab of tabs("OWNER")) {
     const heading = renderToStaticMarkup(createElement("h2", null, labels[tab]));

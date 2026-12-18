@@ -106,6 +106,10 @@ export function action(tab: Tab, branch: string, draft: Draft, form: FormData) {
   const method = draft.id ? "PUT" : "POST";
   if (tab === "ingredients" || tab === "suppliers") return { path: "/" + tab + suffix, method, body };
   if (tab === "recipes") return { path: recipePath(draft.id!), method: "PUT", body: draft };
+  if (tab === "counts" && draft.id) {
+    const lines = draft.lines.map(line => ({ ...line, quantity: line.quantity ?? line.bookQty }));
+    return { path: root + "/stock-counts" + suffix, method, body: { ...draft, ...body, lines } };
+  }
   if (tab === "transfers" && draft.id) return { path: "/stock-transfers/" + draft.id + "/receive", method: "POST", body: draft };
   const path = tab === "opening" ? "/stocks/opening" : "/stock-" + tab;
   return { path: root + path + suffix, method, body: { ...draft, ...body } };

@@ -142,9 +142,9 @@ Quy ước triển khai trên nhánh feature/wf6 theo [ADR-006](../../rfcs/ADR-0
 - **BR5-16 [E]:** WHEN tồn xuống dưới `minStock`, THE hệ thống SHALL gửi một thông báo cho Manager của chi nhánh và Owner; không gửi lại cho tới khi tồn lên lại trên ngưỡng.
 - **BR5-17 [X]:** IF ghi hủy hàng không có lý do hoặc `quantity` ≤ 0, THEN THE hệ thống SHALL từ chối với `400`; hợp lệ thì ghi `WASTE`.
 - **BR5-18 [U]:** THE báo cáo hao hụt SHALL tính cả món bị huỷ sau khi đã `cooking` (nguyên liệu đã trừ ở BR5-9, tồn không đổi thêm).
-- **BR5-19 [E]:** WHEN gửi kiểm kê, THE hệ thống SHALL ghi `ADJUST` = số đếm − tồn sổ tại `startedAt` cộng các dòng sổ phát sinh sau `startedAt`.
+- **BR5-19 [E]:** WHEN gửi kiểm kê, THE hệ thống SHALL cộng `ADJUST` = số đếm − tồn sổ tại `startedAt` vào tồn hiện tại để giữ các phát sinh sau thời điểm mở phiếu. Trên giao diện và Excel, ô trống dùng số sổ lúc mở phiếu, còn 0 là số đếm thực tế. Nếu sổ âm, người dùng phải nhập số đếm không âm.
 - **BR5-20 [X]:** IF tổng giá trị chênh lệch kiểm kê vượt 5% giá trị tồn sổ, THEN THE hệ thống SHALL chuyển phiếu sang `PENDING_APPROVAL`, trả `STOCK_COUNT_NEEDS_APPROVAL`, và chỉ ghi `ADJUST` khi OWNER duyệt.
-- **BR5-21 [E]:** WHEN tạo phiếu chuyển kho, THE hệ thống SHALL ghi `TRANSFER_OUT` ở chi nhánh gửi; WHEN chi nhánh nhận xác nhận, THE hệ thống SHALL ghi `TRANSFER_IN` theo số thực nhận và ghi phần thiếu là `WASTE` ở chi nhánh gửi.
+- **BR5-21 [E]:** WHEN chọn nguyên liệu chuyển, THE hệ thống SHALL hiển thị số dư chi nhánh gửi theo đơn vị gốc. Khi gửi, kiểm tra lại từng dòng, từ chối toàn bộ phiếu với `INVALID_FIELDS` nếu lượng gửi không dương hoặc vượt tồn hiện tại. Phiếu hợp lệ ghi `TRANSFER_OUT` ở chi nhánh gửi. Khi nhận, ghi `TRANSFER_IN` theo số thực nhận và ghi phần thiếu là `WASTE` ở chi nhánh gửi.
 - **BR5-22 [X]:** IF nhận hoặc huỷ phiếu chuyển không ở `IN_TRANSIT`, hoặc hai chi nhánh khác nhà hàng, THEN THE hệ thống SHALL trả `TRANSFER_NOT_IN_TRANSIT` / 404.
 - **BR5-23 [E]:** WHEN có thao tác ghi kho thành công, THE hệ thống SHALL ghi `audit_logs` của chi nhánh với người làm và giá trị trước/sau.
 
