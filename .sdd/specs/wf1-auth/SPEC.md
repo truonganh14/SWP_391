@@ -2,15 +2,29 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.2.0** |
-| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf1-auth/v1.2.0` |
+| Phiên bản | **1.4.0** |
+| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf1-auth/v1.4.0` |
 | Phụ trách | (chưa ghi) |
-| Căn cứ | Code `main` commit `282d662` (sau PR #13) |
+| Căn cứ | Đối chiếu API, mã yêu cầu và test với code `main` `8ecd22e` (2026-12-18), cộng các thay đổi ghi ở CHANGELOG cùng ngày |
 | Phần chung | [`system-arch.md`](../../global/system-arch.md): vai trò, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, mã lỗi. [`constitution.md`](../../global/constitution.md): luật bất biến |
 
 > Spec đã APPROVED thì **không sửa trong sprint**. Phát sinh thì ghi `SPEC_addendum.md` trong thư mục này, gộp vào bản sau. Đổi hợp đồng theo [system-arch mục 15](../../global/system-arch.md).
 
 Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, M, S, K, A, G): xem đầu [`system-arch.md`](../../global/system-arch.md).
+
+## Clarifications
+
+Ghi theo bước `/speckit-clarify`. Câu đã trả lời lấy từ spec và code hiện có, người phụ trách WF xác nhận lại khi ký. Câu còn mở chưa được tự quyết.
+
+### Session 2026-12-18
+
+- Q: Gói hết hạn thì ai còn thu tiền được? → A: STAFF. API `/api/payments/**` là API quản lý nên OWNER và MANAGER nhận 409 `SUBSCRIPTION_EXPIRED`; STAFF và KDS vẫn phục vụ khách (BR1-20, `PlanGuardInterceptor`).
+- Q: Nhà hàng chưa có mốc hết hạn gói thì sao? → A: Interceptor không chặn. Việc cần gói, như tạo chi nhánh, bị chặn riêng ở service (BR2-2).
+
+**Còn mở, chờ người quyết:**
+
+- Ai phụ trách WF1? (Người quyết: Trưởng nhóm)
+- Giữ hay bỏ `@RequirePlan` (có code, chưa controller nào dùng)? (Người quyết: Phụ trách WF1)
 
 ## 1. Yêu cầu
 
@@ -62,6 +76,9 @@ Owner gọi `POST /api/restaurants/owned/trial` để kích hoạt Starter Trial
 - **BR1-14 [X]:** IF gửi email qua SMTP lỗi, THEN THE hệ thống SHALL trả `EMAIL_SEND_FAILED` (503).
 - **BR1-15 [O]:** WHERE không cấu hình `MAIL_HOST`, THE hệ thống SHALL ghi OTP ra log thay vì gửi email (chỉ dùng khi dev).
 - **BR1-19 [S]:** WHILE nhà hàng bị ADMIN khoá (`inactive`), THE hệ thống SHALL chặn mọi API quản lý của OWNER, MANAGER, STAFF, KDS bằng 409 `RESTAURANT_INACTIVE` (trừ `/api/users/me`, `/api/restaurants/owned/**`), và chặn mọi API của phiên khách đang ngồi bàn bằng 400 `RESTAURANT_NOT_ACTIVE`; mở khoá thì dùng lại ngay, không cần đăng nhập lại.
+- **BR1-20 [X]:** IF gói dịch vụ của nhà hàng đã hết hạn, THEN THE hệ thống SHALL từ chối API quản lý của OWNER và MANAGER bằng 409 `SUBSCRIPTION_EXPIRED` (trừ `/api/users/me`, `/api/restaurants/owned/**`); STAFF và KDS SHALL vẫn phục vụ khách bình thường.
+
+> Cơ chế chặn theo từng quyền của gói (`@RequirePlan`, mã `PLAN_FEATURE_NOT_INCLUDED`) đã có trong code nhưng **chưa controller nào gắn**, nên chưa chặn API nào. Quyền gói hiện chỉ được kiểm trong service của WF2 qua `SubscriptionAccess.requireRight`.
 
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
 
@@ -73,6 +90,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC1-4** (BR1-11): **Given** người dùng đang đăng nhập ở hai máy, **When** đổi mật khẩu ở máy A, **Then** token cũ ở máy B nhận 401.
 - **AC1-5** (BR1-13): **Given** email không có tài khoản, **When** gọi quên mật khẩu, **Then** nhận 200 và không có email nào được gửi.
 - **AC1-6** (BR1-19): **Given** ADMIN khoá nhà hàng, **When** OWNER, MANAGER, STAFF, KDS gọi API quản lý hoặc khách đang ngồi bàn gọi API phiên, **Then** đều bị từ chối; **When** ADMIN mở khoá, **Then** các API đó chạy lại.
+- **AC1-7** (BR1-20): **Given** gói của nhà hàng đã hết hạn, **When** OWNER hoặc MANAGER gọi API quản lý, **Then** nhận 409 `SUBSCRIPTION_EXPIRED`; STAFF và KDS vẫn gọi được; OWNER vẫn mở được hồ sơ và trang gia hạn.
 
 ## 3. Truy vết (yêu cầu → test)
 
@@ -97,6 +115,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR1-17 | `restaurant/RestaurantIntegrationTest#ownerBuysAndRenewsAfterSignedCassoWebhookWithoutDoubleCredit` |
 | BR1-18 | `restaurant/BankAccountLookupTest`, `restaurant/RestaurantIntegrationTest#bankLookupRequiresOwnerAndValidInputs` |
 | BR1-19 | `plan/PlanGuardInterceptorTest` (AC1-6), `customer/GuestAuthInterceptorTest` (AC1-6) |
+| BR1-20 | `plan/PlanGuardInterceptorTest#goiHetHanChanOwnerVaManagerNhungStaffVaKdsVanPhucVu`, `#goiHetHanVanMoHoSoVaTrangGiaHan` (AC1-7); phần chi nhánh: `branch/BranchIntegrationTest#rejectsMissingExpiredAndUnentitledSubscriptionsAndLockedRestaurants` |
 | AC1-1 | `auth/AuthServiceTest#unverifiedAccountCannotLogInEvenWithTheRightPassword` |
 | BR1-10 | `branch/BranchStaffIntegrationTest#createManagerStaffKdsValidationsAndWf1Login` |
 

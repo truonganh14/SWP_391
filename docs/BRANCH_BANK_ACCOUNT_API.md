@@ -1,11 +1,11 @@
-# ID 14 · API Tài Khoản Ngân Hàng Riêng Của Chi Nhánh (Handoff WF5)
+# ID 14 · API tài khoản ngân hàng riêng của chi nhánh (bàn giao cho phần thanh toán)
 
 ## 1. Tổng quan ID 14
 
 ID 14 cung cấp API quản lý tài khoản ngân hàng riêng ở cấp `Branch` (`branches.customBankAccount`) và service giải quyết tài khoản ngân hàng hiệu lực (`BranchBankAccountService`) theo chuỗi `Restaurant → Branch → Bank Account`, tái sử dụng hoàn toàn model `BankAccount` và cơ chế mã hóa **AES-256-GCM** của **ID 13** (`CassoTokenEncryptionService`).
 
 - **Tham chiếu yêu cầu:** `BM08` · **Sprint:** Sprint 2 · **Bàn giao cho:** WF5.
-- **Trạng thái tài liệu BM08:** Không tìm thấy văn bản nghiệp vụ `BM08` trong repository `SWP_391`. Các quy tắc đã triển khai dựa trên bằng chứng kỹ thuật và mã nguồn hiện hành trong dự án (`Branch.customBankAccount`, ID 4 Tenant Isolation, ID 6 Branch API, ID 13 Casso Encryption và `CustomerPaymentService` trên `origin/main`).
+- **Trạng thái tài liệu BM08:** Không tìm thấy văn bản nghiệp vụ `BM08` trong repository `SWP_391`. Các quy tắc đã triển khai dựa trên bằng chứng kỹ thuật và mã nguồn hiện hành trong dự án (`Branch.customBankAccount`, ID 4 cách ly nhà hàng, ID 6 Branch API, ID 13 Casso Encryption và `CustomerPaymentService` trên `origin/main`).
 - **Phần đã xác nhận kỹ thuật:** Lưu `customBankAccount` trên `branches`, ưu tiên tài khoản riêng và fallback về `restaurants.defaultBankAccount`, phân quyền Owner ghi / Owner & assigned Manager đọc tóm tắt che thông tin, tái sử dụng `CassoTokenEncryptionService` (AES-256-GCM).
 - **Phần chờ xác nhận nếu BM08 có bổ sung sau:** Cờ bật/tắt riêng (`isEnabled`) cho tài khoản chi nhánh (trạng thái "có tài khoản riêng nhưng đang tắt"), việc cho phép Manager cấu hình ngân hàng chi nhánh, và việc đồng bộ tự động kiểm tra token với máy chủ Casso.
 
@@ -19,7 +19,7 @@ ID 14 cung cấp API quản lý tài khoản ngân hàng riêng ở cấp `Branc
 
 ---
 
-## 3. Branch Bank Account Model
+## 3. Mô hình dữ liệu tài khoản ngân hàng chi nhánh
 
 Tái sử dụng trực tiếp `com.dineaura.common.BankAccount` nhúng trong `Branch.customBankAccount` (collection `branches`), dùng chung định dạng với `Restaurant.defaultBankAccount` (ID 13):
 
@@ -31,12 +31,12 @@ Tái sử dụng trực tiếp `com.dineaura.common.BankAccount` nhúng trong `B
 | `bankPin` | `String` | Mã BIN VietQR gồm 6 chữ số (tùy chọn; bỏ qua khi cập nhật sẽ giữ giá trị cũ) |
 | `cassoSecretToken` | `String` (hex) | Ciphertext AES-256-GCM của token Casso chi nhánh (`@JsonIgnore`, tùy chọn) |
 | `iv` | `String` (24 hex) | Initialization Vector 12 byte ngẫu nhiên (`@JsonIgnore`) |
-| `authTag` | `String` (32 hex) | GCM Authentication Tag 16 byte (`@JsonIgnore`) |
+| `authTag` | `String` (32 hex) | Thẻ xác thực GCM 16 byte (`@JsonIgnore`) |
 | `cassoEncryptionVersion` | `Integer` (`1`) | Phiên bản định dạng mã hóa (`@JsonIgnore`, tương thích dữ liệu cũ chưa có version) |
 
 ---
 
-## 4. Endpoints
+## 4. Danh sách API
 
 Backend mặc định: `http://localhost:3800` · Swagger OpenAPI: `http://localhost:3800/api-docs`
 
@@ -50,7 +50,7 @@ Mọi phản hồi từ 3 endpoint đều đặt `Cache-Control: no-store`. Các
 
 ---
 
-## 5. Request DTO (`BranchBankAccountRequest`)
+## 5. Cấu trúc request (`BranchBankAccountRequest`)
 
 Dùng cho `PUT /api/branches/{branchId}/bank-account`:
 
@@ -66,7 +66,7 @@ Mọi trường hệ thống gửi kèm (`ownerId`, `restaurantId`, `managerIds`
 
 ---
 
-## 6. Response DTO (`BranchBankAccountResponse`)
+## 6. Cấu trúc response (`BranchBankAccountResponse`)
 
 Bao bọc trong chuẩn `ApiResponse` (`{ code, success, message, data }`). Trường `data` có cấu trúc:
 
@@ -85,7 +85,7 @@ Cấu trúc `AccountSummary`: `bankName`, `accountName`, `bankPin`, `maskedAccou
 
 ---
 
-## 7. HTTP Status
+## 7. Mã trạng thái HTTP
 
 | Status | Ý nghĩa |
 | --- | --- |
@@ -99,7 +99,7 @@ Cấu trúc `AccountSummary`: `bankName`, `accountName`, `bankPin`, `maskedAccou
 
 ---
 
-## 8. Error Code
+## 8. Mã lỗi
 
 | HTTP | `errorCode` | Tình huống |
 | --- | --- | --- |
@@ -115,7 +115,7 @@ Cấu trúc `AccountSummary`: `bankName`, `accountName`, `bankPin`, `maskedAccou
 
 ---
 
-## 9. Authorization
+## 9. Phân quyền
 
 Kiểm tra hai lớp: `@PreAuthorize` tại `BranchController` và kiểm tra role + `TenantService` trong `BranchBankAccountService`.
 
@@ -129,7 +129,7 @@ Kiểm tra hai lớp: `@PreAuthorize` tại `BranchController` và kiểm tra ro
 
 ---
 
-## 10. Tenant Isolation
+## 10. Cách ly dữ liệu nhà hàng (tenant isolation)
 
 - Danh tính người dùng, role và `restaurantId` luôn lấy từ JWT đã xác thực + kiểm tra lại từ MongoDB qua `TenantService` (ID 4).
 - Xác minh chuỗi `Restaurant → Branch → Bank Account` trước mọi thao tác đọc/ghi (`tenants.requireBranch(branchId)`).
@@ -169,7 +169,7 @@ Logic tập trung tại `BranchBankAccountService.resolveEffective(String restau
 
 ---
 
-## 14. Casso Token Encryption
+## 14. Mã hoá khoá Casso
 
 - Tái sử dụng duy nhất `com.dineaura.security.CassoTokenEncryptionService` và biến môi trường `CASSO_MASTER_KEY` (64 ký tự hex) từ **ID 13**. Không tạo service hay master key thứ hai.
 - Thuật toán: JCA `AES/GCM/NoPadding` (khóa 256-bit, IV 12 byte sinh ngẫu nhiên bằng `SecureRandom` cho mỗi lần mã hóa, Authentication Tag 16 byte).
@@ -185,7 +185,7 @@ Logic tập trung tại `BranchBankAccountService.resolveEffective(String restau
 
 ---
 
-## 16. Ví dụ Request / Response
+## 16. Ví dụ request và response
 
 ### `PUT /api/branches/6748762d9758a962e4dfbd81/bank-account`
 

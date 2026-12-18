@@ -29,8 +29,11 @@ const plain = (value) => JSON.parse(JSON.stringify(value));
 test("create validates required text, phone and same-day hours and sends enabled days", async () => {
   const { branchDraft, prepareBranch } = await loadBranch();
   const draft = branchDraft();
-  assert.deepEqual(Object.keys(prepareBranch(draft).errors), ["name", "address", "phone"]);
-  Object.assign(draft, { name: " Hội An ", address: " Đường Nguyễn Huệ ", phone: "abc" });
+  assert.deepEqual(Object.keys(prepareBranch(draft).errors), ["name", "phone", "provinceCode", "wardCode", "addressDetail"]);
+  Object.assign(draft, {
+    name: " Hội An ", addressDetail: " Đường Nguyễn Huệ ", phone: "abc",
+    provinceCode: "48", provinceName: "Đà Nẵng", wardCode: "20194", wardName: "Phường Hải Châu",
+  });
   draft.hours[0].closeTime = "08:00";
   assert.deepEqual(Object.keys(prepareBranch(draft).errors), ["phone", "hours"]);
   draft.phone = "+84 (90) 123-4567";
@@ -38,7 +41,7 @@ test("create validates required text, phone and same-day hours and sends enabled
   let { changes, errors } = prepareBranch(draft);
   assert.deepEqual(Object.keys(errors), []);
   assert.equal(changes.name, "Hội An");
-  assert.equal(changes.address, "Đường Nguyễn Huệ");
+  assert.equal(changes.address, "Đường Nguyễn Huệ, Phường Hải Châu, Đà Nẵng");
   assert.equal(changes.openningHours.length, 6);
   assert.equal(changes.openningHours.some(({ dayOfWeek }) => dayOfWeek === "Sunday"), false);
   assert.equal(Object.hasOwn(changes, "customBankAccount"), false);

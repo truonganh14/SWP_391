@@ -2,15 +2,31 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.8.0** |
-| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf2-restaurant/v1.8.0` |
+| Phiên bản | **1.10.0** |
+| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf2-restaurant/v1.10.0` |
 | Phụ trách | Đức |
-| Căn cứ | Code `main` commit `282d662` (sau PR #13) |
+| Căn cứ | Đối chiếu API, mã yêu cầu và test với code `main` `8ecd22e` (2026-12-18), cộng các thay đổi ghi ở CHANGELOG cùng ngày |
 | Phần chung | [`system-arch.md`](../../global/system-arch.md): vai trò, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, mã lỗi. [`constitution.md`](../../global/constitution.md): luật bất biến |
 
 > Spec đã APPROVED thì **không sửa trong sprint**. Phát sinh thì ghi `SPEC_addendum.md` trong thư mục này, gộp vào bản sau. Đổi hợp đồng theo [system-arch mục 15](../../global/system-arch.md).
 
 Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, M, S, K, A, G): xem đầu [`system-arch.md`](../../global/system-arch.md).
+
+## Clarifications
+
+Ghi theo bước `/speckit-clarify`. Câu đã trả lời lấy từ spec và code hiện có, người phụ trách WF xác nhận lại khi ký. Câu còn mở chưa được tự quyết.
+
+### Session 2026-12-18
+
+- Q: "Trùng tên" có bỏ dấu tiếng Việt không? → A: Không. Chỉ bỏ qua hoa/thường và khoảng trắng hai đầu: "Sân" và "Sàn" là hai tên (BR2-17, BR2-19). Bộ nhập file từng bỏ dấu, đã sửa theo spec.
+- Q: Khách quét QR rồi bỏ đi thì bàn thế nào? → A: Bàn ở `UNAVAILABLE` tới khi nhân viên nhả bàn (BR2-7). Spec không yêu cầu tự nhả.
+- Q: File nhập lớn nhất bao nhiêu? → A: Spec chưa ghi. Code đang chặn ở 5 MB.
+
+**Còn mở, chờ người quyết:**
+
+- Đồng ý quét QR chỉ giữ bàn và phát `TABLE_STATUS_CHANGED` (BR2-10 bản 1.9.0)? Bản 1.8.0 ghi `TABLE_OCCUPIED`. (Người quyết: Đức)
+- Có tự nhả bàn khi khách không gọi món sau một thời gian không? (Người quyết: Đức, Trường Anh)
+- Chốt giới hạn file 5 MB vào BR2-13? (Người quyết: Đức)
 
 ## 1. Yêu cầu
 
@@ -18,7 +34,7 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 |---|---|---|---|
 | POST | /api/rooms/import | O, M | Nhập hàng loạt khu vực và bàn đã được kiểm tra từ file Excel |
 | POST / GET / PUT | `/api/restaurants/`, `/owned` | O | Tạo / xem / sửa nhà hàng của mình |
-| GET / PUT | `/api/restaurants/bank-account` | O | Tài khoản ngân hàng mặc định (dùng cho WF5) |
+| GET / PUT | `/api/restaurants/bank-account` | O | Tài khoản ngân hàng mặc định (dùng cho thanh toán, WF3) |
 | GET | `/api/branches/` | O, M | Danh sách chi nhánh (Manager: chi nhánh được gán) |
 | POST | `/api/branches/` | O | Tạo chi nhánh (trong giới hạn gói) |
 | GET / PUT | `/api/branches/{id}` | O, M | Xem / sửa chi nhánh (chỉ O sửa ngân hàng) |
@@ -44,7 +60,7 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 - **BR2-7 [X]:** IF nhả bàn khi bàn còn món chưa xong, THEN THE hệ thống SHALL từ chối.
 - **BR2-8 [U]:** THE QR bàn SHALL chứa link `VITE_CUSTOMER_BASE_URL/?restaurantId=…&branchId=…&roomId=…&tableId=…`.
 - **BR2-9 [E]:** WHEN trạng thái bàn đổi, THE hệ thống SHALL phát sự kiện STOMP kèm `version` ([system-arch mục 9.2](../../global/system-arch.md)), chỉ sau khi đã ghi DB thành công.
-- **BR2-10 [X]:** IF hai khách quét QR cùng một bàn trống cùng lúc, THEN THE hệ thống SHALL chỉ mở **một** phiên bàn và phát **một** sự kiện `TABLE_OCCUPIED` (INV-1).
+- **BR2-10 [X]:** IF hai khách quét QR cùng một bàn trống cùng lúc, THEN THE hệ thống SHALL chỉ mở **một** phiên bàn (INV-1), giữ bàn (`isAvailable = false`, trạng thái `UNAVAILABLE`) và phát **một** sự kiện `TABLE_STATUS_CHANGED`. Bàn SHALL chỉ chuyển `OCCUPIED` và phát `TABLE_OCCUPIED` khi phiên có đơn đầu tiên.
 - **BR2-11 [U]:** THE hệ thống SHALL cho OWNER và MANAGER được phân công đọc nhật ký hoạt động của chi nhánh; mọi truy vấn SHALL giới hạn theo `restaurantId` và `branchId` đã xác minh từ DB.
 - **BR2-12 [U]:** THE API nhật ký hoạt động SHALL hỗ trợ tìm theo nội dung, lọc theo danh mục, vai trò, khoảng ngày, và phân trang tối đa 50 bản ghi mỗi trang; chi tiết SHALL chỉ trả bản ghi thuộc chi nhánh được yêu cầu.
 - **BR2-13 [U]:** THE trang Quản lý phòng bàn SHALL cho phép OWNER/MANAGER tải mẫu, chọn file .xlsx hoặc .csv, xem trước và kiểm tra tên khu vực, tên bàn, sức chứa trước khi gửi nhập.
@@ -54,9 +70,10 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 - **BR2-17 [U]:** THE hệ thống SHALL từ chối tạo, đổi tên hoặc chuyển bàn nếu trong cùng khu vực đã có bàn trùng tên (không phân biệt chữ hoa/thường); quy tắc áp dụng cho nhập thủ công, nhập file, chỉnh sửa và chuyển bàn.
 - **BR2-18 [E]:** WHEN OWNER hoặc MANAGER cập nhật giờ phục vụ của chi nhánh thành công, THE hệ thống SHALL ghi nhật ký hoạt động thuộc chi nhánh đó, gồm người thực hiện và giờ trước/sau cho từng ngày đã thay đổi; nếu giờ không đổi thì SHALL NOT tạo nhật ký.
 - **BR2-19 [U]:** THE hệ thống SHALL từ chối tạo hoặc đổi tên khu vực nếu chi nhánh đã có khu vực trùng tên, không phân biệt chữ hoa/thường; kiểm tra SHALL áp dụng cho nhập thủ công, sửa tên và nhập file.
-- **BR2-19 [E]:** WHEN OWNER hoặc MANAGER thay đổi thành công thông tin chi nhánh, tài khoản ngân hàng riêng, nhân sự, phòng hoặc bàn, THE hệ thống SHALL ghi nhật ký hoạt động vào đúng chi nhánh, gồm người thực hiện và dữ liệu trước/sau đã thay đổi; thao tác không làm đổi dữ liệu SHALL NOT tạo nhật ký. Số tài khoản trong nhật ký SHALL được che, mã PIN và thông tin xác thực Casso SHALL NOT được ghi.
+- **BR2-21 [E]:** WHEN OWNER hoặc MANAGER thay đổi thành công thông tin chi nhánh, tài khoản ngân hàng riêng, nhân sự, phòng hoặc bàn, THE hệ thống SHALL ghi nhật ký hoạt động vào đúng chi nhánh, gồm người thực hiện và dữ liệu trước/sau đã thay đổi; thao tác không làm đổi dữ liệu SHALL NOT tạo nhật ký. Số tài khoản trong nhật ký SHALL được che, mã PIN và thông tin xác thực Casso SHALL NOT được ghi.
 
 - **BR2-20 [U]:** THE chi nhánh SHALL lưu cấu hình `autoAssignNewMenuItems`, mặc định `false`; OWNER hoặc MANAGER SHALL có thể bật/tắt cấu hình này trên trang thực đơn chi nhánh và trạng thái SHALL được trả về khi tải chi nhánh.
+
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
 
 
@@ -64,7 +81,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 
 - **AC2-1** (BR2-2): **Given** gói cho 2 chi nhánh và đã có 2 (1 đang tắt), **When** tạo chi nhánh thứ 3, **Then** bị từ chối.
 - **AC2-2** (BR2-7): **Given** bàn có món `cooking`, **When** nhân viên nhả bàn, **Then** bị từ chối và bàn vẫn `OCCUPIED`.
-- **AC2-3** (BR2-10): **Given** bàn trống, **When** hai khách quét QR cùng lúc, **Then** chỉ có một phiên bàn và một sự kiện `TABLE_OCCUPIED`.
+- **AC2-3** (BR2-10): **Given** bàn trống, **When** hai khách quét QR cùng lúc, **Then** chỉ có một phiên bàn, một sự kiện `TABLE_STATUS_CHANGED` và bàn ở `UNAVAILABLE`; **When** khách đặt đơn đầu tiên, **Then** bàn chuyển `OCCUPIED`.
 - **AC2-4** (BR0-6): **Given** OWNER A và chi nhánh của OWNER B, **When** A gọi API xem chi nhánh của B, **Then** nhận 404.
 - **AC2-5** (BR2-11, BR2-12): **Given** nhật ký ở nhiều chi nhánh và vai trò, **When** OWNER/MANAGER lọc, tìm kiếm hoặc chuyển trang trong một chi nhánh được phép, **Then** chỉ nhận các bản ghi phù hợp trong đúng chi nhánh đó.
 - **AC2-6** (BR2-11): **Given** bản ghi audit thuộc chi nhánh khác, **When** người dùng đọc chi tiết qua branchId hiện tại, **Then** API trả 404.
@@ -73,11 +90,11 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC2-9** (BR2-17): **Given** một khu vực đã có bàn, **When** người dùng tạo, đổi tên hoặc chuyển bàn vào khu vực với tên trùng (không phân biệt chữ hoa/thường), **Then** hệ thống từ chối và hiển thị lỗi; tên trùng trong danh sách nhập mới cũng bị từ chối trước khi gửi.
 - **AC2-10** (BR2-18): **Given** giờ phục vụ hiện tại của chi nhánh, **When** OWNER/MANAGER lưu khung giờ mới khác dữ liệu hiện tại, **Then** lịch sử hoạt động có bản ghi cấu hình với người thực hiện và giờ trước/sau của các ngày thay đổi; lưu lại cùng giờ không tạo bản ghi.
 - **AC2-11** (BR2-19): **Given** chi nhánh đã có khu vực, **When** người dùng tạo, đổi tên hoặc nhập khu vực có tên trùng (không phân biệt chữ hoa/thường), **Then** hệ thống từ chối thao tác và dữ liệu hiện có không bị thay đổi.
-- **AC2-11** (BR2-19): **Given** OWNER/MANAGER thay đổi thông tin nhân sự, phòng/bàn hoặc cài đặt chi nhánh, **When** thao tác lưu thành công, **Then** trang lịch sử hoạt động của chi nhánh tương ứng có mô tả và dữ liệu trước/sau; dữ liệu tài khoản ngân hàng nhạy cảm không xuất hiện đầy đủ.
+- **AC2-13** (BR2-21): **Given** OWNER/MANAGER thay đổi thông tin nhân sự, phòng/bàn hoặc cài đặt chi nhánh, **When** thao tác lưu thành công, **Then** trang lịch sử hoạt động của chi nhánh tương ứng có mô tả và dữ liệu trước/sau; dữ liệu tài khoản ngân hàng nhạy cảm không xuất hiện đầy đủ.
 
 - **AC2-12** (BR2-20): **Given** chi nhánh mới hoặc hiện có, **When** tải chi nhánh hoặc đổi công tắc tự động thêm món mới, **Then** chi nhánh mới mặc định tắt và giá trị đã chọn được giữ nguyên sau khi tải lại trang.
-## 3. Truy vết (yêu cầu → test)
 
+## 3. Truy vết (yêu cầu → test)
 
 Đường dẫn test tính từ `src/test/java/com/dineaura/`. **CHƯA CÓ TEST** là khoảng trống: việc bổ sung nằm trong [`TASKS.md`](TASKS.md).
 
@@ -90,24 +107,20 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR2-5 | `branch/BranchStaffServiceTest#managerCannotCreateManagerAndInvalidRolesAreRejected`, `#updateBlocksPrivilegeEscalationAndAllowsStaffToKdsChange`, `#updateStatusBlocksSelfLockAdminBannedAndConflictingPayload` |
 | BR2-6 | `table/RoomTableIntegrationTest#movesBulkWithinOneBranchAndLeavesDataIntactAfterInvalidRequests` |
 | BR2-7 | `table/RoomTableIntegrationTest#handlesAvailabilitySessionsAndProtectsTablesWithActiveOrderItems`, `table/TableStatusServiceTest#blocksPaymentReleaseWhenActiveOrderItemsRemainWithoutEmittingEvent` |
-| BR2-8 | **CHƯA CÓ TEST** ✋ |
+| BR2-8 | `admin-fe/tests/tableQr.test.mjs` (giải mã QR và so link) |
 | BR2-9 | `table/TableStatusServiceTest#opensGuestSessionSynchronizesTableAndPublishesOccupiedEventAfterCommit`, `#doesNotEmitEventWhenDatabaseUpdateFails` |
-| BR2-10 | `table/TableStatusRealtimeIntegrationTest#concurrentQrScansCreateOnlyOneOpenGuestSessionAndEmitOneOccupiedEvent` |
+| BR2-10 | `customer/GuestFlowIntegrationTest#guestsScanningTheSameTableTogetherShareOneSessionAndHoldTheTable` (6 khách quét cùng lúc qua HTTP), `table/TableStatusRealtimeIntegrationTest#concurrentQrScansCreateOneOpenGuestSessionWithoutMarkingTableOccupied`, `table/TableSessionsTest` |
 | BR2-11, BR2-12 | `activity/AuditLogServiceTest` |
-| BR2-13, BR2-14, BR2-15 | CHƯA CÓ TEST |
-| BR2-16 | CHƯA CÓ TEST |
-| BR2-17 | CHƯA CÓ TEST |
-| BR2-18 | CHƯA CÓ TEST |
-| BR2-19 | CHƯA CÓ TEST |
+| BR2-13 | `admin-fe/tests/roomExcelImport.test.mjs`; phần xem trước ✋ |
+| BR2-14, BR2-15 | `table/RoomTableIntegrationTest#importsRoomsAndTablesTogetherIntoTheVerifiedBranch`, `#rejectsTheWholeImportBeforeCreatingAnything` |
+| BR2-16 | `admin-fe/tests/roomExcelImport.test.mjs`; phần xem trước ✋ |
+| BR2-17 | `table/RoomTableIntegrationTest#rejectsDuplicateTableNamesInARoomWhenCreatingRenamingAndMoving`, `admin-fe/tests/roomExcelImport.test.mjs` |
+| BR2-18 | `table/RoomTableIntegrationTest#auditsOnlyTheOpeningHoursThatReallyChanged` |
+| BR2-19 | `table/RoomTableIntegrationTest#rejectsDuplicateRoomNamesInABranchWhenCreatingAndRenaming` |
+| BR2-21 | `table/RoomTableIntegrationTest#auditsRoomTableAndBankChangesWithoutNoOpsOrSecrets`, `branch/BranchStaffIntegrationTest#staffChangesAreAuditedInTheirBranchWithoutPasswords` |
 | BR2-20 | `branch/BranchServiceTest#updatesAutoAssignNewMenuItemsWithoutRequiringOtherFields` |
 
 ## 4. Lịch sử
-
-| 1.5.0 | 2026-12-16 | Codex | Ngăn tạo hoặc đổi tên bàn trùng trong cùng khu vực |
-| 1.6.0 | 2026-12-16 | Codex | Ghi lịch sử khi thay đổi giờ phục vụ chi nhánh |
-| 1.7.0 | 2026-12-16 | Codex | Ngăn tạo hoặc đổi tên khu vực trùng tên trong cùng chi nhánh |
-| 1.7.0 | 2026-12-16 | Codex | Ghi nhật ký cho thay đổi thông tin chi nhánh, tài khoản ngân hàng, nhân sự, phòng và bàn |
-| 1.8.0 | 2026-12-17 | Codex | Lưu cấu hình tự động thêm món mới theo từng chi nhánh |
 
 Xem [`CHANGELOG.md`](CHANGELOG.md).
 

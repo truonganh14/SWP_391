@@ -8,7 +8,7 @@ Sprint 1 · ID 9 · Admin Frontend
 - `/create-restaurant` dùng bố cục onboarding hai cột. Mobile hiển thị thương hiệu phía trên form. Form kiểm tra tên sau khi bỏ khoảng trắng đầu cuối, yêu cầu 2–100 ký tự. Khi đang tạo, nút có spinner và chỉ có một POST đang chờ.
 - POST thành công dùng slug trả về để mở Dashboard và hiện thông báo. Với `409 ALREADY_OWNED_RESTAURANT`, ứng dụng đọc lại hồ sơ và mở Dashboard tương ứng. Các xung đột khác giữ tên đã nhập để Owner sửa hoặc thử lại.
 - Trang Settings nằm tại `/{slug}/dashboard/settings` trong AdminLayout. Mở từ **Hồ sơ người dùng → Cài đặt hệ thống** hoặc Sidebar. Owner truy cập `/settings` được đưa đến URL chính thức. Khi Backend trả slug mới, ứng dụng thay thế mục hiện tại trong lịch sử điều hướng. URL cũ hoặc slug của tenant khác hiển thị trang không tìm thấy với liên kết tới Dashboard của Owner đang đăng nhập.
-- Route tạo và route Settings yêu cầu đăng nhập và vai trò Owner. Vai trò lấy từ `GET /api/users/me`, còn Spring Security và Tenant Isolation áp dụng quyền cho từng request. `auth.ts` lưu access token trong `sessionStorage` để tải lại cùng tab và xác minh lại token qua Backend trước khi mở route quản trị. Nếu trình duyệt chặn lưu trữ, phiên chỉ tồn tại trong bộ nhớ. Đăng xuất và phiên hết hạn đều xóa token đã lưu. Khi PUT trả 401, các trường đang sửa được giữ trong bộ nhớ và khôi phục khi chính Owner đó đăng nhập lại vào cùng hồ sơ.
+- Route tạo và route Settings yêu cầu đăng nhập và vai trò Owner. Vai trò lấy từ `GET /api/users/me`, còn Spring Security và cách ly nhà hàng áp dụng quyền cho từng request. `auth.ts` lưu access token trong `sessionStorage` để tải lại cùng tab và xác minh lại token qua Backend trước khi mở route quản trị. Nếu trình duyệt chặn lưu trữ, phiên chỉ tồn tại trong bộ nhớ. Đăng xuất và phiên hết hạn đều xóa token đã lưu. Khi PUT trả 401, các trường đang sửa được giữ trong bộ nhớ và khôi phục khi chính Owner đó đăng nhập lại vào cùng hồ sơ.
 
 ## API và ánh xạ trường
 
@@ -32,7 +32,7 @@ Admin Frontend tái sử dụng cấu hình `VITE_API_BASE_URL` và hàm gửi B
 {"settings":{"taxRate":8.5}}
 ```
 
-## Biểu mẫu Settings
+## Biểu mẫu thiết lập
 
 - Mỗi lần vào Settings, ứng dụng tải hồ sơ mới hoặc dùng yêu cầu GET đang chạy. Ba skeleton hiển thị trong lúc tải. Lỗi tải giữ nguyên AdminLayout và có nút **Thử lại**. Thiết lập cũ còn thiếu được hiển thị trống hoặc “Chưa cấu hình”.
 - **Đã lưu** và **Có thay đổi chưa lưu** phản ánh trạng thái so với phản hồi gần nhất. **Hoàn tác** khôi phục dữ liệu đã tải hoặc đã lưu thành công. **Lưu cài đặt** khả dụng khi có thay đổi hợp lệ. PUT giữ bản nháp nếu thất bại. Khi thành công, phản hồi cập nhật bản đã lưu và URL Settings nếu Backend đổi slug.

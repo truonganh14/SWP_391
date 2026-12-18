@@ -1,8 +1,8 @@
-# DineAura · Quản Lý, Tải Xuống và In Mã QR Theo Bàn (WF2-09 / WF2-11)
+# Quản lý, tải xuống và in mã QR theo bàn (WF2-09, WF2-11)
 
 > Gộp từ `TABLE_QR_PRINTING.md` (bản đầy đủ) và `TABLE_QR_CODE.md` (bản ID12). Phần chỉ có ở bản ID12 nằm ở mục 16.
 
-## 1. Tổng quan QR Management
+## 1. Tổng quan quản lý QR
 
 Chức năng quản lý và in mã QR cho bàn trong **Admin Frontend (`admin-fe/`)** cho phép quản trị viên xem, sao chép đường link gọi món, tải mã QR ở định dạng ảnh vector/raster (**PNG** & **SVG**), tùy chỉnh bố cục bản in và in mã QR cho:
 
@@ -14,7 +14,7 @@ Mọi mã QR đều được tạo cục bộ ngay trong trình duyệt từ d�
 
 ---
 
-## 2. WF2-09 Integration
+## 2. Kết nối với WF2-09
 
 Luồng dữ liệu kết nối trực tiếp với hệ thống Backend WF2 (`http://localhost:3800`) và hợp đồng WF4 Customer Frontend (`origin/feature/wf4-customer`):
 
@@ -29,7 +29,7 @@ Luồng dữ liệu kết nối trực tiếp với hệ thống Backend WF2 (`h
 
 ---
 
-## 3. QR Payload
+## 3. Nội dung mã QR
 
 Payload được mã hóa vào mã QR chỉ gồm 4 MongoDB ObjectId 24 ký tự hex hợp lệ, đối chiếu từ dữ liệu backend đã xác thực:
 
@@ -42,7 +42,7 @@ Payload được mã hóa vào mã QR chỉ gồm 4 MongoDB ObjectId 24 ký tự
 
 ---
 
-## 4. QR URL
+## 4. Đường dẫn trong mã QR
 
 Định dạng URL theo đúng hợp đồng WF2-09 / WF4:
 
@@ -65,7 +65,7 @@ Quy tắc kiểm tra tính hợp lệ (`customerQrBase` trong `admin-fe/src/feat
 
 ---
 
-## 5. Single Table QR
+## 5. QR của một bàn
 
 Component: `admin-fe/src/features/tables/qr/SingleTableQrDialog.tsx`, mở qua `components/qr/TableQrDialog.tsx` (tích hợp tại `BranchRoomTablePage.tsx` và `TableStatusDiagramPage.tsx`).
 
@@ -79,7 +79,7 @@ Component: `admin-fe/src/features/tables/qr/SingleTableQrDialog.tsx`, mở qua `
 
 ---
 
-## 6. Room QR Printing
+## 6. In QR theo phòng
 
 Component: `admin-fe/src/features/tables/qr/RoomQrPrintDialog.tsx`.
 
@@ -88,13 +88,13 @@ Component: `admin-fe/src/features/tables/qr/RoomQrPrintDialog.tsx`.
 - Hiển thị trạng thái kiểm tra trước khi in: **"Tổng số bàn hợp lệ: X"**, **"Tổng số QR sẵn sàng: Y"** và ghi chú số bàn đã loại bỏ (bàn ẩn/vô hiệu hóa hoặc đã xóa mềm).
 - Chỉ lấy các bàn hợp lệ thuộc đúng khu vực và chi nhánh đang chọn; không bao gồm bàn của khu vực khác, chi nhánh khác hoặc bàn không hợp lệ.
 - Hỗ trợ chọn in linh hoạt: **Chọn tất cả**, **Bỏ chọn tất cả**, tick chọn từng bàn (`In [Tên bàn]`), hiển thị bộ đếm **"Đã chọn X/Y bàn"** và **"[N] mã QR sẽ in"**.
-- Nếu khu vực không có bàn hợp lệ: hiển thị Empty State và vô hiệu hóa nút in.
+- Nếu khu vực không có bàn hợp lệ: hiển thị trạng thái rỗng và vô hiệu hóa nút in.
 
 Hai hộp thoại in phòng và chi nhánh tự quản lý vòng đời tạo batch, lựa chọn QR sẵn sàng và thử lại các mục lỗi (hook dùng chung `useQrPrintBatch.ts` trước đây đã bỏ vì không còn được dùng). Mỗi dialog giữ cách nhóm, cài đặt, bố cục xem trước và thao tác in riêng theo phạm vi hiện tại.
 
 ---
 
-## 7. Branch QR Printing
+## 7. In QR cả chi nhánh
 
 Component: `admin-fe/src/features/tables/qr/BranchQrPrintDialog.tsx`.
 
@@ -106,7 +106,7 @@ Component: `admin-fe/src/features/tables/qr/BranchQrPrintDialog.tsx`.
 
 ---
 
-## 8. PNG Download
+## 8. Tải ảnh PNG
 
 Service: `admin-fe/src/features/tables/qr/tableQrService.ts` & `QRDownloadActions.tsx`.
 
@@ -122,7 +122,7 @@ Mọi ký tự không hợp lệ cho hệ thống file (`<>:"/\|?*` và ký tự
 
 ---
 
-## 9. SVG Download
+## 9. Tải ảnh SVG
 
 Thư viện `qrcode@1.5.4` đã có sẵn trong `admin-fe/package.json` hỗ trợ sinh vector SVG trực tiếp thông qua `toString(url, { type: "svg", margin: 4, errorCorrectionLevel: "M", color: { dark: "#000000", light: "#ffffff" } })`.
 
@@ -131,7 +131,7 @@ Thư viện `qrcode@1.5.4` đã có sẵn trong `admin-fe/package.json` hỗ tr�
 
 ---
 
-## 10. Print Preview
+## 10. Xem trước khi in
 
 Component: `admin-fe/src/features/tables/qr/QRPrintPreview.tsx`.
 
@@ -146,7 +146,7 @@ Hỗ trợ đầy đủ tùy chỉnh trước khi in hoặc lưu PDF qua Browser
 
 ---
 
-## 11. Print Layout
+## 11. Bố cục trang in
 
 Stylesheet: `admin-fe/src/features/tables/qr/qr-print.css` (được import từ `admin-fe/src/features/tables/qr/tableQr.css`).
 
@@ -162,9 +162,9 @@ Stylesheet: `admin-fe/src/features/tables/qr/qr-print.css` (được import từ
 
 ---
 
-## 12. Security
+## 12. Bảo mật
 
-- **Tenant & Branch Isolation:** Mọi dữ liệu bàn/phòng chỉ đọc từ API đã xác thực JWT (`Authorization: Bearer <token>`), đồng thời kiểm tra khớp `restaurantId`, `branchId`, `roomId` trước khi sinh URL.
+- **Cách ly nhà hàng và chi nhánh:** Mọi dữ liệu bàn/phòng chỉ đọc từ API đã xác thực JWT (`Authorization: Bearer <token>`), đồng thời kiểm tra khớp `restaurantId`, `branchId`, `roomId` trước khi sinh URL.
 - **Phân quyền (RBAC):**
   - **Owner:** Xem, tải và in mã QR cho các chi nhánh thuộc nhà hàng sở hữu (`GET /api/restaurants/owned` + `branch.restaurantId === restaurant.id`).
   - **Manager:** Xem, tải và in mã QR cho chi nhánh được phân công (`GET /api/branches/{branchId}` đã qua `TenantService` và đối chiếu `profile.restaurantId` khi có). Truy cập chi nhánh ngoài phạm vi bị Backend chặn `404/403` và không hiển thị QR.
@@ -174,13 +174,13 @@ Stylesheet: `admin-fe/src/features/tables/qr/qr-print.css` (được import từ
 
 ---
 
-## 13. Error Handling
+## 13. Xử lý lỗi
 
 Xử lý rõ ràng tất cả các trạng thái lỗi mà không bao giờ tạo QR giả/placeholder:
 
 - **Chưa cấu hình hoặc URL Customer Frontend không hợp lệ:** Hiển thị thông báo cụ thể và khóa nút in.
 - **Nhà hàng / Chi nhánh / Khu vực / Bàn không hoạt động hoặc đã xóa mềm:** Hiển thị lý do cụ thể (`analyzeQrScope`) và vô hiệu hóa tải/in.
-- **Khu vực hoặc chi nhánh trống bàn:** Hiển thị Empty State và vô hiệu hóa nút in.
+- **Khu vực hoặc chi nhánh trống bàn:** Hiển thị trạng thái rỗng và vô hiệu hóa nút in.
 - **Lỗi API 401 / 403 / 404 / lỗi mạng:** Kế thừa cơ chế xử lý phiên và lỗi của `BranchDetailLayout` và `BranchRoomTablePage` (401 chuyển đăng nhập lại, 403/404 báo đúng phạm vi, lỗi mạng cho phép thử lại).
 - **Lỗi sinh mã QR từng bàn trong danh sách hàng loạt:** Đánh dấu rõ từng bàn lỗi, không đưa vào vùng in, hiển thị cảnh báo khi `Tổng số bàn hợp lệ !== Tổng số QR sẵn sàng`, và cung cấp nút **"Thử tải lại mã lỗi"**.
 - **Lỗi Clipboard API ở môi trường không bảo mật hoặc trong modal `<dialog>`:** Tự động fallback sao chép bên trong `<dialog[open]>` để tránh tình trạng `document.body` bị `inert`, và hiển thị thông báo phù hợp nếu bị chặn.
@@ -188,25 +188,25 @@ Xử lý rõ ràng tất cả các trạng thái lỗi mà không bao giờ tạ
 
 ---
 
-## 14. Testing
+## 14. Kiểm thử
 
 Kết quả kiểm thử thực tế đã chạy trên nhánh `feature/wf2-restaurant-table`:
 
-1. **Production Build & TypeScript (`admin-fe`):**
+1. **Kiểm tra TypeScript và build production (`admin-fe`):**
    - `npm.cmd run build` (`tsc --noEmit && vite build`) — **PASS** (0 lỗi TypeScript, bundle thành công).
-2. **Frontend Unit Tests (`admin-fe/tests/tableQr.test.mjs` và toàn bộ suite):**
+2. **Kiểm thử đơn vị frontend (`admin-fe/tests/tableQr.test.mjs` và toàn bộ suite):**
    - `npm.cmd test` — **40/40 PASS**, bao gồm:
      - Kiểm tra hợp lệ hóa URL production/dev (`customerQrBase`).
      - Lọc bàn hoạt động/ẩn/xóa mềm, khử trùng lặp, tên file PNG & SVG, di chuyển bàn sang phòng khác.
      - Sinh ảnh PNG 768×768 nền trắng và **giải mã ngược bằng `jsQR`** khớp 100% URL khách; xác minh SVG markup hợp lệ.
      - Kiểm tra `analyzeQrScope`, RBAC `resolveQrRestaurant` (Owner, Manager, Staff, KDS, khác tenant), và `computePrintMetrics` trên toàn bộ tổ hợp A4/A5/A6 × Portrait/Landscape × 1–4 cột × Small/Medium/Large.
      - Hồi quy toàn bộ test Auth, Branch, Branch Detail, Branch Staff, Restaurant Form, Room/Table và Table Status Diagram (WF2-11).
-3. **Browser E2E & PDF Verification (Headless Chrome CDP):**
+3. **Kiểm tra trên trình duyệt và file PDF (Headless Chrome CDP):**
    - Kiểm thử trực tiếp trên Chrome thực:
      - Single Table QR (`QR – Table 1`), URL hiển thị khớp hoàn toàn ảnh PNG giải mã bằng `jsQR` và mở đúng Customer Entry với đủ 4 tham số.
      - Tải PNG (`DineAura_Branch 1_Daisy Room_Table 1.png`) và tải SVG (`DineAura_Branch 1_Daisy Room_Table 1.svg`).
      - Sao chép link hiển thị Toast `"Đã sao chép đường link QR."` cả trong modal và cấp ứng dụng.
-     - Bàn xóa mềm bị ẩn nút Xem QR; bàn vô hiệu hóa báo cảnh báo và khóa in; phòng trống hiển thị Empty State và khóa in.
+     - Bàn xóa mềm bị ẩn nút Xem QR; bàn vô hiệu hóa báo cảnh báo và khóa in; phòng trống hiển thị trạng thái rỗng và khóa in.
      - In khu vực (`Daisy Room` — 6 bàn hợp lệ, loại bỏ bàn ẩn/xóa mềm và không dính bàn của `Lily Room`), chọn/bỏ chọn từng bàn.
      - In toàn chi nhánh (12 bàn chia 2 nhóm `Daisy Room` & `Lily Room`): ẩn hoàn toàn `#root` khi `@media print`, thẻ có `break-inside: avoid`, xuất PDF thực tế qua `Page.printToPDF`:
        - **A4 Portrait**: `/MediaBox [0 0 595 842]`, tự chia **4 trang** không cắt thẻ.

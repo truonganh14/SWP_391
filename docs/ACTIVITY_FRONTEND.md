@@ -1,31 +1,33 @@
-# Activity History – Audit Trail Frontend
+# Giao diện nhật ký hoạt động (Audit Trail)
+
+> **Tài liệu cũ:** viết khi backend chưa có nhật ký hoạt động. Hiện `main` đã có API này; nội dung đúng xem [spec WF2](../.sdd/specs/wf2-restaurant/SPEC.md) (BR2-11, BR2-12).
 
 Tài liệu bàn giao cho tính năng **Lịch sử hoạt động (Audit Trail)** trong `admin-fe/`, nhánh `feature/wf2-restaurant-table`.
 
 ---
 
-## 1. Các chức năng & thành phần đã hoàn thành
+## 1. Các chức năng và thành phần đã hoàn thành
 
-### Routing & Layout
+### Định tuyến và bố cục
 - **Route chi nhánh (Owner):** `/{slug}/dashboard/branches/{branchId}/activity`
 - **Route chi nhánh (Manager):** `/branches/{branchId}/activity`
 - **Audit Trail toàn chuỗi:** Hệ thống hiện chưa có route Audit Trail toàn chuỗi trong `App.tsx`; không tạo route trùng hay triển khai lại `AdminLayout`.
 - Tái sử dụng hoàn toàn `AdminLayout` và `BranchDetailLayout` (Branch Sub Navigation + `useBranchDetail()` context).
 
-### Danh sách file mới & cập nhật (`admin-fe/`)
-- Types: [activity.ts](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/activity/types.ts)
-- Service & Domain Helpers (chỉ đọc): [activityService.ts](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/activity/activityService.ts)
-- Styles (DineAura `#FAF7F2`, `#C14618`, card trắng, responsive 1440 / 1280 / 1024 / 768 / 390px): [activity.css](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/activity/activity.css)
+### Danh sách file mới và cập nhật (`admin-fe/`)
+- Types: [activity.ts](../admin-fe/src/features/activity/types.ts)
+- Service & Domain Helpers (chỉ đọc): [activityService.ts](../admin-fe/src/features/activity/activityService.ts)
+- Styles (DineAura `#FAF7F2`, `#C14618`, card trắng, responsive 1440 / 1280 / 1024 / 768 / 390px): [activity.css](../admin-fe/src/features/activity/activity.css)
 - Components (`admin-fe/src/features/activity/components/`):
-  - [AuditTrailFilters.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/activity/components/AuditTrailFilters.tsx) — Ô tìm kiếm debounce 350ms (`"Tìm theo hành động, tài khoản..."`), lọc danh mục (chỉ hiển thị danh mục Backend hỗ trợ), lọc vai trò (`Tất cả vai trò`, `Owner`, `Manager`, `Staff`, `Admin` nếu Backend hỗ trợ), lọc thời gian (`Tất cả`, `Hôm nay`, `7 ngày`, `30 ngày`, `Tùy chỉnh` với kiểm tra `from <= to`, tối đa 366 ngày), phân biệt **Tổng bản ghi** và **Sau bộ lọc**, nút xóa bộ lọc.
-  - [AuditTrailTable.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/activity/components/AuditTrailTable.tsx) — Bảng 5 cột (`Thời gian` monospace `vi-VN`, `Tài khoản` + badge vai trò, `Danh mục` badge màu phân biệt, `Mô tả hành động`, `Địa chỉ IP` monospace), Skeleton khi tải, Empty state `"Chưa có bản ghi hoạt động từ backend."`, Filter empty `"Không có bản ghi phù hợp bộ lọc."`, Error state `"Không thể tải lịch sử hoạt động."` kèm nút **Thử lại**, và giao diện thẻ mobile cho `<= 768px` / `390px`.
-  - [AuditLogDetailSheet.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/activity/components/AuditLogDetailSheet.tsx) — Sheet xem chi tiết chỉ đọc (Người thực hiện, Vai trò, Hành động, Danh mục, Thời gian, IP, Đối tượng bị tác động, và bảng thay đổi Trước/Sau **chỉ hiển thị khi Backend trả dữ liệu thật**).
-- Page: [BranchActivityPage.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/activity/BranchActivityPage.tsx) — Header kèm badge xanh lá có icon `Shield` (`Audit Trail`) + nhãn `Chỉ đọc`, tái sử dụng [TablePagination.tsx](../admin-fe/src/shared/TablePagination.tsx) (`10 / 20 / 50` bản ghi/trang, Trước/Sau, Trang hiện tại/tổng trang, tổng số bản ghi), reset trang về `1` khi thay đổi bất kỳ bộ lọc nào.
-- Unit Tests: [activity.test.mjs](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/tests/activity.test.mjs)
+  - [AuditTrailFilters.tsx](../admin-fe/src/features/activity/components/AuditTrailFilters.tsx) — Ô tìm kiếm debounce 350ms (`"Tìm theo hành động, tài khoản..."`), lọc danh mục (chỉ hiển thị danh mục Backend hỗ trợ), lọc vai trò (`Tất cả vai trò`, `Owner`, `Manager`, `Staff`, `Admin` nếu Backend hỗ trợ), lọc thời gian (`Tất cả`, `Hôm nay`, `7 ngày`, `30 ngày`, `Tùy chỉnh` với kiểm tra `from <= to`, tối đa 366 ngày), phân biệt **Tổng bản ghi** và **Sau bộ lọc**, nút xóa bộ lọc.
+  - [AuditTrailTable.tsx](../admin-fe/src/features/activity/components/AuditTrailTable.tsx) — Bảng 5 cột (`Thời gian` monospace `vi-VN`, `Tài khoản` + badge vai trò, `Danh mục` badge màu phân biệt, `Mô tả hành động`, `Địa chỉ IP` monospace), Skeleton khi tải, Empty state `"Chưa có bản ghi hoạt động từ backend."`, Filter empty `"Không có bản ghi phù hợp bộ lọc."`, Error state `"Không thể tải lịch sử hoạt động."` kèm nút **Thử lại**, và giao diện thẻ mobile cho `<= 768px` / `390px`.
+  - [AuditLogDetailSheet.tsx](../admin-fe/src/features/activity/components/AuditLogDetailSheet.tsx) — Sheet xem chi tiết chỉ đọc (Người thực hiện, Vai trò, Hành động, Danh mục, Thời gian, IP, Đối tượng bị tác động, và bảng thay đổi Trước/Sau **chỉ hiển thị khi Backend trả dữ liệu thật**).
+- Page: [BranchActivityPage.tsx](../admin-fe/src/features/activity/BranchActivityPage.tsx) — Header kèm badge xanh lá có icon `Shield` (`Audit Trail`) + nhãn `Chỉ đọc`, tái sử dụng [TablePagination.tsx](../admin-fe/src/shared/TablePagination.tsx) (`10 / 20 / 50` bản ghi/trang, Trước/Sau, Trang hiện tại/tổng trang, tổng số bản ghi), reset trang về `1` khi thay đổi bất kỳ bộ lọc nào.
+- Kiểm thử đơn vị: [activity.test.mjs](../admin-fe/tests/activity.test.mjs)
 
 ---
 
-## 2. Mapping Giao diện ↔ API Backend
+## 2. Đối chiếu giao diện ↔ API backend
 
 | Khu vực / Chức năng | API Backend hiện có | Trạng thái tích hợp |
 | --- | --- | --- |
@@ -36,7 +38,7 @@ Tài liệu bàn giao cho tính năng **Lịch sử hoạt động (Audit Trail)
 
 ---
 
-## 3. Quyền truy cập & Bảo mật
+## 3. Quyền truy cập và Bảo mật
 
 | Vai trò | Quyền truy cập |
 | --- | --- |
@@ -46,7 +48,7 @@ Tài liệu bàn giao cho tính năng **Lịch sử hoạt động (Audit Trail)
 
 Các biện pháp bảo mật đã áp dụng:
 - **Chỉ đọc tuyệt đối (Read-only):** `activityService` bị đóng băng (`Object.freeze`) và chỉ cung cấp 2 phương thức `GET`; không có bất kỳ nút/hành động chỉnh sửa hay xóa nhật ký nào.
-- **Tenant & Branch Isolation:** `BranchDetailLayout` xác minh `branch.restaurantId === restaurant.id` (Owner) và `branch.id === branchId`; `normalizeAuditLogItem` lọc phòng vệ chéo nếu bản ghi trả về không khớp `branchId` hoặc `restaurantId`.
+- **Cách ly nhà hàng và chi nhánh:** `BranchDetailLayout` xác minh `branch.restaurantId === restaurant.id` (Owner) và `branch.id === branchId`; `normalizeAuditLogItem` lọc phòng vệ chéo nếu bản ghi trả về không khớp `branchId` hoặc `restaurantId`.
 - **Che dữ liệu nhạy cảm:** `sanitizeAuditSnapshot` và `sanitizeAuditChanges` tự động ẩn mọi trường khớp `password`, `token`, `secret`, `cassoSecretToken`, `bankPin`, `authorization`, `cookie`, `apiKey`, `privateKey`, `hash` thành `"[Đã ẩn vì bảo mật]"`.
 - **Phiên hết hạn (401):** Tự động chuyển hướng đăng nhập lại thông qua `onExpired()`.
 
@@ -66,7 +68,7 @@ Các endpoint & nghiệp vụ Backend cần bổ sung:
    - Response chuẩn `ApiResponse<AuditLogPageResponse>` gồm: `items`, `pagination` (`page`, `limit`, `total`, `totalPages`), `totalUnfiltered`, `supportedCategories`, `supportedRoles`, `detailSupported`.
 3. **Endpoint chi tiết bản ghi (tùy chọn khi có diff trước/sau):**
    - `GET /api/branches/{branchId}/audit-logs/{logId}`
-4. **Phân quyền & Tenant Isolation tại Backend:**
+4. **Phân quyền & cách ly nhà hàng tại Backend:**
    - Xác minh `TenantService` cho `OWNER` (thuộc `restaurantId`) và `MANAGER` (có trong `Branch.managerIds`). Chặn `STAFF` / `KDS` bằng `403 FORBIDDEN`.
    - Trả `404 BRANCH_NOT_FOUND` nếu `branchId` thuộc Tenant khác hoặc đã xóa mềm.
 5. **Ghi nhận sự kiện nghiệp vụ:**
@@ -74,9 +76,9 @@ Các endpoint & nghiệp vụ Backend cần bổ sung:
 
 ---
 
-## 5. Kết quả Kiểm thử & Build
+## 5. Kết quả Kiểm thử và Build
 
-- **TypeScript Check (`tsc --noEmit`):** PASSED (0 lỗi).
-- **Unit Tests (`cd admin-fe; npm test`):** **62 / 62 PASSED** (`0 failed`), gồm 5 test mới trong [activity.test.mjs](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/tests/activity.test.mjs) và toàn bộ 57 test hiện có của WF2.
-- **Production Build (`cd admin-fe; npm run build`):** **PASSED** (`1860 modules transformed`, `dist/assets/index-D5Zrr8Cw.js` 649.82 kB, `dist/assets/index-BcUHPxPr.css` 92.62 kB, built in 6.50s).
-- **Browser Tests:** Chưa chạy kiểm thử trình duyệt live đối với dữ liệu Audit Log do Backend chưa có Audit Log API và không khởi chạy backend/dev server trong phiên này.
+- **TypeScript Check (`tsc --noEmit`):** ĐẠT (0 lỗi).
+- **Kiểm thử đơn vị (`cd admin-fe; npm test`):** **62 / 62 ĐẠT** (`0 failed`), gồm 5 test mới trong [activity.test.mjs](../admin-fe/tests/activity.test.mjs) và toàn bộ 57 test hiện có của WF2.
+- **Build production (`cd admin-fe; npm run build`):** **ĐẠT** (`1860 modules transformed`, `dist/assets/index-D5Zrr8Cw.js` 649.82 kB, `dist/assets/index-BcUHPxPr.css` 92.62 kB, built in 6.50s).
+- **Kiểm thử trên trình duyệt:** Chưa chạy kiểm thử trình duyệt live đối với dữ liệu Audit Log do Backend chưa có Audit Log API và không khởi chạy backend/dev server trong phiên này.

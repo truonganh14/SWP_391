@@ -14,6 +14,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.method.HandlerMethod;
 
+import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -87,6 +88,45 @@ class PlanGuardInterceptorTest {
         for (String uri : List.of("/api/users/me", "/api/restaurants/owned", "/api/restaurants/owned/plans", "/api/restaurants/owned/plan-payments")) {
             assertThatCode(() -> call(uri)).as(uri).doesNotThrowAnyException();
         }
+    }
+
+    private void planExpiresAt(Instant expiry) {
+        Restaurant r = new Restaurant();
+        r.setId("r1");
+        r.setStatus(RestaurantStatus.active);
+        r.setSubscriptionExpireTime(expiry);
+        when(mongo.findById("r1", Restaurant.class)).thenReturn(r);
+    }
+
+    /** BR1-20 (T104). */
+    @Test
+    void goiHetHanChanOwnerVaManagerNhungStaffVaKdsVanPhucVu() {
+        planExpiresAt(Instant.now().minusSeconds(1));
+        for (Role role : List.of(Role.OWNER, Role.MANAGER)) {
+            loginAs(role, "r1");
+            assertThatThrownBy(() -> call("/api/branches/"))
+                    .as(role.name())
+                    .isInstanceOfSatisfying(ApiException.class, e -> {
+                        assertThat(e.getErrorCode()).isEqualTo("SUBSCRIPTION_EXPIRED");
+                        assertThat(e.getStatus().value()).isEqualTo(409);
+                    });
+        }
+        for (Role role : List.of(Role.STAFF, Role.KDS)) {
+            loginAs(role, "r1");
+            assertThatCode(() -> call("/api/branches/x/orders/active")).as(role.name()).doesNotThrowAnyException();
+        }
+    }
+
+    /** BR1-20 (T104): het han van xem duoc ho so va trang gia han; con han thi khong chan. */
+    @Test
+    void goiHetHanVanMoHoSoVaTrangGiaHan() {
+        loginAs(Role.OWNER, "r1");
+        planExpiresAt(Instant.now().minusSeconds(1));
+        for (String uri : List.of("/api/users/me", "/api/restaurants/owned", "/api/restaurants/owned/plans")) {
+            assertThatCode(() -> call(uri)).as(uri).doesNotThrowAnyException();
+        }
+        planExpiresAt(Instant.now().plusSeconds(60));
+        assertThatCode(() -> call("/api/branches/")).doesNotThrowAnyException();
     }
 
     @Test

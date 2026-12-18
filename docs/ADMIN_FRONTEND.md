@@ -1,4 +1,4 @@
-# DineAura Admin Frontend
+# Giao diện quản trị DineAura (admin-fe)
 
 ID 8 tạo ứng dụng quản trị độc lập tại `admin-fe/`. Ứng dụng dùng React 19, TypeScript 5.9, Vite 7, React Router, Lucide React và CSS thuần. Dashboard mở được ở chế độ khách để xem layout và các trạng thái trống. Vai trò và thông tin tài khoản xuất hiện sau khi xác minh hồ sơ với Spring Boot.
 
@@ -32,7 +32,7 @@ Build kiểm tra kiểu TypeScript và xuất tệp tĩnh vào `admin-fe/dist/`.
 
 React và React DOM giữ ở 19.2.7, TypeScript ở 5.9.3 và plugin React của Vite ở 5.1.3. Phiên bản esbuild được ghim trong khoảng tương thích của Vite. Các bản cập nhật xử lý cảnh báo React Router, Vite và esbuild đã đối chiếu. `npm ci` thành công và `npm audit` báo 0 lỗ hổng trong lockfile sau cập nhật. [React Router advisory](https://github.com/advisories/GHSA-x8j4-g9rr-8j87) · [Vite advisory](https://github.com/vitejs/vite/security/advisories/GHSA-p4f5-76q4-ffq7) · [esbuild advisory](https://github.com/advisories/GHSA-g7r4-m6w7-qqqr)
 
-Trên npm 11, chính sách lifecycle script có thể cảnh báo về script cài đặt của esbuild. Môi trường kiểm thử đã cài được binary theo nền tảng qua dependency tùy chọn và build thành công. `npm test` chạy unit test xác thực qua Node VM Modules và có thể in cảnh báo tính năng thử nghiệm của Node.
+Trên npm 11, chính sách lifecycle script có thể cảnh báo về script cài đặt của esbuild. Môi trường kiểm thử đã cài được binary theo nền tảng qua dependency tùy chọn và build thành công. `npm test` chạy kiểm thử đơn vị xác thực qua Node VM Modules và có thể in cảnh báo tính năng thử nghiệm của Node.
 
 ## Cấu trúc
 
@@ -82,9 +82,9 @@ Dashboard dùng số 0 và trạng thái trống cho doanh thu, đơn hàng, gi�
 
 ## Kiểm thử ổn định
 
-- **Unit test** chạy bằng `npm test`, kiểm tra hợp đồng hai request xác thực, phản hồi sai thông tin và việc bỏ dữ liệu đến muộn sau khi hủy login hoặc hồ sơ.
-- **Browser test** chạy trên Chrome với bản build production. Bộ kiểm tra bao gồm 1440, 1280, 1024, 768 và 390 px, Sidebar, Router, hồ sơ, thông báo bình thường, lỗi tải module, lỗi khi module thực thi hoặc render và nút thử tải lại.
-- **Backend integration test** dùng Spring Boot và MongoDB riêng cho kiểm thử. Kiểm tra đăng nhập, từ chối thông tin sai, logout, hủy login và hồ sơ khi quay lại, và bảo đảm lần gửi thứ hai sử dụng đúng token khi phản hồi lần đầu đến muộn.
+- **Kiểm thử đơn vị** chạy bằng `npm test`, kiểm tra hợp đồng hai request xác thực, phản hồi sai thông tin và việc bỏ dữ liệu đến muộn sau khi hủy login hoặc hồ sơ.
+- **Kiểm thử trên trình duyệt** chạy trên Chrome với bản build production. Bộ kiểm tra bao gồm 1440, 1280, 1024, 768 và 390 px, Sidebar, Router, hồ sơ, thông báo bình thường, lỗi tải module, lỗi khi module thực thi hoặc render và nút thử tải lại.
+- **Kiểm thử tích hợp backend** dùng Spring Boot và MongoDB riêng cho kiểm thử. Kiểm tra đăng nhập, từ chối thông tin sai, logout, hủy login và hồ sơ khi quay lại, và bảo đảm lần gửi thứ hai sử dụng đúng token khi phản hồi lần đầu đến muộn.
 
 ## Thêm trang nghiệp vụ
 

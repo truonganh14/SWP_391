@@ -22,6 +22,11 @@ function normalize(value: string) {
   return value.normalize("NFD").replace(/\p{M}/gu, "").replaceAll("đ", "d").toLocaleLowerCase("vi").trim();
 }
 
+// BR2-17, BR2-19: tên chỉ bỏ qua hoa/thường. Không bỏ dấu, vì "Sân" và "Sàn" là hai tên khác nhau.
+function nameKey(value: string) {
+  return value.trim().toLocaleLowerCase("vi");
+}
+
 function parseCsv(text: string): unknown[][] {
   const rows: unknown[][] = [];
   let row: string[] = [];
@@ -92,7 +97,7 @@ function parseRows(rows: unknown[][]): RoomExcelParseResult {
     if (!capacityText || !Number.isInteger(capacity) || capacity <= 0) errors.push(`Dòng ${rowNumber}: số người phải là số nguyên lớn hơn 0.`);
     if (!tableName || !capacityText || !Number.isInteger(capacity) || capacity <= 0) continue;
 
-    const key = normalize(currentArea);
+    const key = nameKey(currentArea);
     let area = byName.get(key);
     if (!area) {
       area = { name: currentArea, tables: [] };
@@ -100,7 +105,7 @@ function parseRows(rows: unknown[][]): RoomExcelParseResult {
       tableNames.set(key, new Set());
       areas.push(area);
     }
-    const normalizedTableName = normalize(tableName);
+    const normalizedTableName = nameKey(tableName);
     const seen = tableNames.get(key)!;
     if (seen.has(normalizedTableName)) {
       errors.push(`Dòng ${rowNumber}: tên bàn “${tableName}” bị trùng trong khu vực “${currentArea}”.`);
@@ -171,7 +176,7 @@ export async function parseTableExcelFile(file: File): Promise<TableExcelParseRe
         errors.push("Dòng " + rowNumber + ": số người phải là số nguyên lớn hơn 0.");
       }
       if (!name || name.length > 120 || !capacityText || !Number.isInteger(capacity) || capacity <= 0) continue;
-      const normalizedName = normalize(name);
+      const normalizedName = nameKey(name);
       if (names.has(normalizedName)) {
         errors.push("Dòng " + rowNumber + ": tên bàn “" + name + "” bị trùng trong file.");
         continue;

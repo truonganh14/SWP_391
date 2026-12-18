@@ -1,29 +1,31 @@
-# Analytics & Reporting Frontend (WF2 + WF4/WF5 Integration Ready)
+# Giao diện phân tích và báo cáo
+
+> **Tài liệu cũ:** viết khi backend chưa có WF4 và phần thanh toán. Hiện `main` đã có API báo cáo; nội dung đúng xem [spec WF3](../.sdd/specs/wf3-menu-payment/SPEC.md) (BR3-30, BR3-33).
 
 Tài liệu bàn giao cho tính năng **Báo cáo & Thống kê (Analytics & Reporting)** trong `admin-fe/`, nhánh `feature/wf2-restaurant-table`.
 
 ---
 
-## 1. Các trang & Component đã hoàn thành
+## 1. Các trang và thành phần đã hoàn thành
 
-### Routing & Phạm vi truy cập
+### Định tuyến và phạm vi truy cập
 
 | Phạm vi | Đường dẫn | Quyền truy cập | Bố cục |
 | --- | --- | --- | --- |
 | **Báo cáo toàn chuỗi** | `/{slug}/dashboard/analytics` (và alias `/analytics`, `/reports` tự chuẩn hóa cho Owner) | Chỉ `OWNER` (kiểm tra `slug === restaurant.slug` và quyền `manage_report` khi Backend cung cấp) | `AdminLayout` |
 | **Báo cáo chi nhánh** | `/{slug}/dashboard/branches/{branchId}/analytics` (Owner) và `/branches/{branchId}/analytics` (Manager)<br>Giữ tương thích ngược với `.../reports` | `OWNER` và `MANAGER` được phân công chi nhánh | `AdminLayout` → `BranchDetailLayout` |
 
-### Danh sách file mới & cập nhật (`admin-fe/`)
+### Danh sách file mới và cập nhật (`admin-fe/`)
 
-- Domain & API aggregation: [analytics.ts](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/analytics/analytics.ts)
-- Styling (DineAura palette `#FAF7F2`, `#C14618`, `#1A1410`, responsive 1440/1280/1024/768/390px): [analytics.css](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/analytics/analytics.css)
+- Domain & API aggregation: [analytics.ts](../admin-fe/src/features/analytics/analytics.ts)
+- Styling (DineAura palette `#FAF7F2`, `#C14618`, `#1A1410`, responsive 1440/1280/1024/768/390px): [analytics.css](../admin-fe/src/features/analytics/analytics.css)
 - Pages:
-  - [AnalyticsPage.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/analytics/AnalyticsPage.tsx)
-  - [BranchAnalyticsPage.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/analytics/BranchAnalyticsPage.tsx)
-  - [BranchReportsPage.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/analytics/BranchReportsPage.tsx) (tái sử dụng `BranchAnalyticsPage`, không trùng chức năng)
+  - [AnalyticsPage.tsx](../admin-fe/src/features/analytics/AnalyticsPage.tsx)
+  - [BranchAnalyticsPage.tsx](../admin-fe/src/features/analytics/BranchAnalyticsPage.tsx)
+  - [BranchReportsPage.tsx](../admin-fe/src/features/analytics/BranchReportsPage.tsx) (tái sử dụng `BranchAnalyticsPage`, không trùng chức năng)
 - Components (`admin-fe/src/features/analytics/components/`):
   - `AnalyticsWorkspace.tsx` (Khu vực A: Header & Bộ lọc + điều phối 7 khu vực)
-  - `AnalyticsSectionShell.tsx` (Trạng thái Loading Skeleton, Empty, Pending Backend, Error & Retry độc lập cho từng khu vực)
+  - `AnalyticsSectionShell.tsx` (Trạng thái khung chờ tải, rỗng, chờ backend, lỗi và thử lại độc lập cho từng khu vực)
   - `ReportSummaryCards.tsx` (Khu vực B: 4 thẻ tổng quan)
   - `RevenueChart.tsx` (Khu vực C1: Xu hướng doanh thu — LineChart theo ngày / BarChart theo tuần-tháng + tooltip)
   - `TopItemsList.tsx` (Khu vực C2: Top 10 món bán chạy + thanh tiến độ)
@@ -34,20 +36,20 @@ Tài liệu bàn giao cho tính năng **Báo cáo & Thống kê (Analytics & Rep
   - `BranchComparison.tsx` (Khu vực F: So sánh chi nhánh — chỉ hiển thị ở trang toàn chuỗi khi chọn Toàn chuỗi)
   - `ReportExportDialog.tsx` (Khu vực G: Dialog xuất CSV dữ liệu vận hành WF2 đã xác minh & trạng thái chờ PDF WF5)
 - Routing & Navigation cập nhật:
-  - [App.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/app/App.tsx)
-  - [branchDetail.ts](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/branches/branchDetail.ts)
-  - [BranchDetailLayout.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/features/branches/components/BranchDetailLayout.tsx)
-  - [Sidebar.tsx](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/src/app/Sidebar.tsx)
+  - [App.tsx](../admin-fe/src/app/App.tsx)
+  - [branchDetail.ts](../admin-fe/src/features/branches/branchDetail.ts)
+  - [BranchDetailLayout.tsx](../admin-fe/src/features/branches/components/BranchDetailLayout.tsx)
+  - [Sidebar.tsx](../admin-fe/src/app/Sidebar.tsx)
 
 ---
 
-## 2. Mapping 7 khu vực giao diện ↔ API Backend
+## 2. Đối chiếu 7 khu vực giao diện ↔ API backend
 
 ### API Backend hiện có đã tích hợp (WF2)
 
 | API Endpoint | Mục đích sử dụng |
 | --- | --- |
-| `GET /api/restaurants/owned` | Xác minh `slug`, `restaurantId` (Tenant Isolation), lấy `settings.timezone` và `settings.currency` |
+| `GET /api/restaurants/owned` | Xác minh `slug`, `restaurantId` (cách ly nhà hàng), lấy `settings.timezone` và `settings.currency` |
 | `GET /api/branches/` | Danh sách chi nhánh thuộc quyền Owner, bộ lọc dropdown chi nhánh, đếm chi nhánh hoạt động / vô hiệu hóa (loại trừ `isDeleted === true`), bảng so sánh chi nhánh |
 | `GET /api/branches/{id}` | Xác minh Branch Context qua `BranchDetailLayout` (tái sử dụng, không gọi thừa) |
 | `GET /api/branches/{branchId}/table-status` | Snapshot trạng thái bàn realtime: `totalTables`, `occupied`, `available`, `unavailable`, `disabled`, `tables[].capacity` (tính tổng chỗ ngồi chỉ khi đủ dữ liệu sức chứa 100% bàn) |
@@ -78,8 +80,8 @@ Kiểm tra toàn bộ Controller trong `src/main/java/com/dineaura/` trên nhán
 
 ---
 
-## 4. Kết quả kiểm thử & Build
+## 4. Kết quả kiểm thử và Build
 
-- **Unit Tests (`cd admin-fe; npm test`)**: **57 / 57 PASSED** (`0 failed`), bao gồm 5 test mới trong [analytics.test.mjs](file:///c:/Users/admin/OneDrive/Ta%CC%80i%20li%C3%AA%CC%A3u/GitHub/SWP_391/admin-fe/tests/analytics.test.mjs) và toàn bộ 52 test hiện có của WF2 (`branchDetail`, `branch`, `branchStaff`, `tableStatus`, `roomTable`, `tableQr`, `auth`, `restaurantForm`).
-- **TypeScript Check & Production Build (`cd admin-fe; npm run build`)**: **PASSED** (`tsc --noEmit` không lỗi, Vite build thành công `1855 modules transformed`, `dist/assets/index-0CUrU_bi.js` 627.37 kB, `dist/assets/index-xQogcPW5.css` 82.37 kB).
-- **Browser Tests & Backend Integration Tests**: Chưa chạy kiểm thử trình duyệt live hoặc Backend Reporting Integration Test do Backend chưa có Reporting APIs và không chạy dev server trong phiên kiểm thử này.
+- **Kiểm thử đơn vị (`cd admin-fe; npm test`)**: **57 / 57 ĐẠT** (`0 failed`), bao gồm 5 test mới trong [analytics.test.mjs](../admin-fe/tests/analytics.test.mjs) và toàn bộ 52 test hiện có của WF2 (`branchDetail`, `branch`, `branchStaff`, `tableStatus`, `roomTable`, `tableQr`, `auth`, `restaurantForm`).
+- **Kiểm tra TypeScript và build production (`cd admin-fe; npm run build`)**: **ĐẠT** (`tsc --noEmit` không lỗi, Vite build thành công `1855 modules transformed`, `dist/assets/index-0CUrU_bi.js` 627.37 kB, `dist/assets/index-xQogcPW5.css` 82.37 kB).
+- **Kiểm thử trên trình duyệt và tích hợp backend**: Chưa chạy kiểm thử trình duyệt live hoặc kiểm thử tích hợp phần báo cáo do Backend chưa có Reporting APIs và không chạy dev server trong phiên kiểm thử này.

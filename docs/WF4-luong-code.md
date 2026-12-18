@@ -1,4 +1,4 @@
-# WF4 – Order & Kitchen Fulfillment: nút nào → code nào
+# WF4: Gọi món và bếp, nút nào → code nào
 
 Tài liệu để trả lời nhanh khi hội đồng chỉ vào một nút và hỏi "code chạy từ đâu đến đâu".
 Mỗi dòng đi theo đúng thứ tự: **Giao diện → hàm gọi API → Controller → Service → Socket báo cho ai**.

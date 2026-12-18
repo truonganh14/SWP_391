@@ -1,4 +1,4 @@
-# Branch Management API
+# API quản lý chi nhánh
 
 Sprint 1 · ID 6 · Backend mặc định tại `http://localhost:3800`
 
@@ -14,11 +14,11 @@ Sprint 1 · ID 6 · Backend mặc định tại `http://localhost:3800`
 
 Gửi `Authorization: Bearer <accessToken>` với mọi request và `Content-Type: application/json` khi có body. Hai endpoint danh sách và tạo dùng dấu `/` cuối URL. Danh sách trả mảng, theo API Express, và không có tham số phân trang. API quản trị trong Express dùng nhóm route riêng `/api/admin/branches`. Các route nghiệp vụ trên cấp quyền cho OWNER và MANAGER theo bảng. [Router Express](https://github.com/dineaura/dineaura-be/blob/main/routers/api/branch.route.js) · [Router Admin Express](https://github.com/dineaura/dineaura-be/blob/main/routers/api/admin/branch.admin.route.js) · [OpenAPI cũ](https://github.com/dineaura/dineaura-main-fe/blob/main/swagger-output.json)
 
-## Model và phạm vi tenant
+## Mô hình dữ liệu và phạm vi nhà hàng (tenant)
 
 `branches` dùng ObjectId cho `_id`, `restaurantId` và phần tử của `managerIds`. Model lưu tên, địa chỉ, điện thoại, lịch `openningHours`, tài khoản ngân hàng nhúng, `isActive`, `isDeleted`, `isSeed` và timestamp. Response dùng DTO, trả cả `id` và `_id` dưới dạng chuỗi. GET danh sách trả `managerIds` dưới dạng các đối tượng `{_id, name, phone, role}` cùng tenant. POST tạo, GET chi tiết và PUT cập nhật trả `managerIds` dưới dạng chuỗi ID. DTO ngân hàng chỉ trả `bankName` và `accountName`. [Model Branch Express](https://github.com/dineaura/dineaura-be/blob/main/models/Branch.js)
 
-JWT filter đọc lại tài khoản từ MongoDB và ID 4 xác thực tenant. OWNER thao tác trong Restaurant mình sở hữu. MANAGER thấy các chi nhánh được giao qua `Branch.managerIds`. Truy vấn Manager ràng buộc cả Restaurant và phân công hiện tại. ID chi nhánh hợp lệ nhưng ngoài phạm vi, đã xóa hoặc không tồn tại đều trả cùng mã `404 BRANCH_NOT_FOUND`. Các trường ngoài DTO, gồm `restaurantId`, `id`, `_id`, `managerIds`, `userId`, timestamp và cờ hệ thống, được bỏ qua. `branchId` và `managerId` trong API phân công đều được kiểm tra. [Tenant Isolation](TENANT_ISOLATION.md)
+JWT filter đọc lại tài khoản từ MongoDB và ID 4 xác thực tenant. OWNER thao tác trong Restaurant mình sở hữu. MANAGER thấy các chi nhánh được giao qua `Branch.managerIds`. Truy vấn Manager ràng buộc cả Restaurant và phân công hiện tại. ID chi nhánh hợp lệ nhưng ngoài phạm vi, đã xóa hoặc không tồn tại đều trả cùng mã `404 BRANCH_NOT_FOUND`. Các trường ngoài DTO, gồm `restaurantId`, `id`, `_id`, `managerIds`, `userId`, timestamp và cờ hệ thống, được bỏ qua. `branchId` và `managerId` trong API phân công đều được kiểm tra. [cách ly nhà hàng](TENANT_ISOLATION.md)
 
 ## Tạo và cập nhật
 
@@ -43,11 +43,11 @@ PUT cập nhật từng trường được gửi. Trường bỏ qua hoặc gử
 
 Controller Express cập nhật `User.branchId` khi phân công và kiểm tra quota nhân sự. ID 4 của Java phân công qua `Branch.managerIds`, còn Task 6 chỉ phân công người dùng đã tồn tại, nên API Java không cập nhật `User.branchId` hoặc dùng quota tạo nhân sự. Xóa mềm Java kiểm tra dữ liệu liên quan theo yêu cầu Task 6. Ảnh hưởng của khóa đối với các luồng vận hành ngoài API quản lý cần được xác nhận theo RO01a–c. [Controller Express](https://github.com/dineaura/dineaura-be/blob/main/controllers/branch.controller.js)
 
-## Subscription và ghi đồng thời
+## Gói dịch vụ và ghi đồng thời
 
 Mỗi thao tác dùng `restaurants.subscriptionId` và `subscriptionExpireTime` từ MongoDB. Gói tương ứng trong `subscriptions` phải còn hạn và có `manage_branch` trong `allowedRightKeys`. POST và chuyển sang hoạt động đọc `numberOfBranch` từ gói. Hạn mức phải là số nguyên không âm do dữ liệu gói quy định.
 
-Khi Owner tạo nhà hàng, backend cấp gói dùng thử một tháng, tối đa 5 chi nhánh, có quyền quản lý chi nhánh, phòng và bàn. Nhà hàng cũ đang hoạt động, chưa từng dùng thử, chưa có thông tin gói và chưa có giao dịch mua chờ xử lý sẽ được cấp khi gọi API quản lý đủ điều kiện lần đầu. Gói đã hết hạn vẫn trả `409 SUBSCRIPTION_EXPIRED`.
+Nhà hàng mới chưa có gói. Owner bấm kích hoạt (`POST /api/restaurants/owned/trial`) thì backend cấp gói dùng thử 10 ngày, một lần duy nhất, tối đa 5 chi nhánh, có quyền quản lý chi nhánh, phòng và bàn. Gói đã hết hạn vẫn trả `409 SUBSCRIPTION_EXPIRED`.
 
 POST áp dụng điều kiện đếm của Express. Chỉ bản ghi đồng thời có `isDeleted:true` và `isActive:false` được loại khỏi quota. Do đó, xóa một chi nhánh vẫn mang cờ hoạt động sẽ giữ suất theo công thức cũ. `Restaurant.numberOfBranches` được đồng bộ từ kết quả đếm sau thao tác thay đổi. Quyết định hạn mức luôn đọc collection `branches`. Chưa xác minh được văn bản BR-05 về chính sách chính thức, và chưa tìm thấy RO01 hay RO01a–c. [Controller Express](https://github.com/dineaura/dineaura-be/blob/main/controllers/branch.controller.js)
 
@@ -57,7 +57,7 @@ Khóa có hạn 60 giây theo đồng hồ MongoDB và được gia hạn mỗi 
 
 Khóa từ phiên bản cũ thiếu `expiresAt` được thu hồi khi `acquiredAt` đã qua ít nhất 5 phút. Dừng các instance dùng cơ chế khóa cũ trước khi đưa phiên bản này nhận ghi trên cùng cơ sở dữ liệu. Nếu ghi Branch thành công nhưng bộ đếm chưa đồng bộ, lần ghi thành công tiếp theo tính lại từ collection. Các luồng ghi trực tiếp vào `branches` cần dùng chung cơ chế phối hợp để duy trì tên duy nhất và hạn mức.
 
-### Điều kiện bổ sung unique index
+### Điều kiện bổ sung chỉ mục duy nhất (unique index)
 
 Controller Express cũ kiểm tra tên khi tạo bằng cặp `(restaurantId, name)` trên toàn bộ chi nhánh của Restaurant, gồm cả chi nhánh đã xóa mềm. [Controller Express](https://github.com/dineaura/dineaura-be/blob/main/controllers/branch.controller.js)
 
@@ -127,4 +127,4 @@ $env:DINEAURA_TEST_MONGOD = 'C:\path\to\mongod.exe'
 .\mvnw.cmd verify
 ```
 
-Integration test khởi động MongoDB trên cổng ngẫu nhiên và database `dineaura_branch_test`. Kiểm thử đồng thời sử dụng hai instance Java với cùng MongoDB kiểm thử. Khi thiếu `DINEAURA_TEST_MONGOD`, JUnit bỏ qua các bài cần MongoDB. Hãy chạy trong worktree hoặc bản sao mã nguồn khi thư mục `target/` của workspace đang chứa binary hoặc dữ liệu MongoDB cần giữ.
+Kiểm thử tích hợp khởi động MongoDB trên cổng ngẫu nhiên và database `dineaura_branch_test`. Kiểm thử đồng thời sử dụng hai instance Java với cùng MongoDB kiểm thử. Khi thiếu `DINEAURA_TEST_MONGOD`, JUnit bỏ qua các bài cần MongoDB. Hãy chạy trong worktree hoặc bản sao mã nguồn khi thư mục `target/` của workspace đang chứa binary hoặc dữ liệu MongoDB cần giữ.
