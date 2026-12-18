@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **2.3.0** |
+| Phiên bản | **2.4.0** |
 | Trạng thái | **DRAFT**: chờ người phụ trách ký mục 6. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf3-menu-payment/v2.3.0` |
 | Phụ trách | Tùng |
 | Căn cứ | Đối chiếu API, mã yêu cầu và test với code `main` `8ecd22e` (2026-12-18), cộng các thay đổi ghi ở CHANGELOG cùng ngày |
@@ -104,6 +104,7 @@ Ghi theo bước `/speckit-clarify`. Câu đã trả lời lấy từ spec và c
 - **BR3-31 [U]:** THE màn Thanh Toán SHALL in được hoá đơn khổ **80 mm**, kể cả của phiên vừa đóng.
 - **BR3-32 [U]:** THE khoá Casso SHALL được lưu mã hoá AES-256 bằng `CASSO_MASTER_KEY` và không bao giờ trả về qua API.
 - **BR3-33 [U]:** THE báo cáo thống kê `/api/payments/analytics` và `/api/payments/analytics/cell-payments` SHALL áp dụng múi giờ nhà hàng, tách kỳ hiện tại / kỳ trước, chỉ tính payment thành công (loại trừ thanh toán gói subscription), và lọc phạm vi chi nhánh theo `TenantService` cho Manager.
+- **BR3-36 [U]:** THE hoá đơn, kết quả thanh toán và việc trả bàn SHALL theo bàn **hiện tại** của phiên. Chuyển bàn (BR2-23) SHALL NOT làm yêu cầu chuyển khoản đã tạo trước đó bị `BILL_CHANGED`; chỉ món, số tiền hoặc trạng thái món thay đổi mới tính là hoá đơn thay đổi.
 
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
 
@@ -122,6 +123,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC3-11** (BR3-25): **Given** yêu cầu chuyển khoản 185.000đ, **When** nhân viên xác nhận 180.000đ, **Then** nhận `AMOUNT_MISMATCH` và phiên vẫn mở.
 - **AC3-12** (BR3-27): **Given** webhook Casso, **When** chữ ký bị sửa hoặc quá 10 phút, **Then** bị từ chối.
 - **AC3-13** (BR3-34): **Given** có chi nhánh đang bật và chi nhánh đang tắt cấu hình, **When** tạo mới một món gốc đang bán, **Then** món chỉ được tự gán theo giá gốc cho chi nhánh đang bật; bật cấu hình không tự thêm lại các món đã tạo trước đó.
+- **AC3-14** (BR3-36): **Given** khách đã tạo QR chuyển khoản ở bàn 1 rồi được chuyển sang bàn 2, **When** nhân viên xác nhận đúng số tiền, **Then** thanh toán thành công, hoá đơn ghi bàn 2 và bàn 2 được trả về trống.
 
 ## 3. Truy vết (yêu cầu → test)
 
@@ -138,6 +140,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR3-9 | `order/OrderRulesTest#orderTotalSkipsCancelledItemsAndAddsTax` (tính từ ảnh chụp giá) |
 | BR3-10, BR3-11 | `menu/MenuAnalyticsServiceTest` (3 test) |
 | BR3-12, BR3-13 | `menu/Wf3MenuApiIntegrationTest#branchMenuListsUnassignedItemsAndAssignsWithAValidPrice`, kiểm tra tay AC3-4 trên admin-fe và customer-fe |
+| BR3-36 | `payment/PaymentLifecycleServiceTest#transferRequestedBeforeMovingTableIsStillAccepted`, `customer/GuestFlowIntegrationTest#paymentAfterATransferFreesTheNewTable` (AC3-14) |
 | BR3-14 | `menu/BranchMenuAuditLogTest` (4 test) |
 | BR3-15, BR3-16 | `menu/MenuQuotaServiceTest` (4 test) |
 | BR3-17 | `payment/PaymentLifecycleServiceTest#rejectsCheckoutWhileFoodIsCooking` |

@@ -23,6 +23,8 @@ interface UseCartParams {
   actorId?: string;
   enabled: boolean;
   menuItems: MenuItem[];
+  /** Ban hien tai cua phien, biet duoc moi lan tai gio. */
+  onTable: (tableId: string) => void;
 }
 
 const ACTIVE_ORDER_GUEST_TTL = 2 * 60 * 1000;
@@ -58,12 +60,17 @@ export const useCart = ({
   actorId,
   enabled,
   menuItems,
+  onTable,
 }: UseCartParams) => {
   const { t } = useTranslation();
   const { isConnected } = useSocketContext();
   const [lines, setLines] = useState<SharedCartLine[]>([]);
   const [activeOrderGuests, setActiveOrderGuests] = useState<ActiveOrderGuest[]>([]);
   const linesRef = useRef(lines);
+  const onTableRef = useRef(onTable);
+  useEffect(() => {
+    onTableRef.current = onTable;
+  });
   const pendingRef = useRef(0);
   const latestServerRef = useRef<SharedCart | null>(null);
   const orderingToastRef = useRef<Record<string, number>>({});
@@ -120,7 +127,9 @@ export const useCart = ({
   const syncCart = useCallback(async () => {
     if (!enabled) return;
     try {
-      applyServerCart(await getSharedCart());
+      const cart = await getSharedCart();
+      applyServerCart(cart);
+      if (cart.tableId) onTableRef.current(cart.tableId);
     } catch (error) {
       console.warn("Failed to load shared cart", error);
     }

@@ -166,10 +166,9 @@ public class CustomerOrderService {
                 .collect(Collectors.toSet());
     }
 
-    /** Cac don cua ban trong phien hien tai kem mon; null neu chua co don. */
-    public Map<String, Object> ordersOfTable(GuestPrincipal guest, String tableId) {
-        List<Order> orders = orderRepository
-                .findByGuestSessionIdAndTableIdOrderByCreatedAtAsc(guest.sessionId(), tableId);
+    /** Cac don cua phien hien tai kem mon (theo phien, vi phien co the da chuyen ban); null neu chua co don. */
+    public Map<String, Object> ordersOfSession(GuestPrincipal guest) {
+        List<Order> orders = orderRepository.findByGuestSessionIdOrderByCreatedAtAsc(guest.sessionId());
         if (orders.isEmpty()) {
             return null;
         }

@@ -171,6 +171,8 @@
     "loadError": "Không thể tải đơn hiện tại"
   },
   "guest": {
+    "tableMoved": "Nhân viên đã chuyển bạn sang bàn mới: {{table}}.",
+    "tableTaken": "{{table}} vừa được nhân viên chuyển khách tới. Nếu bạn đi cùng nhóm, hãy nhập lại tên.",
     "tableReady": "Bàn của bạn đã sẵn sàng",
     "eyebrow": "Truy cập khách",
     "title": "Bạn tên gì?",

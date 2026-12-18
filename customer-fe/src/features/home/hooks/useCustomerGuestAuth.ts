@@ -32,6 +32,16 @@ export const useCustomerGuestAuth = () => {
     window.dispatchEvent(new Event(CUSTOMER_AUTH_CHANGED_EVENT));
   }, []);
 
+  /** Phien duoc nhan vien chuyen ban: giu nguyen token, chi doi ban (BR4-30). */
+  const moveToTable = useCallback((tableId: string) => {
+    const current = readCustomerAuthSession();
+    if (!current || current.tableId === tableId) return;
+    const moved = { ...current, tableId };
+    saveCustomerAuthSession(moved);
+    setSession(moved);
+    window.dispatchEvent(new Event(CUSTOMER_AUTH_CHANGED_EVENT));
+  }, []);
+
   const authenticateGuest = useCallback(async ({
     restaurantId,
     branchId,
@@ -74,6 +84,7 @@ export const useCustomerGuestAuth = () => {
     authenticating,
     authenticateGuest,
     clearGuestAuth,
+    moveToTable,
     refreshGuestAuth,
     isAuthenticatedFor,
   };

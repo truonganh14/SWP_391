@@ -1,12 +1,12 @@
 import {
-  Check, CheckCircle2, Clock3, Copy, CreditCard, Info, LayoutGrid, Printer,
+  ArrowRightLeft, Check, CheckCircle2, Clock3, Copy, CreditCard, Info, LayoutGrid, Printer,
   QrCode, RotateCcw, ShoppingBag, UsersRound, X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { money, orderService, statusLabels, useOrderEvents } from "@/features/orders/orderService";
 import type { OrderCard } from "@/features/orders/orderService";
-import { tableStatusLabels } from "../tableStatus";
+import { canReleaseTable, tableStatusLabels } from "../tableStatus";
 import type { TableStatusItem } from "../tableStatus";
 import { buildTableOrderSummary, tableSessionPaymentService } from "../tableSessionPayment";
 import type { SessionInvoiceView, SessionPaymentRecord } from "../tableSessionPayment";
@@ -54,6 +54,7 @@ interface Props {
   onClose: () => void;
   onOpenQr: (table: TableStatusItem) => void;
   onRequestRelease: (table: TableStatusItem) => void;
+  onRequestTransfer: (table: TableStatusItem) => void;
   onPaymentCompleted?: () => void;
   onNotice?: (message: string) => void;
 }
@@ -61,7 +62,7 @@ interface Props {
 export default function TableStatusDetailPanel({
   token, branchId, restaurantName, table, branchName, branchActive, canViewQr,
   canManageOrdersAndPayment, qrUrl, canReleaseUnavailable, onClose, onOpenQr,
-  onRequestRelease, onPaymentCompleted, onNotice,
+  onRequestRelease, onRequestTransfer, onPaymentCompleted, onNotice,
 }: Props) {
   const [copied, setCopied] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -186,6 +187,10 @@ export default function TableStatusDetailPanel({
   }
 
   const tone = table.tableStatus.toLowerCase();
+  const releasable = canReleaseUnavailable && canReleaseTable(table, {
+    loaded: Boolean(invoiceView) && !ordersLoading && !ordersError,
+    activeItemCount: summary.activeItemCount,
+  });
   const statusLabel = tableStatusLabels[table.tableStatus];
 
   return (
@@ -232,8 +237,9 @@ export default function TableStatusDetailPanel({
                 <p className="ts-note">
                   <Info size={15} aria-hidden="true" />
                   <span>
-                    Bàn đang có phiên khách mở. Không cho phép đánh dấu trống trực tiếp tại sơ đồ cho đến khi
-                    phiên được đóng hợp lệ sau thanh toán (WF2-23).
+                    {releasable
+                      ? "Khách chưa có món nào. Nếu khách đã rời đi hoặc đổi bàn, bấm Giải phóng bàn để đóng phiên."
+                      : "Bàn đang có phiên khách mở. Phiên tự đóng sau khi thanh toán xong."}
                   </span>
                 </p>
               </>
@@ -331,9 +337,14 @@ export default function TableStatusDetailPanel({
               {copied ? "Đã sao chép link" : "Sao chép link QR"}
             </button>
           )}
-          {canReleaseUnavailable && table.tableStatus === "UNAVAILABLE" && !table.guestSessionOpen && (
+          {canReleaseUnavailable && openSessionId && !summary.isPaid && (
+            <button type="button" className="button" onClick={() => onRequestTransfer(table)}>
+              <ArrowRightLeft size={16} aria-hidden="true" /> Chuyển bàn
+            </button>
+          )}
+          {releasable && (
             <button type="button" className="button" onClick={() => onRequestRelease(table)}>
-              <RotateCcw size={16} aria-hidden="true" /> Đánh dấu trống
+              <RotateCcw size={16} aria-hidden="true" /> {table.guestSessionOpen ? "Giải phóng bàn" : "Đánh dấu trống"}
             </button>
           )}
         </footer>

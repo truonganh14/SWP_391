@@ -55,6 +55,11 @@ const messages: Record<string, string> = {
   ROOM_INACTIVE: "Khu vực đang ẩn. Hãy kích hoạt khu vực trước.",
   TABLE_INACTIVE: "Bàn đang vô hiệu hóa. Hãy kích hoạt bàn trước.",
   ROOM_BRANCH_MISMATCH: "Chỉ có thể chuyển bàn giữa các khu vực trong cùng chi nhánh.",
+  TABLE_BRANCH_MISMATCH: "Chỉ có thể chuyển khách trong cùng chi nhánh.",
+  SAME_TABLE: "Hãy chọn một bàn khác.",
+  SESSION_NOT_OPEN: "Khách không còn ở bàn này. Hãy đóng hộp thoại và xem lại sơ đồ.",
+  SESSION_ALREADY_PAID: "Phiên này đã thanh toán, không thể chuyển bàn.",
+  TARGET_TABLE_OCCUPIED: "Bàn muốn chuyển tới đã có món. Hãy chọn bàn khác.",
   NOT_PAYMENT_YET: "Bàn còn món chưa được hủy. Chưa thể giải phóng bàn.",
   DUPLICATE_IDS: "Danh sách đã chọn chứa ID trùng.",
   INVALID_ID: "Mã tài nguyên không hợp lệ.",
@@ -118,6 +123,9 @@ export function roomTableService(token: string, signal: AbortSignal) {
     tableStatus: (tableId: string, active: boolean) => send<Table>(`tables/${id(tableId)}/${status(active)}`, "PUT"),
     availability: (tableId: string, isAvailable: boolean) =>
       send<Table>("tables/change-availability", "PUT", { tableId, isAvailable }),
+    transferSession: (tableId: string, guestSessionId: string, targetTableId: string) =>
+      send<{ sessionId: string; fromTableId: string; tableId: string; tableName: string }>(
+        "tables/transfer-session", "PUT", { tableId, guestSessionId, targetTableId }),
     move: (roomId: string, tableIds: string[]) =>
       send<BulkChange>("tables/change-room", "PUT", { roomId, tableIds }),
   };

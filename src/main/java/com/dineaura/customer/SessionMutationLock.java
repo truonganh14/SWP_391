@@ -19,4 +19,10 @@ public final class SessionMutationLock {
             return work.get();
         }
     }
+
+    /** Holds two sessions in a fixed order, so two callers cannot wait for each other. */
+    public static <T> T within(String first, String second, Supplier<T> work) {
+        boolean inOrder = Math.floorMod(first.hashCode(), LOCKS.length) <= Math.floorMod(second.hashCode(), LOCKS.length);
+        return within(inOrder ? first : second, () -> within(inOrder ? second : first, work));
+    }
 }

@@ -132,7 +132,9 @@ async function paymentRequest<T>(
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   });
   const payload = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(payload?.message || "Không thể xử lý yêu cầu thanh toán.");
+  if (!response.ok) {
+    throw Object.assign(new Error(payload?.message || "Không thể xử lý yêu cầu thanh toán."), { code: payload?.errorCode });
+  }
   return payload?.data as T;
 }
 
@@ -140,7 +142,12 @@ const enc = encodeURIComponent;
 
 export const tableSessionPaymentService = {
   invoice: (token: string, sessionId: string, signal?: AbortSignal) =>
-    paymentRequest<SessionInvoiceView>(token, `/api/payments/sessions/${enc(sessionId)}/invoice`, "GET", undefined, signal),
+    paymentRequest<SessionInvoiceView>(token, `/api/payments/sessions/${enc(sessionId)}/invoice`, "GET", undefined, signal)
+      .catch((error): SessionInvoiceView => {
+        // Phiên chưa gọi món thì chưa có hóa đơn: đó là bàn trống món, không phải lỗi (BR2-22).
+        if (error?.code === "NO_ACTIVE_BILL") return { invoice: null, payment: null };
+        throw error;
+      }),
   transfers: (token: string, sessionId: string, signal?: AbortSignal) =>
     paymentRequest<SessionPaymentRecord[]>(token, `/api/payments/sessions/${enc(sessionId)}/transfers`, "GET", undefined, signal),
   payCash: (token: string, sessionId: string, received: number, expectedTotal: number, signal?: AbortSignal) =>

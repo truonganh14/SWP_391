@@ -58,6 +58,7 @@ Các trạng thái thuộc WF4/WF5 (`ORDER_PENDING`, `PAID`, `COMPLETED`) không
 | Vô hiệu hóa bàn / phòng / chi nhánh | `TABLE_DEACTIVATED` / `ROOM_STATUS_CHANGED` / `BRANCH_STATUS_CHANGED` | `!= DISABLED` → `DISABLED` | `TABLE_DISABLED` |
 | Kích hoạt lại bàn / phòng / chi nhánh | `TABLE_ACTIVATED` / `ROOM_STATUS_CHANGED` / `BRANCH_STATUS_CHANGED` | `DISABLED` → `AVAILABLE` / `UNAVAILABLE` (hoặc `OCCUPIED` nếu còn phiên mở) | `TABLE_ENABLED` (hoặc `TABLE_OCCUPIED`) |
 | Chuyển bàn giữa các phòng cùng chi nhánh (`change-room` / `PUT /api/tables/{id}`) | `TABLE_MOVED` | Giữ nguyên status, đổi `roomId`/`roomName` | `TABLE_STATUS_CHANGED` |
+| Chuyển khách sang bàn khác (`transfer-session`, BR2-23) | `GUEST_SESSION_MOVED` | Bàn cũ → `AVAILABLE`; bàn mới → `OCCUPIED` (phiên có đơn) hoặc `UNAVAILABLE` | `TABLE_AVAILABLE` / `TABLE_OCCUPIED` / `TABLE_STATUS_CHANGED` |
 | Đổi tên / sức chứa / `priority` | `TABLE_UPDATED` / `TABLE_PRIORITY_CHANGED` | Giữ nguyên (hoặc sang `OCCUPIED` nếu priority mở phiên mới) | `TABLE_STATUS_CHANGED` / `TABLE_OCCUPIED` |
 | Request không làm đổi dữ liệu (no-op) hoặc lỗi DB / `409` | — | Không đổi | **Không phát event** |
 

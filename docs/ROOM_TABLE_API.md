@@ -32,6 +32,7 @@ POST xác minh chi nhánh đang hoạt động, đặt `numberOfTable: 0` và `i
 | PUT | `/api/tables/{tableId}` | Owner, Manager | `{name?, capacity?, roomId?, isActive?}` | Bàn đã cập nhật |
 | PUT | `/api/tables/change-room` | Owner, Manager | `{roomId, tableIds}` | Số bản ghi được khớp và thay đổi |
 | PUT | `/api/tables/change-availability` | Owner, Manager, Staff | `{tableId, isAvailable}` | Bàn đã cập nhật |
+| PUT | `/api/tables/transfer-session` | Owner, Manager, Staff | `{tableId, guestSessionId, targetTableId}` | `{sessionId, fromTableId, tableId, tableName}` |
 | PUT | `/api/tables/{tableId}/deactive` | Owner, Manager, Staff | ID bàn | Bàn với `isActive: false` |
 | PUT | `/api/tables/{tableId}/active` | Owner, Manager, Staff | ID bàn | Bàn với `isActive: true` |
 | PUT | `/api/tables/bulk-deactive` | Owner, Manager | `{tableIds}` | Số bản ghi được khớp và thay đổi |

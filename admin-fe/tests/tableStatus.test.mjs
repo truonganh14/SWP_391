@@ -291,3 +291,33 @@ test("STOMP client authenticates CONNECT, switches branches cleanly without dupl
   assert.equal(sock1.closed, true);
   assert.equal(reconnectedBranch, "");
 });
+
+test("offers only tables without orders as transfer targets, free tables first (BR2-23)", async () => {
+  const { transferTargets } = await load();
+  const item = (tableId, tableName, tableStatus, extra = {}) =>
+    ({ tableId, tableName, tableStatus, isAvailable: true, guestSessionOpen: false, ...extra });
+  const tables = [
+    item("1", "Bàn 01", "OCCUPIED", { isAvailable: false, guestSessionOpen: true }),
+    item("2", "Bàn 02", "UNAVAILABLE", { isAvailable: false, guestSessionOpen: true }),
+    item("3", "Bàn 10", "AVAILABLE"),
+    item("4", "Bàn 4", "AVAILABLE"),
+    item("5", "Bàn 05", "DISABLED"),
+    item("6", "Bàn 06", "OCCUPIED", { isAvailable: false, guestSessionOpen: true }),
+  ];
+  assert.deepEqual([...transferTargets(tables, "1")].map((table) => table.tableId), ["4", "3", "2"]);
+  assert.deepEqual([...transferTargets(tables, "4")].map((table) => table.tableId), ["3", "2"]);
+});
+
+test("only releases an open session once orders are loaded and no active item remains (BR2-22)", async () => {
+  const { canReleaseTable } = await load();
+  const held = { tableStatus: "UNAVAILABLE", guestSessionOpen: true };
+  const empty = { loaded: true, activeItemCount: 0 };
+  assert.equal(canReleaseTable(held, empty), true);
+  assert.equal(canReleaseTable({ ...held, tableStatus: "AVAILABLE" }, empty), true);
+  assert.equal(canReleaseTable({ ...held, tableStatus: "OCCUPIED" }, empty), true);
+  assert.equal(canReleaseTable(held, { loaded: true, activeItemCount: 1 }), false);
+  assert.equal(canReleaseTable(held, { loaded: false, activeItemCount: 0 }), false);
+  assert.equal(canReleaseTable({ tableStatus: "UNAVAILABLE", guestSessionOpen: false }, { loaded: false, activeItemCount: 0 }), true);
+  assert.equal(canReleaseTable({ tableStatus: "AVAILABLE", guestSessionOpen: false }, empty), false);
+  assert.equal(canReleaseTable({ ...held, tableStatus: "DISABLED" }, empty), false);
+});

@@ -3,7 +3,7 @@
 | Mục | Nội dung |
 |---|---|
 | Dự án | DineAura: quản lý nhà hàng, gọi món tại bàn qua QR (SWP391) |
-| Phiên bản | **1.6.1** |
+| Phiên bản | **1.7.0** |
 | Trạng thái | **DRAFT**, chờ duyệt ở mục 16. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/system/v1.6.1` |
 | Chủ sở hữu | Trường Anh (trưởng nhóm) |
 | Căn cứ | Đối chiếu API, mã yêu cầu và test với code `main` `8ecd22e` (2026-12-18) |
@@ -218,7 +218,7 @@ Mọi API REST trả **cùng một khung**:
 | Nhân sự chi nhánh (`/staff`) | | ✔ | ✔ | | | |
 | Gán Manager (`PUT /manager`) | | ✔ | | | | |
 | Phòng, bàn: tạo, sửa, chuyển phòng | | ✔ | ✔ | | | |
-| Bàn: xem, giữ/nhả, bật/tắt, ưu tiên | | ✔ | ✔ | ✔ | | |
+| Bàn: xem, giữ/nhả, bật/tắt, ưu tiên, chuyển khách sang bàn khác | | ✔ | ✔ | ✔ | | |
 | Trạng thái bàn (`/table-status`) | | ✔ | ✔ | ✔ | ✔ | |
 | Danh mục, món gốc: thêm, sửa, xoá | | ✔ | | | | |
 | Món gốc: xem | | ✔ | ✔ | | ✔ | |
@@ -324,6 +324,7 @@ Kết nối gửi token trong `auth: { token }`: access token với nhân viên,
 | `order:cancel` | Nhân viên huỷ món | Như trên | `tableId`, `orderId`, `orderItemId`, `status` |
 | `order:status` | Bếp đổi trạng thái / mang ra | Như trên | `tableId`, `orderId`, `orderItemId`, `status` |
 | `order:paid` | Có kết quả thanh toán | Staff, KDS, Manager của chi nhánh + Owner + `session` | `sessionId`, `tableId`, `isSuccess`, `amount`, `message` |
+| `session:moved` | Nhân viên chuyển khách sang bàn khác (BR2-23) | `session` được chuyển và `session` trống bị đóng ở bàn đích | `sessionId` (phiên được chuyển), `fromTableId`, `tableId`, `tableName` |
 | `menuItem:soldOut` | Báo hết / còn món, ẩn / hiện món | Staff, KDS, Manager của chi nhánh + Owner + mọi phiên bàn đang mở của chi nhánh | `defaultMenuItemId`, `name`, `isSoldOut` hoặc `hidden` |
 | `staff:call` | Khách gọi nhân viên | Staff của chi nhánh + Owner | Bàn, loại yêu cầu, ghi chú |
 | `task-notif:created` | Có thông báo mới (gọi nhân viên, đơn mới, món nấu xong, tồn kho thấp) | Staff, Manager của chi nhánh + Owner (tồn kho thấp không gửi Staff) | `taskNotif` |
@@ -365,7 +366,7 @@ Chuyển hợp lệ: chỉ các mũi tên trên. Mọi chuyển khác bị từ 
 
 ### 10.3 Phiên bàn
 
-`(chưa có)` → **mở** khi khách đầu tiên vào bàn, hoặc nhân viên giữ bàn → **đóng** (`endedAt`) khi thanh toán thành công, hoặc nhân viên nhả bàn mà không còn món dở.
+`(chưa có)` → **mở** khi khách đầu tiên vào bàn, hoặc nhân viên giữ bàn → **đóng** (`endedAt`) khi thanh toán thành công, hoặc nhân viên nhả bàn mà không còn món dở. Phiên đang mở có thể **đổi bàn** trong cùng chi nhánh mà vẫn là phiên đó (BR2-23).
 
 ### 10.4 Thanh toán (WF3)
 
@@ -493,6 +494,8 @@ Mỗi WF ký thêm ở mục 5 trong spec của mình.
 | `TOKEN_REVOKED` | 401 | 1 | Phiên đăng nhập đã bị thu hồi |
 | `RESTAURANT_NOT_ACTIVE` / `BRANCH_NOT_ACTIVE` | 400 | 2 | Nhà hàng / chi nhánh đang tắt |
 | `TABLE_NOT_FOUND` | 404 | 2/4 | Bàn không tồn tại hoặc không thuộc chi nhánh |
+| `SESSION_NOT_OPEN` | 409 | 2 | Phiên khách không còn mở ở bàn này (đã đóng hoặc đã chuyển) |
+| `TARGET_TABLE_OCCUPIED` | 409 | 2 | Bàn muốn chuyển tới còn món của khách khác |
 | `MENU_ITEM_NOT_FOUND` | 400 | 3/4 | Món không tồn tại hoặc không bán ở chi nhánh |
 | `MENU_ITEM_SOLD_OUT` | 400 | 3/4 | Món đã hết trong ngày |
 | `CART_CONFLICT` | 409 | 4 | Giỏ đang được người khác cập nhật, thử lại |

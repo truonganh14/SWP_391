@@ -17,3 +17,4 @@
 | 1.0 | 2026-12-10 | Trường Anh | Bản đầu, nằm trong spec hệ thống chung (`doc/SPEC.md`) |
 | 1.1.0 | 2026-12-10 | Trường Anh | Viết lại theo EARS, thêm nghiệm thu Given–When–Then và truy vết; tách ra `.sdd/specs/wf5-payment/` |
 | 2.3.0 | 2026-12-18 | Trường Anh (Claude hỗ trợ) | Clarify, PLAN, checklist, analyze và converge theo Spec Kit; thêm test BR3-14. Không đổi code |
+| 2.4.0 | 2026-12-19 | Trường Anh (Claude hỗ trợ) | Thêm BR3-36, AC3-14: hoá đơn và việc trả bàn theo bàn hiện tại của phiên; QR tạo trước khi chuyển bàn vẫn dùng được |

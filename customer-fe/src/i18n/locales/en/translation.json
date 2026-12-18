@@ -171,6 +171,8 @@
     "loadError": "Could not load current orders"
   },
   "guest": {
+    "tableMoved": "Staff moved you to a new table: {{table}}.",
+    "tableTaken": "Staff just moved a party to {{table}}. If you are with them, please enter your name again.",
     "tableReady": "Your table is ready",
     "eyebrow": "Guest access",
     "title": "What should we call you?",

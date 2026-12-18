@@ -365,6 +365,32 @@ class RoomTableIntegrationTest {
     }
 
     @Test
+    void staffReleasesTableWhoseGuestLeftWithoutOrdering() throws Exception {
+        String tableId = a.table().getId();
+        Map<String, ?> release = Map.of("tableId", tableId, "isAvailable", true);
+        var open = query(where("tableId").is(new ObjectId(tableId)).and("endedAt").isNull());
+        Table other = table(a.room());
+        data(send("PUT", TABLES + "change-availability", staff, Map.of("tableId", other.getId(), "isAvailable", false)), 200);
+
+        // Ban dang giu, khach chua goi mon.
+        data(send("PUT", TABLES + "change-availability", staff, Map.of("tableId", tableId, "isAvailable", false)), 200);
+        assertThat(mongo.count(open, "guestsessions")).isEqualTo(1);
+        assertThat(data(send("PUT", TABLES + "change-availability", staff, release), 200).path("isAvailable").asBoolean()).isTrue();
+        assertThat(mongo.count(open, "guestsessions")).isZero();
+
+        // Ban hien trong nhung con phien mo: van dong duoc phien.
+        data(send("PUT", TABLES + tableId + "/priority", staff, Map.of("priority", 1)), 200);
+        assertThat(mongo.findById(tableId, Table.class).getIsAvailable()).isTrue();
+        assertThat(mongo.count(open, "guestsessions")).isEqualTo(1);
+        data(send("PUT", TABLES + "change-availability", staff, release), 200);
+        assertThat(mongo.count(open, "guestsessions")).isZero();
+
+        // Phien cua ban khac khong bi dung toi.
+        assertThat(mongo.count(query(where("tableId").is(new ObjectId(other.getId())).and("endedAt").isNull()),
+                "guestsessions")).isEqualTo(1);
+    }
+
+    @Test
     void updatesTableStatusIndependentlyAndValidatesAllBulkIds() throws Exception {
         String route = TABLES + a.table().getId();
         mongo.updateFirst(query(where("id").is(a.table().getId())), Update.update("isAvailable", false), Table.class);

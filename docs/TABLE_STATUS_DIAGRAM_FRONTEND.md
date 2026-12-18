@@ -121,7 +121,8 @@ Nhận trực tiếp payload `TableStatusEvent` từ WF2-10:
 - Chưa chọn bàn: hiển thị **Chọn bàn để xem thông tin** / *Chọn bàn trên sơ đồ bên trái để xem chi tiết.*
 - Khi chọn bàn: hiển thị chi tiết bàn, phiên bản đồng bộ `v{version}` và mục **Phiên khách (GuestSession)** (trạng thái `Đang mở`, `guestSessionId`, thời gian bắt đầu, thời lượng đã ngồi, `priority`).
 - Không hiển thị `guestToken` hay dữ liệu nhạy cảm. Khi có realtime event đóng/mở phiên, panel tự đồng bộ tức thời.
-- **Quy tắc thao tác thủ công:** Không cho phép đánh dấu trống khi `guestSessionOpen === true` (không tự đóng phiên hoặc giả lập thanh toán). Chỉ cho phép xác nhận **Đánh dấu trống** (`PUT /api/tables/change-availability`) với bàn đang ở trạng thái `UNAVAILABLE` (không có phiên mở).
+- **Quy tắc thao tác thủ công (BR2-22):** OWNER, MANAGER, STAFF được **Giải phóng bàn** (`PUT /api/tables/change-availability`) khi phiên khách đang mở nhưng không còn món nào chưa huỷ, hoặc **Đánh dấu trống** khi bàn `UNAVAILABLE` không có phiên. Bàn còn món thì không có nút và backend trả `409 NOT_PAYMENT_YET`.
+- **Chuyển bàn (BR2-23):** nút hiện khi bàn có phiên mở và chưa thanh toán. Hộp thoại chỉ liệt kê bàn đang hoạt động, không có món; bàn có khách vừa quét QR thì cảnh báo phiên đó sẽ đóng. Gọi `PUT /api/tables/transfer-session`.
 
 ---
 

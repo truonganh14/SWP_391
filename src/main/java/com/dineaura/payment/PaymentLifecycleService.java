@@ -178,7 +178,7 @@ public class PaymentLifecycleService {
         Invoice invoice = invoice(session);
         requirePayable(invoice);
         if (invoice.total() != amount
-                || (payment.getInvoice() != null && !payment.getInvoice().equals(invoice))) {
+                || (payment.getInvoice() != null && !payment.getInvoice().sameBill(invoice))) {
             failed(payment, "BILL_CHANGED");
             throw changed();
         }
@@ -249,8 +249,9 @@ public class PaymentLifecycleService {
     }
 
     private void notifyOrder(Payment payment, boolean success, String message) {
-        String tableId = payment.getInvoice() != null ? payment.getInvoice().tableId() : sessions
-                .findById(payment.getSessionId()).map(GuestSession::getTableId).orElse("");
+        // Ban hien tai cua phien; hoa don tao truoc khi chuyen ban con ghi ban cu (BR3-36).
+        String tableId = sessions.findById(payment.getSessionId()).map(GuestSession::getTableId)
+                .orElseGet(() -> payment.getInvoice() == null ? "" : payment.getInvoice().tableId());
         realtime.emit(SocketEvents.ORDER_PAID, Map.of("sessionId", payment.getSessionId(), "tableId", tableId,
                         "isSuccess", success, "amount", payment.getAmount(), "message", message),
                 SocketRooms.session(payment.getSessionId()), SocketRooms.branchRole(Role.STAFF, payment.getBranchId()),

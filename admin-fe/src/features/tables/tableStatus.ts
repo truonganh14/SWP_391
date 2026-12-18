@@ -27,6 +27,7 @@ export type TableStatusTrigger =
   | "BRANCH_STATUS_CHANGED"
   | "GUEST_SESSION_OPENED"
   | "GUEST_SESSION_CLOSED"
+  | "GUEST_SESSION_MOVED"
   | "PAYMENT_SUCCEEDED";
 
 export interface TableStatusItem {
@@ -120,6 +121,25 @@ export const tableStatusLabels: Record<TableStatus, string> = {
   UNAVAILABLE: "Không khả dụng",
   DISABLED: "Vô hiệu hóa",
 };
+
+/** BR2-22: có phiên mở thì chỉ giải phóng được khi đã tải đơn và không còn món nào chưa huỷ. */
+export function canReleaseTable(
+  table: Pick<TableStatusItem, "tableStatus" | "guestSessionOpen">,
+  orders: { loaded: boolean; activeItemCount: number },
+) {
+  if (table.tableStatus === "DISABLED") return false;
+  if (!table.guestSessionOpen) return table.tableStatus === "UNAVAILABLE";
+  return orders.loaded && orders.activeItemCount === 0;
+}
+
+/** BR2-23: bàn có thể nhận khách chuyển tới; bàn trống đứng trước. Backend kiểm tra lại món ở bàn đích. */
+export function transferTargets(tables: TableStatusItem[], sourceTableId: string) {
+  const rank = (table: TableStatusItem) => Number(table.guestSessionOpen) + Number(!table.isAvailable);
+  return tables
+    .filter((table) => table.tableId !== sourceTableId
+      && (table.tableStatus === "AVAILABLE" || table.tableStatus === "UNAVAILABLE"))
+    .sort((a, b) => rank(a) - rank(b) || a.tableName.localeCompare(b.tableName, "vi", { numeric: true }));
+}
 
 const MAX_SEEN_EVENT_IDS = 500;
 

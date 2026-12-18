@@ -141,7 +141,8 @@ public class CustomerController {
     public ResponseEntity<Map<String, Object>> ordersOfTable(@Parameter(hidden = true)
                                                              @RequestAttribute(GuestPrincipal.REQUEST_ATTR) GuestPrincipal guest,
                                                              @PathVariable String tableId) {
-        Map<String, Object> data = orderService.ordersOfTable(guest, Ids.require(tableId, "tableId"));
+        Ids.require(tableId, "tableId");
+        Map<String, Object> data = orderService.ordersOfSession(guest);
         return data == null ? ApiResponse.ok(null, "No order found")
                 : ApiResponse.ok(data, "Order items fetched successfully");
     }

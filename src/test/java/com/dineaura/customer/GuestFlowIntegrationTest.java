@@ -5,10 +5,15 @@ import com.dineaura.branch.Branch;
 import com.dineaura.menu.BranchMenuItem;
 import com.dineaura.menu.Category;
 import com.dineaura.menu.DefaultMenuItem;
+import com.dineaura.order.Order;
+import com.dineaura.restaurant.BankAccount;
 import com.dineaura.restaurant.Restaurant;
 import com.dineaura.restaurant.RestaurantStatus;
 import com.dineaura.room.Room;
+import com.dineaura.security.JwtService;
 import com.dineaura.table.Table;
+import com.dineaura.user.Role;
+import com.dineaura.user.User;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.bson.Document;
@@ -223,6 +228,153 @@ class GuestFlowIntegrationTest {
                 List.of(Map.of("orderItemId", orderItem, "quantity", 0, "updatedBy", "An")))), 400, "NOT_ALLOW_UPDATE");
     }
 
+    /** BR2-23, BR4-30: giu phien, gio, don va trang thai mon; ban cu trong, don mang ban moi. */
+    @Test
+    void staffMovesAGuestSessionWithItsOrdersToAnotherTable() throws Exception {
+        Table target = anotherTable(branch, room, "B2");
+        String staff = staffToken(Role.STAFF, branch);
+        JsonNode first = ok(enter(table, "An"), 201);
+        String an = first.path("guestToken").asText();
+        String sessionId = first.path("session").path("_id").asText();
+        String orderId = ok(send("POST", ordersPath(), an, order("An")), 200).path("_id").asText();
+        setItemStatus(orderId, "cooking");
+        ok(send("POST", "/api/customer/cart/items", an, Map.of("menuItemId", itemId, "quantity", 3)), 200);
+        // Khach quet QR ban moi truoc khi nhan vien chuyen: phien trong do duoc dong.
+        String early = ok(enter(target, "Bình"), 201).path("guestToken").asText();
+
+        JsonNode moved = ok(transfer(staff, table, sessionId, target), 200);
+        assertThat(moved.path("tableId").asText()).isEqualTo(target.getId());
+        assertThat(moved.path("tableName").asText()).isEqualTo("B2");
+
+        assertThat(openSessions(table)).isZero();
+        assertThat(openSessions(target)).isEqualTo(1);
+        assertThat(mongo.findById(table.getId(), Table.class).getIsAvailable()).isTrue();
+        assertThat(mongo.findById(target.getId(), Table.class).getIsAvailable()).isFalse();
+        Order order = mongo.findById(orderId, Order.class);
+        assertThat(order.getTableId()).isEqualTo(target.getId());
+        assertThat(order.getGuestSessionId()).isEqualTo(sessionId);
+        assertThat(mongo.getCollection("orders").find(new Document("_id", new ObjectId(orderId))).first().get("tableId"))
+                .isEqualTo(new ObjectId(target.getId()));
+
+        JsonNode cart = ok(send("GET", "/api/customer/cart", an, null), 200);
+        assertThat(cart.path("tableId").asText()).isEqualTo(target.getId());
+        assertThat(cart.path("totalQuantity").asInt()).isEqualTo(3);
+        for (Table asked : List.of(table, target)) {
+            JsonNode orders = ok(send("GET", "/api/customer/orders/" + asked.getId(), an, null), 200).path("order");
+            assertThat(orders).hasSize(1);
+            assertThat(orders.get(0).path("orderItems").get(0).path("status").asText()).isEqualTo("cooking");
+        }
+        ok(send("POST", ordersPath(), an, order("An")), 200);
+
+        assertError(send("GET", "/api/customer/cart", early, null), 401, "TOKEN_EXPIRED");
+        assertThat(ok(enter(target, "Bình"), 201).path("session").path("_id").asText()).isEqualTo(sessionId);
+        assertThat(ok(enter(table, "Khách mới"), 201).path("session").path("_id").asText()).isNotEqualTo(sessionId);
+        assertThat(mongo.getCollection("audit_logs").countDocuments(new Document("action", "TABLE_SESSION_MOVED")
+                .append("branchId", new ObjectId(branch.getId())))
+                + mongo.getCollection("audit_logs").countDocuments(new Document("action", "TABLE_SESSION_MOVED")
+                .append("branchId", branch.getId()))).isEqualTo(1);
+    }
+
+    /** BR2-23: tu choi thi khong doi gi. */
+    @Test
+    void transferIsRefusedWithoutChangingAnything() throws Exception {
+        Table target = anotherTable(branch, room, "B2");
+        Branch otherBranch = new Branch();
+        otherBranch.setName("Other");
+        otherBranch.setRestaurantId(restaurant.getId());
+        mongo.insert(otherBranch);
+        Room otherRoom = new Room();
+        otherRoom.setName("Other room");
+        otherRoom.setRestaurantId(restaurant.getId());
+        otherRoom.setBranchId(otherBranch.getId());
+        mongo.insert(otherRoom);
+        Table elsewhere = anotherTable(otherBranch, otherRoom, "C1");
+        String staff = staffToken(Role.STAFF, branch);
+        String owner = staffToken(Role.OWNER, branch);
+        JsonNode first = ok(enter(table, "An"), 201);
+        String sessionId = first.path("session").path("_id").asText();
+        String orderId = ok(send("POST", ordersPath(), first.path("guestToken").asText(), order("An")), 200)
+                .path("_id").asText();
+        String busy = ok(enter(target, "Bình"), 201).path("guestToken").asText();
+        String busyOrder = ok(send("POST", ordersPath(), busy, order("Bình")), 200).path("_id").asText();
+
+        assertError(transfer(staff, table, sessionId, target), 409, "TARGET_TABLE_OCCUPIED");
+        setItemStatus(busyOrder, "cancelled");
+        assertError(transfer(staff, target, sessionId, table), 409, "SESSION_NOT_OPEN");
+        assertError(transfer(staff, table, sessionId, table), 400, "SAME_TABLE");
+        assertThat(transfer(staff, table, sessionId, elsewhere).statusCode()).isEqualTo(404);
+        assertError(transfer(owner, table, sessionId, elsewhere), 409, "TABLE_BRANCH_MISMATCH");
+        assertThat(transfer(staffToken(Role.KDS, branch), table, sessionId, target).statusCode()).isEqualTo(403);
+        assertThat(transfer(staffToken(Role.STAFF, otherBranch), table, sessionId, target).statusCode()).isEqualTo(404);
+        switchField(Table.class, target.getId(), "isActive", false);
+        assertError(transfer(staff, table, sessionId, target), 409, "TABLE_INACTIVE");
+        switchField(Table.class, target.getId(), "isActive", true);
+        mongo.getCollection("payments").insertOne(new Document("restaurantId", new ObjectId(restaurant.getId()))
+                .append("sessionId", new ObjectId(sessionId)).append("paymentSuccess", true));
+        assertError(transfer(staff, table, sessionId, target), 409, "SESSION_ALREADY_PAID");
+
+        assertThat(mongo.findById(sessionId, GuestSession.class).getTableId()).isEqualTo(table.getId());
+        assertThat(mongo.findById(orderId, Order.class).getTableId()).isEqualTo(table.getId());
+        assertThat(openSessions(target)).isEqualTo(1);
+        ok(send("GET", "/api/customer/cart", busy, null), 200);
+    }
+
+    /** BR2-23: hai nhan vien cung chuyen mot phien sang hai ban khac nhau. */
+    @Test
+    void onlyOneOfTwoStaffMovesTheSameSession() throws Exception {
+        Table second = anotherTable(branch, room, "B2");
+        Table third = anotherTable(branch, room, "B3");
+        String staff = staffToken(Role.STAFF, branch);
+        JsonNode first = ok(enter(table, "An"), 201);
+        String sessionId = first.path("session").path("_id").asText();
+        String orderId = ok(send("POST", ordersPath(), first.path("guestToken").asText(), order("An")), 200)
+                .path("_id").asText();
+
+        var toSecond = HTTP.sendAsync(transferRequest(staff, table, sessionId, second), HttpResponse.BodyHandlers.ofString());
+        var toThird = HTTP.sendAsync(transferRequest(staff, table, sessionId, third), HttpResponse.BodyHandlers.ofString());
+        assertThat(List.of(toSecond.join().statusCode(), toThird.join().statusCode()))
+                .containsExactlyInAnyOrder(200, 409);
+
+        String current = mongo.findById(sessionId, GuestSession.class).getTableId();
+        assertThat(current).isIn(second.getId(), third.getId());
+        assertThat(mongo.findById(orderId, Order.class).getTableId()).isEqualTo(current);
+        for (Table each : List.of(table, second, third)) {
+            assertThat(openSessions(each)).isEqualTo(each.getId().equals(current) ? 1 : 0);
+            assertThat(mongo.findById(each.getId(), Table.class).getIsAvailable()).isEqualTo(!each.getId().equals(current));
+        }
+    }
+
+    /** BR3-36, AC3-14: QR tao o ban cu, xac nhan sau khi chuyen thi ban moi duoc tra ve trong. */
+    @Test
+    void paymentAfterATransferFreesTheNewTable() throws Exception {
+        BankAccount bank = new BankAccount();
+        bank.setBankPin("970436");
+        bank.setAccountNumber("123456789");
+        bank.setAccountName("NHA HANG");
+        switchField(Restaurant.class, restaurant.getId(), "defaultBankAccount", bank);
+        Table target = anotherTable(branch, room, "B2");
+        String staff = staffToken(Role.STAFF, branch);
+        JsonNode first = ok(enter(table, "An"), 201);
+        String an = first.path("guestToken").asText();
+        String sessionId = first.path("session").path("_id").asText();
+        String orderId = ok(send("POST", ordersPath(), an, order("An")), 200).path("_id").asText();
+        setItemStatus(orderId, "served");
+        JsonNode payment = ok(send("POST", "/api/customer/payment/pay-online", an, Map.of("restaurantId",
+                restaurant.getId(), "branchId", branch.getId(), "tableId", table.getId())), 200).path("payment");
+
+        ok(transfer(staff, table, sessionId, target), 200);
+        // Khach khac ngoi vao ban cu: thanh toan cua phien da chuyen khong duoc dong phien nay.
+        String newcomer = ok(enter(table, "Khách mới"), 201).path("guestToken").asText();
+        JsonNode paid = ok(send("POST", "/api/payments/" + payment.path("id").asText() + "/confirm", staff,
+                Map.of("amount", payment.path("amount").asLong(), "bankReference", "REF1")), 200);
+
+        assertThat(paid.path("invoice").path("tableId").asText()).isEqualTo(target.getId());
+        assertThat(openSessions(target)).isZero();
+        assertThat(mongo.findById(target.getId(), Table.class).getIsAvailable()).isTrue();
+        assertThat(openSessions(table)).isEqualTo(1);
+        ok(send("GET", "/api/customer/cart", newcomer, null), 200);
+    }
+
     /** BR6-1: khong token hoac token sai thi bi tu choi ket noi, khong vao phong nao; token dung thi vao duoc. */
     @Test
     void socketIoAcceptsOnlyValidTokens() throws Exception {
@@ -260,6 +412,49 @@ class GuestFlowIntegrationTest {
 
     private HttpResponse<String> enter(Table target, String name) throws Exception {
         return send("POST", authPath(target), null, Map.of("name", name));
+    }
+
+    private Table anotherTable(Branch inBranch, Room inRoom, String name) {
+        Table other = new Table();
+        other.setName(name);
+        other.setCapacity(4);
+        other.setRestaurantId(restaurant.getId());
+        other.setBranchId(inBranch.getId());
+        other.setRoomId(inRoom.getId());
+        return mongo.insert(other);
+    }
+
+    private String staffToken(Role role, Branch inBranch) {
+        if (role == Role.OWNER) {
+            // OWNER can goi con han (BR1-21).
+            ObjectId plan = new ObjectId();
+            mongo.getCollection("subscriptions").insertOne(new Document("_id", plan).append("allowedRightKeys", List.of("manage_table")));
+            switchField(Restaurant.class, restaurant.getId(), "subscriptionId", plan.toHexString());
+            switchField(Restaurant.class, restaurant.getId(), "subscriptionExpireTime", Instant.now().plusSeconds(3600));
+        }
+        User user = new User();
+        user.setName(role.name());
+        user.setEmail(new ObjectId().toHexString() + "@example.test");
+        user.setRole(role);
+        user.setRestaurantId(restaurant.getId());
+        if (role != Role.OWNER) user.setBranchId(inBranch.getId());
+        mongo.insert(user);
+        if (role == Role.OWNER) switchField(Restaurant.class, restaurant.getId(), "ownerId", user.getId());
+        return app.getBean(JwtService.class).accessToken(user);
+    }
+
+    private static HttpRequest transferRequest(String token, Table from, String sessionId, Table to) throws Exception {
+        return request("PUT", "/api/tables/transfer-session", token, Map.of("tableId", from.getId(),
+                "guestSessionId", sessionId, "targetTableId", to.getId()));
+    }
+
+    private static HttpResponse<String> transfer(String token, Table from, String sessionId, Table to) throws Exception {
+        return HTTP.send(transferRequest(token, from, sessionId, to), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static void setItemStatus(String orderId, String status) {
+        mongo.getCollection("orderitems").updateMany(new Document("orderId", new ObjectId(orderId)),
+                new Document("$set", new Document("status", status)));
     }
 
     private static long openSessions(Table target) {

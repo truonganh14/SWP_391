@@ -161,3 +161,14 @@ test("calls exact WF5 endpoints and request payloads for invoice, cash, qr, and 
     { path: "/api/payments/pay-9/confirm", token: "tok", method: "POST", body: { amount: 185000, bankReference: "FT12345" } },
   ]);
 });
+
+test("treats a session without orders as an empty invoice but keeps other errors (BR2-22)", async () => {
+  const failing = (errorCode) => async () => ({ ok: false, json: async () => ({ message: errorCode, errorCode }) });
+  const empty = await loadModule(failing("NO_ACTIVE_BILL"));
+  const view = await empty.tableSessionPaymentService.invoice("tok", "sess-1");
+  assert.equal(view.invoice, null);
+  assert.equal(view.payment, null);
+  assert.equal(empty.buildTableOrderSummary([], "table-1", view).activeItemCount, 0);
+  const broken = await loadModule(failing("SESSION_NOT_FOUND"));
+  await assert.rejects(broken.tableSessionPaymentService.invoice("tok", "sess-1"), /SESSION_NOT_FOUND/);
+});
