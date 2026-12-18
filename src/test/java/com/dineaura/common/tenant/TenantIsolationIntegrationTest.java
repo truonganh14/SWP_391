@@ -37,6 +37,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -313,6 +314,9 @@ class TenantIsolationIntegrationTest {
     private static Restaurant restaurant(User owner) {
         Restaurant restaurant = new Restaurant();
         restaurant.setOwnerId(owner.getId());
+        // BR1-21: OWNER va MANAGER chi goi duoc API quan ly khi nha hang co goi con han.
+        restaurant.setSubscriptionId(new ObjectId().toHexString());
+        restaurant.setSubscriptionExpireTime(Instant.now().plus(Duration.ofDays(5)));
         return mongo.save(restaurant);
     }
 

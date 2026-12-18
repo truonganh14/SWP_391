@@ -343,6 +343,9 @@ class BranchBankAccountIntegrationTest {
         restaurant.setOwnerId(owner.getId());
         restaurant.setName("Restaurant " + new ObjectId());
         restaurant.setSlug("rest-" + new ObjectId());
+        // BR1-21: OWNER va MANAGER chi goi duoc API quan ly khi nha hang co goi con han.
+        restaurant.setSubscriptionId(new ObjectId().toHexString());
+        restaurant.setSubscriptionExpireTime(Instant.now().plus(Duration.ofDays(5)));
         mongo.insert(restaurant);
         owner.setRestaurantId(restaurant.getId());
         mongo.save(owner);

@@ -37,6 +37,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.HexFormat;
 import java.util.concurrent.TimeUnit;
 
@@ -105,9 +106,9 @@ class RestaurantIntegrationTest {
     void savesBankAccountForOwnerWithoutExposingCredentialsOrChangingOtherTenants() throws Exception {
         String owner = jwt.accessToken(user(Role.OWNER));
         String other = jwt.accessToken(user(Role.OWNER));
-        JsonNode before = success(send("POST", PROFILE, owner, "{\"name\":\"Bank API owner\"}"), 201);
+        JsonNode before = restaurantWithTrial(owner, "Bank API owner");
         String ownerId = before.path("id").asText();
-        String otherId = success(send("POST", PROFILE, other, "{\"name\":\"Other bank API owner\"}"), 201).path("id").asText();
+        String otherId = restaurantWithTrial(other, "Other bank API owner").path("id").asText();
         assertThat(success(send("GET", BANK, owner, null), 200).isNull()).isTrue();
         String secret = "synthetic-casso-token-" + new ObjectId();
         String number = "001234567890";
@@ -182,7 +183,7 @@ class RestaurantIntegrationTest {
         error(send("GET", BANK, owner, null), 404, "RESTAURANT_NOT_FOUND");
         String valid = "{\"bankName\":\"Sample Bank\",\"accountName\":\"NGUYEN VAN A\",\"accountNumber\":\"01234567\"}";
         error(send("PUT", BANK, owner, valid), 404, "RESTAURANT_NOT_FOUND");
-        String id = success(send("POST", PROFILE, owner, "{\"name\":\"Bank validation owner\"}"), 201).path("id").asText();
+        String id = restaurantWithTrial(owner, "Bank validation owner").path("id").asText();
         for (String method : List.of("GET", "PUT")) {
             String body = method.equals("GET") ? null : valid;
             error(send(method, BANK, null, body), 401, "NOT_LOGGED_IN");
@@ -200,8 +201,8 @@ class RestaurantIntegrationTest {
         assertThat(mongo.findById(id, Restaurant.class).getDefaultBankAccount()).isNull();
 
         // Cross-tenant link mismatch must be rejected with 403 on both GET and PUT.
-        String foreignId = success(send("POST", PROFILE, jwt.accessToken(user(Role.OWNER)),
-                "{\"name\":\"Bank foreign tenant\"}"), 201).path("id").asText();
+        String foreignId = restaurantWithTrial(jwt.accessToken(user(Role.OWNER)), "Bank foreign tenant")
+                .path("id").asText();
         mongo.updateFirst(query(where("id").is(ownerUser.getId())),
                 Update.update("restaurantId", foreignId), User.class);
         error(send("GET", BANK, owner, null), 403, "FORBIDDEN");
@@ -629,6 +630,12 @@ class RestaurantIntegrationTest {
         error(send("POST", path, owner, "{\"bankPin\":\"970\",\"accountNumber\":\"00123456\"}"),
                 400, "VALIDATION_ERROR");
         error(send("POST", path, owner, valid), 404, "RESTAURANT_NOT_FOUND");
+    }
+
+    /** BR1-21: chu nha hang phai co goi (o day la goi dung thu) moi goi duoc API quan ly. */
+    private static JsonNode restaurantWithTrial(String ownerToken, String name) throws Exception {
+        success(send("POST", PROFILE, ownerToken, JSON.writeValueAsString(Map.of("name", name))), 201);
+        return success(send("POST", TRIAL, ownerToken, null), 200);
     }
 
     private static User user(Role role) {
