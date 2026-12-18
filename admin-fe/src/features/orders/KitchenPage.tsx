@@ -4,6 +4,7 @@
 // Nut "Bat dau nau" / "Nau xong" -> orderService.moveStatus
 //   -> PUT /api/branches/{branchId}/kitchen/items/{itemId}/status  (KitchenController -> KitchenService.moveStatus)
 import { useCallback, useEffect, useState } from "react";
+import { Layers, PackageX } from "lucide-react";
 import { Link } from "react-router-dom";
 import type { AdminSession } from "@/shared/auth";
 import { BranchPicker, useWorkingBranch } from "./components/BranchPicker";
@@ -90,12 +91,13 @@ export default function KitchenPage({ session }: { session: AdminSession }) {
           <p>Món đã được nhân viên duyệt. Món đặt trước nằm trên.</p>
         </div>
         <div className="orders-filters">
-          <Link to={"/inventory?tab=wastes&branch=" + branchId}>Ghi hủy hàng</Link>
           <BranchPicker branchId={branchId} branches={branches} onChange={setBranchId} />
-          <label className="orders-check">
-            <input type="checkbox" checked={grouped} onChange={(e) => setGrouped(e.target.checked)} />
-            Gom món giống nhau
-          </label>
+          <button type="button" className="button kitchen-tool" aria-pressed={grouped} onClick={() => setGrouped(!grouped)}>
+            <Layers size={16} aria-hidden="true" /> Gom món giống nhau
+          </button>
+          <Link className="button kitchen-tool" to={"/inventory?tab=wastes&branch=" + branchId}>
+            <PackageX size={16} aria-hidden="true" /> Ghi hủy hàng
+          </Link>
         </div>
       </header>
       {error && <p className="orders-error" role="alert">{error}</p>}
