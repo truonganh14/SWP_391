@@ -10,7 +10,7 @@ Trong `admin-fe`, Owner mở **Cấu Hình Thanh Toán** (`/payment-settings`) �
 
 Manager và Staff mở **Thanh Toán** (`/payments`) để thu tiền trong phạm vi chi nhánh được gán. Manager xem được doanh thu trong phạm vi đó. Owner mở **Gói Dịch Vụ** (`/subscriptions`) để xem gói, thời hạn và số suất chi nhánh đã dùng. Admin hệ thống quản lý danh mục gói.
 
-Owner đủ điều kiện có thể bấm **Kích hoạt dùng thử** tại **Gói Dịch Vụ**. Trial bắt đầu khi bấm kích hoạt và hết hạn sau 10 ngày, mỗi nhà hàng chỉ dùng được một lần.
+Nhà hàng mới chưa có gói: Owner phải chọn gói tại **Gói Dịch Vụ** (mua VietQR hoặc tự bấm **Kích hoạt dùng thử**, một lần, 10 ngày) mới dùng được các chức năng quản lý.
 
 Nhà hàng chưa mua gói trả phí có thể xem các gói đang bán cùng giá theo kỳ, hạn mức chi nhánh và tính năng. Khi đã có gói trả phí, **Gói Dịch Vụ** hiển thị gói hiện tại, thời hạn và mục **Các gói khác** để tham khảo.
 

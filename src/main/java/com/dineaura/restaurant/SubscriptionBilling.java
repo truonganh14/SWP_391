@@ -6,7 +6,6 @@ import com.dineaura.plan.Plan;
 import com.dineaura.plan.PlanService;
 import lombok.RequiredArgsConstructor;
 import org.bson.types.ObjectId;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.mongodb.core.FindAndModifyOptions;
@@ -30,15 +29,8 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 public class SubscriptionBilling {
     private final MongoTemplate mongo;
     private final PlanService plans;
+    private final PlatformBillingConfig platform;
 
-    @Value("${PLATFORM_BILLING_BANK_BIN:}")
-    private String bankBin;
-    @Value("${PLATFORM_BILLING_ACCOUNT_NUMBER:}")
-    private String accountNumber;
-    @Value("${PLATFORM_BILLING_ACCOUNT_NAME:}")
-    private String accountName;
-    @Value("${PLATFORM_BILLING_CASSO_SECRET:}")
-    private String secret;
 
     public record Pending(String code, String planId, String planName, int months, long amount, Instant createdAt,
                           String bankBin, String accountNumber, String accountName) {}
@@ -56,8 +48,9 @@ public class SubscriptionBilling {
         if (!restaurant.active()) throw ApiException.forbidden("Nhà hàng đang bị khóa.");
         var pending = restaurant.getSubscriptionCheckout();
         if (pending != null) return existing(pending, planId, months);
-        if (!bankBin.matches("[0-9]{6}") || !accountNumber.matches("[0-9]{6,20}") || accountName.isBlank() || secret.isBlank()) {
-            throw ApiException.conflict("BILLING_NOT_CONFIGURED", "Nền tảng chưa cấu hình thanh toán gói dịch vụ.");
+        var account = platform.effective();
+        if (!account.configured()) {
+            throw ApiException.conflict("BILLING_NOT_CONFIGURED", "Nền tảng chưa cấu hình tài khoản nhận tiền. Vui lòng liên hệ quản trị viên.");
         }
         String current = restaurant.getSubscriptionId();
         boolean renewal = planId.equals(current);
@@ -78,7 +71,7 @@ public class SubscriptionBilling {
             throw ApiException.conflict("PLAN_BRANCH_LIMIT", "Số chi nhánh hiện tại vượt hạn mức của gói.");
         }
         var order = new Pending("SUB" + new ObjectId().toHexString().toUpperCase(Locale.ROOT),
-                planId, plan.getName(), months, amount, Instant.now(), bankBin, accountNumber, accountName);
+                planId, plan.getName(), months, amount, Instant.now(), account.bankBin(), account.accountNumber(), account.accountName());
         var filter = query(where("id").is(restaurant.getId()).and("ownerId").is(restaurant.getOwnerId())
                 .and("status").is("active").and("subscriptionId").is(current).and("subscriptionCheckout").isNull());
         var updated = mongo.findAndModify(filter, Update.update("subscriptionCheckout", order).currentDate("updatedAt"),
@@ -118,6 +111,25 @@ public class SubscriptionBilling {
         }
         if (wasPaid(code, gatewayId)) return true;
         throw ApiException.conflict("SUBSCRIPTION_PAYMENT_DUPLICATE", "Giao dịch đã được xử lý cho yêu cầu khác.");
+    }
+
+    /** ADMIN xac nhan thu cong da nhan tien (khi chua dung Casso). gatewayId am = giao dich thu cong, khong trung Casso. */
+    boolean confirmManual(String code) {
+        var restaurant = mongo.findOne(query(where("subscriptionCheckout.code").is(code)), Restaurant.class);
+        if (restaurant == null) return false;
+        Pending pending = restaurant.getSubscriptionCheckout();
+        long gatewayId = -(System.currentTimeMillis() * 1000 + java.util.concurrent.ThreadLocalRandom.current().nextInt(1000));
+        return confirm(code, gatewayId, pending.amount(), pending.accountNumber());
+    }
+
+    /** ADMIN huy yeu cau chuyen khoan dang cho (khach khong chuyen / sai). Chu nha hang co the tao yeu cau moi. */
+    boolean cancelPending(String code) {
+        return mongo.updateFirst(query(where("subscriptionCheckout.code").is(code)),
+                new Update().unset("subscriptionCheckout").currentDate("updatedAt"), Restaurant.class).getModifiedCount() == 1;
+    }
+
+    List<Restaurant> pendingCheckouts() {
+        return mongo.find(query(where("subscriptionCheckout").ne(null)).with(Sort.by("subscriptionCheckout.createdAt")), Restaurant.class);
     }
 
     private boolean wasPaid(String code, long gatewayId) {

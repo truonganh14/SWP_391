@@ -78,9 +78,9 @@ public class AuthService {
         return UserResponse.from(user);
     }
 
-    public UserResponse verifyEmail(String rawEmail, String code) {
+    public UserResponse verifyEmail(String rawEmail, String code, String captchaId, String captchaAnswer) {
         String email = normalize(rawEmail);
-        otp.verifyAndConsume(email, OtpPurpose.VERIFY_EMAIL, code);
+        otp.verifyAndConsume(email, OtpPurpose.VERIFY_EMAIL, code, captchaId, captchaAnswer);
         User user = mongo.findAndModify(query(where("email").is(email)),
                 Update.update("isVerified", true).currentDate("updatedAt"),
                 FindAndModifyOptions.options().returnNew(true), User.class);
@@ -143,9 +143,9 @@ public class AuthService {
     }
 
     /** Dat lai mat khau bang OTP: mo khoa tam, danh dau da xac thuc email, dang xuat moi phien cu. */
-    public void resetPassword(String rawEmail, String code, String newPassword) {
+    public void resetPassword(String rawEmail, String code, String newPassword, String captchaId, String captchaAnswer) {
         String email = normalize(rawEmail);
-        otp.verifyAndConsume(email, OtpPurpose.RESET_PASSWORD, code);
+        otp.verifyAndConsume(email, OtpPurpose.RESET_PASSWORD, code, captchaId, captchaAnswer);
         User user = users.findByEmailIgnoreCase(email)
                 .orElseThrow(() -> ApiException.badRequest("INVALID_OTP", "Ma OTP khong dung."));
         requireActive(user);

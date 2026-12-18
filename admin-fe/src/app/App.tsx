@@ -19,6 +19,8 @@ import AdminDashboardPage from "@/features/admin/AdminDashboardPage";
 import AdminRestaurantsPage from "@/features/admin/AdminRestaurantsPage";
 import AdminUsersPage from "@/features/admin/AdminUsersPage";
 import AdminPlansPage from "@/features/admin/AdminPlansPage";
+import AdminTransactionsPage from "@/features/admin/AdminTransactionsPage";
+import AdminBillingPage from "@/features/admin/AdminBillingPage";
 import CreateRestaurantPage from "@/features/restaurant/CreateRestaurantPage";
 import BranchManagementPage from "@/features/branches/BranchManagementPage";
 import BranchMenuPage from "@/features/menu/BranchMenuPage";
@@ -287,6 +289,10 @@ export default function App() {
     if (!token || !restaurant) return null;
     if (restaurant.status === "inactive") return <p className="plan-notice danger" role="alert"><AlertTriangle size={17} />
       Nhà hàng đang bị khoá. Liên hệ quản trị viên DineAura để mở lại.</p>;
+    if (!restaurant.subscriptionId && (session?.profile.role === "OWNER" || session?.profile.role === "MANAGER")) {
+      return <p className="plan-notice danger" role="alert"><AlertTriangle size={17} />
+        Nhà hàng chưa có gói dịch vụ. Hãy vào mục Gói dịch vụ để mua gói hoặc kích hoạt gói dùng thử trước khi sử dụng các chức năng quản lý.</p>;
+    }
     if (!restaurant.subscriptionExpireTime) return null;
     const daysLeft = Math.ceil((Date.parse(restaurant.subscriptionExpireTime) - Date.now()) / 86_400_000);
     if (daysLeft <= 0) return <p className="plan-notice danger" role="alert"><AlertTriangle size={17} />
@@ -556,6 +562,10 @@ export default function App() {
             <AdminRestaurantsPage token={t} onExpired={expired} onNotice={setNotice} />)} />
           <Route path="/admin/users" element={adminOnly((t) =>
             <AdminUsersPage token={t} currentUserId={session!.profile.id} onExpired={expired} onNotice={setNotice} />)} />
+          <Route path="/admin/transactions" element={adminOnly((t) =>
+            <AdminTransactionsPage token={t} onExpired={expired} onNotice={setNotice} />)} />
+          <Route path="/admin/billing" element={adminOnly((t) =>
+            <AdminBillingPage token={t} onExpired={expired} onNotice={setNotice} />)} />
           <Route path="/admin/plans" element={adminOnly((t) => <AdminPlansPage token={t} onExpired={expired} onNotice={setNotice} />)} />
           <Route path="/change-password" element={changePassword()} />
           <Route path="/dashboard" element={ownerDashboard(false)} />

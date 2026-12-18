@@ -34,8 +34,9 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 public class AdminRestaurantService {
     private final MongoTemplate mongo;
 
-    /** planState: active (goi con han), expired, none (chua co goi). */
-    public PageResult<Map<String, Object>> list(String q, String status, String planState, Integer page, Integer limit) {
+    /** planState: active (goi con han), expiring (con han nhung het trong 7 ngay), expired, none (chua co goi). planId: loc theo goi. */
+    public PageResult<Map<String, Object>> list(String q, String status, String planState, String planId,
+                                                Integer page, Integer limit) {
         int p = PageResult.safePage(page);
         int l = Math.min(PageResult.safeLimit(limit), 100);
         Criteria c = new Criteria();
@@ -46,8 +47,15 @@ public class AdminRestaurantService {
         if (status != null && !status.isBlank()) c = c.and("status").is(parseStatus(status));
         Instant now = Instant.now();
         if ("active".equals(planState)) c = c.and("subscriptionExpireTime").gt(now);
+        else if ("expiring".equals(planState)) {
+            c = c.and("subscriptionExpireTime").gt(now).lte(now.plus(java.time.Duration.ofDays(7)));
+        }
         else if ("expired".equals(planState)) c = c.and("subscriptionExpireTime").lte(now);
         else if ("none".equals(planState)) c = c.and("subscriptionExpireTime").isNull();
+        if (planId != null && !planId.isBlank()) {
+            if (!ObjectId.isValid(planId)) throw ApiException.badRequest("INVALID_PLAN", "Ma goi khong hop le.");
+            c = c.and("subscriptionId").is(new ObjectId(planId));
+        }
 
         Query query = query(c);
         long total = mongo.count(query, Restaurant.class);

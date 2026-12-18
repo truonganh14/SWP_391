@@ -30,13 +30,15 @@ public final class AuthRequests {
     }
 
     public record VerifyEmail(@NotBlank @Email String email,
-                              @NotBlank @Pattern(regexp = OTP_RULE, message = "gom 6 chu so") String otp) {
+                              @NotBlank @Pattern(regexp = OTP_RULE, message = "gom 6 chu so") String otp,
+                              @Size(max = 64) String captchaId, @Size(max = 16) String captchaAnswer) {
     }
 
     public record ResetPassword(@NotBlank @Email String email,
                                 @NotBlank @Pattern(regexp = OTP_RULE, message = "gom 6 chu so") String otp,
                                 @NotBlank @Pattern(regexp = PASSWORD_RULE, message = PASSWORD_MESSAGE)
-                                String newPassword) {
+                                String newPassword,
+                                @Size(max = 64) String captchaId, @Size(max = 16) String captchaAnswer) {
     }
 
     public record ChangePassword(@NotBlank String currentPassword,
