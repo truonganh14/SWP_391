@@ -23,7 +23,7 @@ export default function OrdersPage() {
   const location = useLocation();
   const routeSession = useCustomerSession();
   useSyncHomeSession(routeSession);
-  const { session, orders, cart, guest, restaurant } = useHomeFeature();
+  const { session, orders, cart, guest, restaurant, menu } = useHomeFeature();
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [deletingOrderItemId, setDeletingOrderItemId] = useState<string | null>(null);
   const [payingMethod, setPayingMethod] = useState<"online" | "cash" | null>(null);
@@ -83,6 +83,7 @@ export default function OrdersPage() {
     setBusy(busyId);
     try {
       await action();
+      menu.refresh();
       await orders.loadOrders();
       toast.success(t(successKey));
       return true;

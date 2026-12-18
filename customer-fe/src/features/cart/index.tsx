@@ -16,7 +16,7 @@ export default function CartPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const navigateTab = useHomeNavigation();
-  const { session, cart, orders, guest } = useHomeFeature();
+  const { session, cart, orders, guest, menu } = useHomeFeature();
   const { placingOrder, placeOrder } = usePlaceOrder({
     restaurantId: session.restaurantId,
     branchId: session.branchId,
@@ -24,6 +24,7 @@ export default function CartPage() {
     createdBy: guest.session?.name || "Guest",
     cart: cart.cart,
     onOrderPlaced: async () => {
+      menu.refresh();
       await cart.syncCart();
       await orders.loadOrders();
       navigate({ pathname: URL.Orders, search: location.search });

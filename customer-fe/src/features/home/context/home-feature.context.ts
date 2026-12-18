@@ -15,6 +15,7 @@ export interface CustomerSession {
 }
 
 export interface MenuState {
+  refresh: () => void;
   items: MenuItem[];
   loading: boolean;
   filterLoading: boolean;
