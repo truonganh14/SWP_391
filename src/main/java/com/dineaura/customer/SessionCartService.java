@@ -35,7 +35,10 @@ public class SessionCartService {
 
     public Map<String, Object> get(GuestPrincipal guest) {
         GuestSession session = currentSession(guest);
-        return view(cartRepository.findById(session.getId()).orElseGet(() -> empty(session.getId())));
+        Map<String, Object> cart = view(cartRepository.findById(session.getId()).orElseGet(() -> empty(session.getId())));
+        // May khach lo su kien chuyen ban thi biet ban hien tai tu day (BR4-30).
+        cart.put("tableId", session.getTableId());
+        return cart;
     }
 
     /** Cong them quantity cho mon (them moi neu chua co). */

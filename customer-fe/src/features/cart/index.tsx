@@ -20,7 +20,6 @@ export default function CartPage() {
   const { placingOrder, placeOrder } = usePlaceOrder({
     restaurantId: session.restaurantId,
     branchId: session.branchId,
-    tableId: session.tableId,
     createdBy: guest.session?.name || "Guest",
     cart: cart.cart,
     onOrderPlaced: async () => {

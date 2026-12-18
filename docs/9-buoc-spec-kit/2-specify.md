@@ -122,7 +122,7 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf1-auth/SPEC.md)
 - **AC2-3** (BR2-10): **Given** bàn trống, **When** hai khách quét QR cùng lúc, **Then** chỉ có một phiên bàn, một sự kiện `TABLE_STATUS_CHANGED` và bàn ở `UNAVAILABLE`; **When** khách đặt đơn đầu tiên, **Then** bàn chuyển `OCCUPIED`.
 
 <details>
-<summary>Toàn bộ 21 luật của WF2 Nhà hàng, bàn</summary>
+<summary>Toàn bộ 23 luật của WF2 Nhà hàng, bàn</summary>
 
 - **BR2-1 [U]:** THE hệ thống SHALL cho mỗi OWNER đúng **một** nhà hàng.
 - **BR2-2 [X]:** IF tạo chi nhánh vượt số chi nhánh của gói, hoặc gói đã hết hạn, THEN THE hệ thống SHALL từ chối. Chi nhánh đang tắt hay đã xoá mềm **vẫn tính** vào hạn mức.
@@ -144,6 +144,8 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf1-auth/SPEC.md)
 - **BR2-18 [E]:** WHEN OWNER hoặc MANAGER cập nhật giờ phục vụ của chi nhánh thành công, THE hệ thống SHALL ghi nhật ký hoạt động thuộc chi nhánh đó, gồm người thực hiện và giờ trước/sau cho từng ngày đã thay đổi; nếu giờ không đổi thì SHALL NOT tạo nhật ký.
 - **BR2-19 [U]:** THE hệ thống SHALL từ chối tạo hoặc đổi tên khu vực nếu chi nhánh đã có khu vực trùng tên, không phân biệt chữ hoa/thường; kiểm tra SHALL áp dụng cho nhập thủ công, sửa tên và nhập file.
 - **BR2-21 [E]:** WHEN OWNER hoặc MANAGER thay đổi thành công thông tin chi nhánh, tài khoản ngân hàng riêng, nhân sự, phòng hoặc bàn, THE hệ thống SHALL ghi nhật ký hoạt động vào đúng chi nhánh, gồm người thực hiện và dữ liệu trước/sau đã thay đổi; thao tác không làm đổi dữ liệu SHALL NOT tạo nhật ký. Số tài khoản trong nhật ký SHALL được che, mã PIN và thông tin xác thực Casso SHALL NOT được ghi.
+- **BR2-22 [S]:** WHILE phiên khách đang mở mà không còn món nào khác `cancelled` (khách chưa gọi món hoặc đã đổi chỗ), THE hệ thống SHALL cho OWNER, MANAGER và STAFF của chi nhánh giải phóng bàn từ Sơ đồ bàn: đóng phiên, đưa bàn về `AVAILABLE` và phát sự kiện trạng thái bàn, kể cả khi bàn đang hiện `AVAILABLE`. Hệ thống SHALL NOT tự đóng phiên khi khách rời màn hình. Bàn còn món thì áp dụng BR2-7.
+- **BR2-23 [E]:** WHEN OWNER, MANAGER hoặc STAFF chuyển phiên khách đang mở từ bàn A sang bàn B cùng chi nhánh, THE hệ thống SHALL giữ nguyên phiên, giỏ, đơn, giá và trạng thái món; chuyển phiên và mọi đơn chưa thanh toán của phiên sang bàn B, đưa bàn A về trống, phát trạng thái hai bàn và ghi nhật ký. Bàn B có phiên mở nhưng không còn món nào khác `cancelled` thì phiên đó SHALL được đóng. IF bàn B còn món, THEN trả `TARGET_TABLE_OCCUPIED`; IF phiên không còn mở ở bàn A, THEN trả `SESSION_NOT_OPEN`; IF phiên đã thanh toán, THEN trả `SESSION_ALREADY_PAID`; IF bàn B, phòng hoặc chi nhánh đang tắt, hoặc bàn B thuộc chi nhánh khác, THEN từ chối. Không đổi dữ liệu nào khi từ chối. Hệ thống SHALL NOT gộp hay tách bàn.
 - **BR2-20 [U]:** THE chi nhánh SHALL lưu cấu hình `autoAssignNewMenuItems`, mặc định `false`; OWNER hoặc MANAGER SHALL có thể bật/tắt cấu hình này trên trang thực đơn chi nhánh và trạng thái SHALL được trả về khi tải chi nhánh.
 
 </details>
@@ -163,6 +165,8 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf1-auth/SPEC.md)
 - **AC2-10** (BR2-18): **Given** giờ phục vụ hiện tại của chi nhánh, **When** OWNER/MANAGER lưu khung giờ mới khác dữ liệu hiện tại, **Then** lịch sử hoạt động có bản ghi cấu hình với người thực hiện và giờ trước/sau của các ngày thay đổi; lưu lại cùng giờ không tạo bản ghi.
 - **AC2-11** (BR2-19): **Given** chi nhánh đã có khu vực, **When** người dùng tạo, đổi tên hoặc nhập khu vực có tên trùng (không phân biệt chữ hoa/thường), **Then** hệ thống từ chối thao tác và dữ liệu hiện có không bị thay đổi.
 - **AC2-13** (BR2-21): **Given** OWNER/MANAGER thay đổi thông tin nhân sự, phòng/bàn hoặc cài đặt chi nhánh, **When** thao tác lưu thành công, **Then** trang lịch sử hoạt động của chi nhánh tương ứng có mô tả và dữ liệu trước/sau; dữ liệu tài khoản ngân hàng nhạy cảm không xuất hiện đầy đủ.
+- **AC2-14** (BR2-22): **Given** khách đã vào bàn 1 nhưng chưa gọi món rồi chuyển sang bàn 2, **When** Staff bấm **Giải phóng bàn** ở bàn 1 và xác nhận, **Then** phiên bàn 1 đóng, bàn 1 về `AVAILABLE`, phiên bàn 2 không đổi; **When** bàn còn món chưa huỷ, **Then** không có nút và API trả `NOT_PAYMENT_YET`.
+- **AC2-15** (BR2-23): **Given** bàn 1 có đơn gồm món đang nấu, bàn 2 trống hoặc khách vừa quét QR chưa gọi món, **When** Staff bấm **Chuyển bàn**, chọn bàn 2 và xác nhận, **Then** bàn 1 trống, bàn 2 giữ đúng phiên, đơn, giá và trạng thái món; **When** hai người cùng chuyển một phiên, **Then** chỉ một người thành công; **When** bàn 2 còn món, **Then** nhận `TARGET_TABLE_OCCUPIED` và không có gì đổi.
 - **AC2-12** (BR2-20): **Given** chi nhánh mới hoặc hiện có, **When** tải chi nhánh hoặc đổi công tắc tự động thêm món mới, **Then** chi nhánh mới mặc định tắt và giá trị đã chọn được giữ nguyên sau khi tải lại trang.
 
 </details>
@@ -215,7 +219,7 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf2-restaurant/SPEC.md)
 - **AC3-9** (BR3-21): **Given** phiên đã thanh toán, **When** gửi lại cùng yêu cầu thanh toán, **Then** không có payment thứ hai.
 
 <details>
-<summary>Toàn bộ 35 luật của WF3 Thực đơn, thanh toán</summary>
+<summary>Toàn bộ 36 luật của WF3 Thực đơn, thanh toán</summary>
 
 - **BR3-1 [U]:** THE giá hiệu lực của món tại chi nhánh SHALL là giá riêng chi nhánh nếu có (> 0), ngược lại là giá gốc.
 - **BR3-2 [U]:** THE menu cho khách SHALL chỉ gồm món đang bật, không bị ẩn ở chi nhánh, thuộc danh mục đang bật.
@@ -252,6 +256,7 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf2-restaurant/SPEC.md)
 - **BR3-31 [U]:** THE màn Thanh Toán SHALL in được hoá đơn khổ **80 mm**, kể cả của phiên vừa đóng.
 - **BR3-32 [U]:** THE khoá Casso SHALL được lưu mã hoá AES-256 bằng `CASSO_MASTER_KEY` và không bao giờ trả về qua API.
 - **BR3-33 [U]:** THE báo cáo thống kê `/api/payments/analytics` và `/api/payments/analytics/cell-payments` SHALL áp dụng múi giờ nhà hàng, tách kỳ hiện tại / kỳ trước, chỉ tính payment thành công (loại trừ thanh toán gói subscription), và lọc phạm vi chi nhánh theo `TenantService` cho Manager.
+- **BR3-36 [U]:** THE hoá đơn, kết quả thanh toán và việc trả bàn SHALL theo bàn **hiện tại** của phiên. Chuyển bàn (BR2-23) SHALL NOT làm yêu cầu chuyển khoản đã tạo trước đó bị `BILL_CHANGED`; chỉ món, số tiền hoặc trạng thái món thay đổi mới tính là hoá đơn thay đổi.
 
 </details>
 
@@ -271,6 +276,7 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf2-restaurant/SPEC.md)
 - **AC3-11** (BR3-25): **Given** yêu cầu chuyển khoản 185.000đ, **When** nhân viên xác nhận 180.000đ, **Then** nhận `AMOUNT_MISMATCH` và phiên vẫn mở.
 - **AC3-12** (BR3-27): **Given** webhook Casso, **When** chữ ký bị sửa hoặc quá 10 phút, **Then** bị từ chối.
 - **AC3-13** (BR3-34): **Given** có chi nhánh đang bật và chi nhánh đang tắt cấu hình, **When** tạo mới một món gốc đang bán, **Then** món chỉ được tự gán theo giá gốc cho chi nhánh đang bật; bật cấu hình không tự thêm lại các món đã tạo trước đó.
+- **AC3-14** (BR3-36): **Given** khách đã tạo QR chuyển khoản ở bàn 1 rồi được chuyển sang bàn 2, **When** nhân viên xác nhận đúng số tiền, **Then** thanh toán thành công, hoá đơn ghi bàn 2 và bàn 2 được trả về trống.
 
 </details>
 
@@ -332,7 +338,7 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf3-menu-payment/SPEC.md)
 - **AC4-2** (BR4-6, BR4-7): **Given** món `confirmed`, **When** bếp đặt thẳng `ready`, **Then** bị từ chối; đặt `cooking` thì được.
 
 <details>
-<summary>Toàn bộ 29 luật của WF4 Gọi món, bếp</summary>
+<summary>Toàn bộ 30 luật của WF4 Gọi món, bếp</summary>
 
 - **BR4-1 [E]:** WHEN khách nhập tên ở bàn chưa có phiên mở, THE hệ thống SHALL mở phiên bàn mới và cấp `guestToken` hạn **12 giờ**; nếu bàn đã có phiên mở thì cho khách vào phiên đó. Lúc này bàn mới được giữ (`UNAVAILABLE`), chưa phải `OCCUPIED` (BR2-10).
 - **BR4-24 [E]:** WHEN khách đặt đơn đầu tiên của phiên, THE hệ thống SHALL đánh dấu phiên `hasOrder = true` và chuyển bàn sang `OCCUPIED`.
@@ -362,6 +368,7 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf3-menu-payment/SPEC.md)
 - **BR4-27 [U]:** THE nút chuông của Owner, Manager, Staff SHALL hiện thông báo thật lấy từ API: khách gọi, đơn mới, món nấu xong, tồn kho thấp; chỉ của chi nhánh mình được phép, và Staff SHALL không thấy tồn kho thấp. Số trên chuông là số thông báo chưa ai nhận.
 - **BR4-28 [E]:** WHEN một người nhận thông báo, THE hệ thống SHALL ghi người nhận và phát `task-notif:taken` để các máy khác cập nhật. IF người khác đã nhận trước, THEN trả `TASK_ALREADY_TAKEN` (409); cùng người bấm lại thì trả kết quả cũ. IF thông báo ngoài phạm vi, THEN trả 404.
 - **BR4-29 [E]:** WHEN đơn được duyệt hoặc món được mang ra, THE hệ thống SHALL tự đánh dấu đã nhận cho thông báo "Đơn mới" hoặc "Món đã xong" tương ứng.
+- **BR4-30 [E]:** WHEN phiên được chuyển bàn (BR2-23), THE hệ thống SHALL phát `session:moved` tới khách; máy đang mở SHALL tự sang bàn mới, giữ tên, giỏ và đơn, không phải quét lại QR. Máy lỡ sự kiện SHALL tự sang bàn mới khi kết nối lại, dựa vào `tableId` trong `GET /api/customer/cart`. Khách của phiên trống bị đóng ở bàn đích SHALL được mời nhập lại tên để vào phiên vừa chuyển tới. Màn nhân viên và bếp SHALL hiện tên bàn mới không cần F5.
 - **BR4-17 [X]:** IF khách dùng `guestToken` của phiên khác hoặc đã hết hạn, THEN THE hệ thống SHALL trả 401 và không trả dữ liệu đơn.
 
 </details>
@@ -381,6 +388,7 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf3-menu-payment/SPEC.md)
 - **AC4-10** (BR4-16, BR4-26): **Given** Staff đang mở admin-fe ở trang bất kỳ, **When** khách chọn trả tiền mặt và bấm "Gọi nhân viên", **Then** màn Staff hiện tên bàn, yêu cầu tiền mặt và nút mở trang Thanh Toán; tải lại trang vẫn còn; bấm "Đã xử lý" thì thông báo mất.
 - **AC4-11** (BR4-27, BR4-28): **Given** hai Staff cùng chi nhánh thấy một thông báo, **When** người thứ nhất nhận, **Then** người thứ hai bấm nhận thì có 409 `TASK_ALREADY_TAKEN`; Staff chi nhánh khác không thấy thông báo và nhận 404.
 - **AC4-12** (BR4-29): **Given** có thông báo "Đơn mới", **When** Staff duyệt đơn đó, **Then** thông báo thành đã nhận.
+- **AC4-13** (BR4-30) ✋: **Given** điện thoại đang mở ở bàn 1 có đơn, **When** Staff chuyển sang bàn 2, **Then** điện thoại tự hiện bàn 2 với đúng đơn và giỏ; màn nhân viên và bếp hiện bàn 2; **When** máy khác quét QR bàn 2 và nhập tên, **Then** vào cùng phiên đó.
 
 </details>
 

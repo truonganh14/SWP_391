@@ -10,6 +10,7 @@ import type { Branch, BranchManager } from "@/features/branches/branch";
 import BranchDialog, { BusyLabel } from "@/shared/BranchDialog";
 import TableQrDialog from "./qr/TableQrDialog";
 import TableStatusDetailPanel from "./components/TableStatusDetailPanel";
+import TransferTableDialog from "./components/TransferTableDialog";
 import type { RestaurantProfile } from "@/features/restaurant/restaurant";
 import { roomTableService } from "./roomTable";
 import type { Room } from "./roomTable";
@@ -131,6 +132,7 @@ export default function TableStatusDiagramPage({
   // QR dialog & release confirmation dialog
   const [qrTable, setQrTable] = useState<TableStatusItem>();
   const [releaseTarget, setReleaseTarget] = useState<TableStatusItem>();
+  const [transferSource, setTransferSource] = useState<TableStatusItem>();
   const [releaseBusy, setReleaseBusy] = useState(false);
   const [releaseError, setReleaseError] = useState("");
 
@@ -306,6 +308,7 @@ export default function TableStatusDiagramPage({
     setStatusFilter("ALL");
     setQrTable(undefined);
     setReleaseTarget(undefined);
+    setTransferSource(undefined);
     setRealtimeAccessError("");
     currentStatus.current = undefined;
     setStatusState(undefined);
@@ -406,7 +409,7 @@ export default function TableStatusDiagramPage({
       if (controller.signal.aborted) return;
       const targetName = releaseTarget.tableName;
       setReleaseTarget(undefined);
-      onNotice(`Đã đánh dấu ${targetName} sang trạng thái trống.`);
+      onNotice(`Đã giải phóng ${targetName}.`);
       void loadSnapshot(selectedBranchId, true);
     } catch (failure) {
       if (controller.signal.aborted) return;
@@ -693,6 +696,7 @@ export default function TableStatusDiagramPage({
               onClose={handleCloseDetail}
               onOpenQr={handleOpenQr}
               onRequestRelease={(item) => { setReleaseError(""); setReleaseTarget(item); }}
+              onRequestTransfer={setTransferSource}
               onPaymentCompleted={() => { if (selectedBranchId) void loadSnapshot(selectedBranchId, true); }}
               onNotice={onNotice}
             />
@@ -714,18 +718,35 @@ export default function TableStatusDiagramPage({
         />
       )}
 
-      {/* Confirmation Dialog for releasing an UNAVAILABLE (no open session) table */}
+      {transferSource && (
+        <TransferTableDialog
+          token={token}
+          source={transferSource}
+          tables={tables}
+          onClose={() => setTransferSource(undefined)}
+          onExpired={onExpired}
+          onTransferred={(targetTableId, targetName) => {
+            onNotice(`Đã chuyển khách từ ${transferSource.tableName} sang ${targetName}.`);
+            setTransferSource(undefined);
+            setSelectedTableId(targetTableId);
+            void loadSnapshot(selectedBranchId, true);
+          }}
+        />
+      )}
+
+      {/* Confirmation Dialog for releasing a held table or an open session without orders (BR2-22) */}
       {releaseTarget && (
         <BranchDialog
-          title="Đánh dấu bàn trống"
+          title={releaseTarget.guestSessionOpen ? "Giải phóng bàn" : "Đánh dấu bàn trống"}
           busy={releaseBusy}
           onClose={() => { if (!releaseBusy) setReleaseTarget(undefined); }}
         >
           <div className="branch-dialog-body">
             <p><strong>{releaseTarget.tableName}</strong></p>
             <p>
-              Xác nhận chuyển trạng thái khả dụng của bàn sang <strong>Trống</strong>? Backend sẽ kiểm tra
-              điều kiện phiên khách trước khi xác nhận.
+              {releaseTarget.guestSessionOpen
+                ? "Phiên khách sẽ đóng và giỏ món chưa đặt sẽ bỏ. Khách còn ngồi tại bàn phải nhập tên lại."
+                : "Bàn sẽ chuyển sang trạng thái Trống."}
             </p>
             {releaseError && <p className="branch-issue" role="alert">{releaseError}</p>}
           </div>

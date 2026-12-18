@@ -58,6 +58,7 @@ export interface GuestState {
     name: string;
   }) => Promise<CustomerAuthSession>;
   clearGuestAuth: () => void;
+  moveToTable: (tableId: string) => void;
   refreshGuestAuth: () => void;
   isAuthenticatedFor: (restaurantId: string, branchId: string, tableId: string) => boolean;
 }

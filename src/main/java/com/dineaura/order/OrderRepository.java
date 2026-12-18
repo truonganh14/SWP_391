@@ -8,7 +8,7 @@ import java.time.Instant;
 import java.util.List;
 
 public interface OrderRepository extends MongoRepository<Order, String> {
-    List<Order> findByGuestSessionIdAndTableIdOrderByCreatedAtAsc(String guestSessionId, String tableId);
+    List<Order> findByGuestSessionIdOrderByCreatedAtAsc(String guestSessionId);
 
     List<Order> findByGuestSessionIdAndIsPaidFalse(String guestSessionId);
 

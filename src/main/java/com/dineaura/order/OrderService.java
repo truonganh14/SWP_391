@@ -2,6 +2,7 @@ package com.dineaura.order;
 
 import com.dineaura.common.ApiException;
 import com.dineaura.common.PageResult;
+import com.dineaura.customer.SessionMutationLock;
 import com.dineaura.order.dto.KitchenTicket;
 import com.dineaura.order.dto.HistoryFilter;
 import com.dineaura.order.dto.OrderCard;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -68,6 +70,10 @@ public class OrderService {
 
     public OrderCard confirm(AuthUser me, String branchId, String orderId) {
         branchAccess.check(me, branchId);
+        return withSession(branchId, orderId, () -> confirmOrder(me, branchId, orderId));
+    }
+
+    private OrderCard confirmOrder(AuthUser me, String branchId, String orderId) {
         Order order = openOrder(branchId, orderId);
         List<OrderItem> items = orderItemRepository.findByOrderId(orderId);
         List<OrderItem> pending = items.stream()
@@ -188,6 +194,12 @@ public class OrderService {
     private OrderCard changeItem(AuthUser me, String branchId, String itemId, String event,
                                  Consumer<OrderItem> change) {
         branchAccess.check(me, branchId);
+        return withSession(branchId, findItem(itemId).getOrderId(),
+                () -> changeItemOfOrder(me, branchId, itemId, event, change));
+    }
+
+    private OrderCard changeItemOfOrder(AuthUser me, String branchId, String itemId, String event,
+                                        Consumer<OrderItem> change) {
         OrderItem item = findItem(itemId);
         item.requireEditable();
         Order order = openOrder(branchId, item.getOrderId());
@@ -200,6 +212,12 @@ public class OrderService {
 
         events.send(event, order, itemId, null);
         return toCards(List.of(order)).get(0);
+    }
+
+    /** Khong chay chong voi khach sua don, thu tien hay chuyen ban cua cung phien (NFR-4). */
+    private OrderCard withSession(String branchId, String orderId, Supplier<OrderCard> work) {
+        String sessionId = openOrder(branchId, orderId).getGuestSessionId();
+        return sessionId == null ? work.get() : SessionMutationLock.within(sessionId, work);
     }
 
     private OrderItem findItem(String itemId) {

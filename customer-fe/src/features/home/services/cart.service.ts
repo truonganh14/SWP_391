@@ -12,6 +12,8 @@ export interface SharedCart {
   version: number;
   items: SharedCartLine[];
   updatedBy?: string;
+  /** Ban hien tai cua phien, chi co khi tai gio (BR4-30). */
+  tableId?: string;
 }
 
 export const CART_UPDATED_EVENT = "cart:updated";
@@ -45,6 +47,7 @@ export const toSharedCart = (raw: unknown): SharedCart => {
       })
       .filter((line) => line.menuItemId && line.quantity > 0),
     updatedBy: text(data.updatedBy) || undefined,
+    tableId: text(data.tableId) || undefined,
   };
 };
 

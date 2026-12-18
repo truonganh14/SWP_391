@@ -8,6 +8,7 @@ export const CUSTOMER_SOCKET_EVENTS = {
   orderCancel: "order:cancel",
   orderStatus: "order:status",
   orderPaid: "order:paid",
+  sessionMoved: "session:moved",
   menuItemSoldOut: "menuItem:soldOut",
 } as const;
 
@@ -19,6 +20,14 @@ export const ORDER_CHANGED_EVENTS = [
   CUSTOMER_SOCKET_EVENTS.orderCancel,
   CUSTOMER_SOCKET_EVENTS.orderStatus,
 ] as const;
+
+/** Nhan vien chuyen phien sang ban khac (BR4-30); sessionId la phien duoc chuyen. */
+export type SessionMovedPayload = {
+  sessionId: string;
+  fromTableId: string;
+  tableId: string;
+  tableName: string;
+};
 
 /** Payload su kien thanh toan (WF5). */
 export type CustomerPaymentSocketPayload = {

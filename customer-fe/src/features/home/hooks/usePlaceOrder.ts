@@ -8,7 +8,6 @@ import type { CartItem } from "../types/menu.type";
 interface UsePlaceOrderParams {
   restaurantId: string;
   branchId: string;
-  tableId: string;
   createdBy: string;
   cart: CartItem[];
   onOrderPlaced: () => Promise<void> | void;
@@ -17,7 +16,6 @@ interface UsePlaceOrderParams {
 export const usePlaceOrder = ({
   restaurantId,
   branchId,
-  tableId,
   createdBy,
   cart,
   onOrderPlaced,
@@ -33,7 +31,6 @@ export const usePlaceOrder = ({
       const orderNote = note?.trim() || undefined;
 
       await createCustomerOrder(restaurantId, branchId, {
-        tableId,
         note: orderNote,
         orderItems: cart.map((cartItem) => ({
           menuItemId: cartItem.item.id,

@@ -2,8 +2,8 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.10.0** |
-| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf2-restaurant/v1.10.0` |
+| Phiên bản | **1.12.0** |
+| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf2-restaurant/v1.11.0` |
 | Phụ trách | Đức |
 | Căn cứ | Đối chiếu API, mã yêu cầu và test với code `main` `8ecd22e` (2026-12-18), cộng các thay đổi ghi ở CHANGELOG cùng ngày |
 | Phần chung | [`system-arch.md`](../../global/system-arch.md): vai trò, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, mã lỗi. [`constitution.md`](../../global/constitution.md): luật bất biến |
@@ -46,6 +46,7 @@ Ghi theo bước `/speckit-clarify`. Câu đã trả lời lấy từ spec và c
 | PUT | `/api/branches/{branchId}/manager` | O | Đổi Manager của chi nhánh |
 | GET / POST / PUT | `/api/rooms/**` | O, M (GET: + S) | Phòng: tạo, đổi tên, bật/tắt |
 | GET / PUT | `/api/tables/**` (xem, giữ/nhả, bật/tắt một bàn, ưu tiên) | O, M, S | Vận hành bàn |
+| PUT | `/api/tables/transfer-session` | O, M, S | Chuyển khách sang bàn khác: `{ tableId, guestSessionId, targetTableId }` (BR2-23) |
 | POST / PUT | `/api/tables/` (tạo), `/{id}` (sửa), `/change-room`, `/bulk-deactive` | O, M | Quản lý bàn |
 | GET | `/api/branches/{branchId}/table-status`, `/{tableId}` | O, M, S, K | Ảnh chụp trạng thái bàn |
 | GET | `/api/branches/{branchId}/audit-logs?search=&category=&role=&from=&to=&page=&limit=` | O, M | Nhật ký hoạt động theo chi nhánh, có tìm kiếm, lọc và phân trang |
@@ -71,6 +72,8 @@ Ghi theo bước `/speckit-clarify`. Câu đã trả lời lấy từ spec và c
 - **BR2-18 [E]:** WHEN OWNER hoặc MANAGER cập nhật giờ phục vụ của chi nhánh thành công, THE hệ thống SHALL ghi nhật ký hoạt động thuộc chi nhánh đó, gồm người thực hiện và giờ trước/sau cho từng ngày đã thay đổi; nếu giờ không đổi thì SHALL NOT tạo nhật ký.
 - **BR2-19 [U]:** THE hệ thống SHALL từ chối tạo hoặc đổi tên khu vực nếu chi nhánh đã có khu vực trùng tên, không phân biệt chữ hoa/thường; kiểm tra SHALL áp dụng cho nhập thủ công, sửa tên và nhập file.
 - **BR2-21 [E]:** WHEN OWNER hoặc MANAGER thay đổi thành công thông tin chi nhánh, tài khoản ngân hàng riêng, nhân sự, phòng hoặc bàn, THE hệ thống SHALL ghi nhật ký hoạt động vào đúng chi nhánh, gồm người thực hiện và dữ liệu trước/sau đã thay đổi; thao tác không làm đổi dữ liệu SHALL NOT tạo nhật ký. Số tài khoản trong nhật ký SHALL được che, mã PIN và thông tin xác thực Casso SHALL NOT được ghi.
+- **BR2-22 [S]:** WHILE phiên khách đang mở mà không còn món nào khác `cancelled` (khách chưa gọi món hoặc đã đổi chỗ), THE hệ thống SHALL cho OWNER, MANAGER và STAFF của chi nhánh giải phóng bàn từ Sơ đồ bàn: đóng phiên, đưa bàn về `AVAILABLE` và phát sự kiện trạng thái bàn, kể cả khi bàn đang hiện `AVAILABLE`. Hệ thống SHALL NOT tự đóng phiên khi khách rời màn hình. Bàn còn món thì áp dụng BR2-7.
+- **BR2-23 [E]:** WHEN OWNER, MANAGER hoặc STAFF chuyển phiên khách đang mở từ bàn A sang bàn B cùng chi nhánh, THE hệ thống SHALL giữ nguyên phiên, giỏ, đơn, giá và trạng thái món; chuyển phiên và mọi đơn chưa thanh toán của phiên sang bàn B, đưa bàn A về trống, phát trạng thái hai bàn và ghi nhật ký. Bàn B có phiên mở nhưng không còn món nào khác `cancelled` thì phiên đó SHALL được đóng. IF bàn B còn món, THEN trả `TARGET_TABLE_OCCUPIED`; IF phiên không còn mở ở bàn A, THEN trả `SESSION_NOT_OPEN`; IF phiên đã thanh toán, THEN trả `SESSION_ALREADY_PAID`; IF bàn B, phòng hoặc chi nhánh đang tắt, hoặc bàn B thuộc chi nhánh khác, THEN từ chối. Không đổi dữ liệu nào khi từ chối. Hệ thống SHALL NOT gộp hay tách bàn.
 
 - **BR2-20 [U]:** THE chi nhánh SHALL lưu cấu hình `autoAssignNewMenuItems`, mặc định `false`; OWNER hoặc MANAGER SHALL có thể bật/tắt cấu hình này trên trang thực đơn chi nhánh và trạng thái SHALL được trả về khi tải chi nhánh.
 
@@ -91,6 +94,8 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC2-10** (BR2-18): **Given** giờ phục vụ hiện tại của chi nhánh, **When** OWNER/MANAGER lưu khung giờ mới khác dữ liệu hiện tại, **Then** lịch sử hoạt động có bản ghi cấu hình với người thực hiện và giờ trước/sau của các ngày thay đổi; lưu lại cùng giờ không tạo bản ghi.
 - **AC2-11** (BR2-19): **Given** chi nhánh đã có khu vực, **When** người dùng tạo, đổi tên hoặc nhập khu vực có tên trùng (không phân biệt chữ hoa/thường), **Then** hệ thống từ chối thao tác và dữ liệu hiện có không bị thay đổi.
 - **AC2-13** (BR2-21): **Given** OWNER/MANAGER thay đổi thông tin nhân sự, phòng/bàn hoặc cài đặt chi nhánh, **When** thao tác lưu thành công, **Then** trang lịch sử hoạt động của chi nhánh tương ứng có mô tả và dữ liệu trước/sau; dữ liệu tài khoản ngân hàng nhạy cảm không xuất hiện đầy đủ.
+- **AC2-14** (BR2-22): **Given** khách đã vào bàn 1 nhưng chưa gọi món rồi chuyển sang bàn 2, **When** Staff bấm **Giải phóng bàn** ở bàn 1 và xác nhận, **Then** phiên bàn 1 đóng, bàn 1 về `AVAILABLE`, phiên bàn 2 không đổi; **When** bàn còn món chưa huỷ, **Then** không có nút và API trả `NOT_PAYMENT_YET`.
+- **AC2-15** (BR2-23): **Given** bàn 1 có đơn gồm món đang nấu, bàn 2 trống hoặc khách vừa quét QR chưa gọi món, **When** Staff bấm **Chuyển bàn**, chọn bàn 2 và xác nhận, **Then** bàn 1 trống, bàn 2 giữ đúng phiên, đơn, giá và trạng thái món; **When** hai người cùng chuyển một phiên, **Then** chỉ một người thành công; **When** bàn 2 còn món, **Then** nhận `TARGET_TABLE_OCCUPIED` và không có gì đổi.
 
 - **AC2-12** (BR2-20): **Given** chi nhánh mới hoặc hiện có, **When** tải chi nhánh hoặc đổi công tắc tự động thêm món mới, **Then** chi nhánh mới mặc định tắt và giá trị đã chọn được giữ nguyên sau khi tải lại trang.
 
@@ -118,6 +123,8 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR2-18 | `table/RoomTableIntegrationTest#auditsOnlyTheOpeningHoursThatReallyChanged` |
 | BR2-19 | `table/RoomTableIntegrationTest#rejectsDuplicateRoomNamesInABranchWhenCreatingAndRenaming` |
 | BR2-21 | `table/RoomTableIntegrationTest#auditsRoomTableAndBankChangesWithoutNoOpsOrSecrets`, `branch/BranchStaffIntegrationTest#staffChangesAreAuditedInTheirBranchWithoutPasswords` |
+| BR2-22 | `table/RoomTableIntegrationTest#staffReleasesTableWhoseGuestLeftWithoutOrdering`, `admin-fe/tests/tableStatus.test.mjs` |
+| BR2-23 | `customer/GuestFlowIntegrationTest#staffMovesAGuestSessionWithItsOrdersToAnotherTable`, `#transferIsRefusedWithoutChangingAnything`, `#onlyOneOfTwoStaffMovesTheSameSession`, `admin-fe/tests/tableStatus.test.mjs` |
 | BR2-20 | `branch/BranchServiceTest#updatesAutoAssignNewMenuItemsWithoutRequiringOtherFields` |
 
 ## 4. Lịch sử

@@ -140,6 +140,40 @@ class PaymentLifecycleServiceTest {
                 any(FindAndModifyOptions.class), eq(Payment.class));
     }
 
+    /** BR3-36: QR tao o ban cu van thu duoc sau khi chuyen ban, hoa don luu ban moi. */
+    @Test
+    void transferRequestedBeforeMovingTableIsStillAccepted() {
+        BankAccount account = new BankAccount();
+        account.setBankPin("970436");
+        account.setAccountNumber("123456");
+        Payment transfer = new Payment();
+        transfer.setId("payment");
+        transfer.setSessionId("session");
+        transfer.setBranchId("branch");
+        transfer.setRestaurantId("restaurant");
+        transfer.setMethod(Payment.METHOD_ONLINE);
+        transfer.setAmount(99_000d);
+        transfer.setReceivingAccount(account);
+        transfer.setInvoice(service.invoice(session));
+        session.setTableId("new-table");
+        when(payments.findById("payment")).thenReturn(Optional.of(transfer));
+        when(sessions.findById("session")).thenReturn(Optional.of(session));
+        when(mongo.findAndModify(any(Query.class), any(Update.class), any(FindAndModifyOptions.class),
+                eq(Payment.class))).thenAnswer(call -> {
+                    Update update = call.getArgument(1);
+                    transfer.setInvoice((Invoice) update.getUpdateObject()
+                            .get("$set", org.bson.Document.class).get("invoice"));
+                    return transfer;
+                });
+
+        assertThat(service.confirm(transfer, 99_000, "staff", "ref1", null).getInvoice().tableId())
+                .isEqualTo("new-table");
+
+        Invoice requested = transfer.getInvoice();
+        when(bills.currentBill(any())).thenReturn(bill("cooking"));
+        assertThat(requested.sameBill(service.invoice(session))).isFalse();
+    }
+
     @Test
     void rejectsDifferentTransferAmountAndStoresFailure() {
         Payment payment = new Payment();

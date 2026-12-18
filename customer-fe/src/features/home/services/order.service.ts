@@ -3,7 +3,6 @@ import { apiClient } from "@/services/api";
 import type { CustomerOrder, CustomerOrderItem } from "../types/menu.type";
 
 interface CreateOrderPayload {
-  tableId: string;
   note?: string;
   orderItems: { menuItemId: string; quantity: number; note?: string; createdBy: string }[];
 }

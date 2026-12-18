@@ -604,6 +604,32 @@
   border-top: 1px solid #eee5dc;
 }
 
+.ts-transfer-field {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-weight: 600;
+}
+
+.ts-transfer-field select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid #e0d5ca;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-weight: 400;
+}
+
+.ts-transfer-warning {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #fff4dc;
+  color: #7a4b00;
+}
+
 /* Skeletons */
 .ts-skeleton-wrap {
   display: grid;

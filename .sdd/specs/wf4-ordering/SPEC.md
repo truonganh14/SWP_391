@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.7.0** |
+| Phiên bản | **1.8.0** |
 | Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf4-ordering/v1.7.0` |
 | Phụ trách | Trường Anh |
 | Căn cứ | Đối chiếu API, mã yêu cầu và test với code `main` `8ecd22e` (2026-12-18), cộng các thay đổi ghi ở CHANGELOG cùng ngày |
@@ -93,6 +93,7 @@ Ghi theo bước `/speckit-clarify`. Câu đã trả lời lấy từ spec và c
 - **BR4-27 [U]:** THE nút chuông của Owner, Manager, Staff SHALL hiện thông báo thật lấy từ API: khách gọi, đơn mới, món nấu xong, tồn kho thấp; chỉ của chi nhánh mình được phép, và Staff SHALL không thấy tồn kho thấp. Số trên chuông là số thông báo chưa ai nhận.
 - **BR4-28 [E]:** WHEN một người nhận thông báo, THE hệ thống SHALL ghi người nhận và phát `task-notif:taken` để các máy khác cập nhật. IF người khác đã nhận trước, THEN trả `TASK_ALREADY_TAKEN` (409); cùng người bấm lại thì trả kết quả cũ. IF thông báo ngoài phạm vi, THEN trả 404.
 - **BR4-29 [E]:** WHEN đơn được duyệt hoặc món được mang ra, THE hệ thống SHALL tự đánh dấu đã nhận cho thông báo "Đơn mới" hoặc "Món đã xong" tương ứng.
+- **BR4-30 [E]:** WHEN phiên được chuyển bàn (BR2-23), THE hệ thống SHALL phát `session:moved` tới khách; máy đang mở SHALL tự sang bàn mới, giữ tên, giỏ và đơn, không phải quét lại QR. Máy lỡ sự kiện SHALL tự sang bàn mới khi kết nối lại, dựa vào `tableId` trong `GET /api/customer/cart`. Khách của phiên trống bị đóng ở bàn đích SHALL được mời nhập lại tên để vào phiên vừa chuyển tới. Màn nhân viên và bếp SHALL hiện tên bàn mới không cần F5.
 - **BR4-17 [X]:** IF khách dùng `guestToken` của phiên khác hoặc đã hết hạn, THEN THE hệ thống SHALL trả 401 và không trả dữ liệu đơn.
 
 ## 2. Tiêu chí nghiệm thu (Given–When–Then)
@@ -111,6 +112,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC4-10** (BR4-16, BR4-26): **Given** Staff đang mở admin-fe ở trang bất kỳ, **When** khách chọn trả tiền mặt và bấm "Gọi nhân viên", **Then** màn Staff hiện tên bàn, yêu cầu tiền mặt và nút mở trang Thanh Toán; tải lại trang vẫn còn; bấm "Đã xử lý" thì thông báo mất.
 - **AC4-11** (BR4-27, BR4-28): **Given** hai Staff cùng chi nhánh thấy một thông báo, **When** người thứ nhất nhận, **Then** người thứ hai bấm nhận thì có 409 `TASK_ALREADY_TAKEN`; Staff chi nhánh khác không thấy thông báo và nhận 404.
 - **AC4-12** (BR4-29): **Given** có thông báo "Đơn mới", **When** Staff duyệt đơn đó, **Then** thông báo thành đã nhận.
+- **AC4-13** (BR4-30) ✋: **Given** điện thoại đang mở ở bàn 1 có đơn, **When** Staff chuyển sang bàn 2, **Then** điện thoại tự hiện bàn 2 với đúng đơn và giỏ; màn nhân viên và bếp hiện bàn 2; **When** máy khác quét QR bàn 2 và nhập tên, **Then** vào cùng phiên đó.
 
 ## 3. Truy vết (yêu cầu → test)
 
@@ -139,6 +141,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR4-26, BR4-27 (giao diện) | `admin-fe/tests/taskNotif.test.mjs` |
 | BR4-27, BR4-28, BR4-29 | `tasknotif/TaskNotifIntegrationTest` (AC4-11, AC4-12) |
 | BR4-25 | `order/CookingServiceTest#kitchenStatusSurvivesStockFailureAndRetryUsesOriginalRecipe` |
+| BR4-30 | `customer/GuestFlowIntegrationTest#staffMovesAGuestSessionWithItsOrdersToAnotherTable` (API, `tableId` trong giỏ); giao diện khách ✋ (AC4-13) |
 | BR4-17 | `customer/GuestTokenServiceTest` (ký và kiểm token), `payment/GuestPaymentStatusTest` |
 
 ## 4. Lịch sử

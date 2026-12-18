@@ -11,5 +11,7 @@ public interface GuestSessionRepository extends MongoRepository<GuestSession, St
 
     Optional<GuestSession> findFirstByTableIdAndEndedAtIsNullOrderByCreatedAtDesc(String tableId);
 
+    List<GuestSession> findByTableIdAndEndedAtIsNull(String tableId);
+
     List<GuestSession> findByBranchIdAndEndedAtIsNull(String branchId);
 }

@@ -178,7 +178,9 @@ public class TableService {
         try (var lease = mutations.acquire(tenant.restaurantId())) {
             Table table = access.table(request.tableId());
             boolean available = request.isAvailable();
-            if (Boolean.valueOf(available).equals(table.getIsAvailable())) {
+            // Ban dang hien trong van co the con phien mo: giai phong thi phai dong ca phien do (BR2-22).
+            boolean closesSession = available && sessions.openSession(table).isPresent();
+            if (Boolean.valueOf(available).equals(table.getIsAvailable()) && !closesSession) {
                 return TableResponse.from(table);
             }
             TableStatus previous = tableStatus.captureSingleTableStatus(table);
