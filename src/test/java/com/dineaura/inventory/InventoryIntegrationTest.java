@@ -495,6 +495,42 @@ class InventoryIntegrationTest {
     }
 
     @Test
+    void transferChecksCurrentBalanceAndAllowsExactlyWhatRemains() {
+        Branch target = new Branch();
+        target.setRestaurantId(restaurant);
+        db.insert(target);
+        String id = branch.getId();
+        tickets.opening(id, input(10, 1));
+        Ticket request = input(10, 0);
+        request.toBranchId = target.getId();
+        Ticket waste = input(1, 0);
+        waste.reason = "Hỏng";
+        tickets.waste(id, waste);
+        assertThatThrownBy(() -> tickets.transfer(id, request))
+                .isInstanceOf(ApiException.class).hasMessageContaining("không đủ để chuyển");
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("9");
+        assertThat(tickets.list(id, TicketService.TRANSFERS)).isEmpty();
+        request.lines.get(0).quantity = BigDecimal.valueOf(9);
+        tickets.transfer(id, request);
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("0");
+        assertThatThrownBy(() -> tickets.transfer(id, request)).isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void rejectsNegativeInventoryInputs() {
+        String id = branch.getId();
+        assertThatThrownBy(() -> tickets.opening(id, input(-1, 1))).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> tickets.opening(id, input(1, -1))).isInstanceOf(ApiException.class);
+        tickets.opening(id, input(10, 1));
+        String ref = tickets.start(id).id;
+        Ticket count = input(-1, 0);
+        count.reason = "Kiểm kê";
+        assertThatThrownBy(() -> tickets.count(id, ref, count)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> tickets.waste(id, count)).isInstanceOf(ApiException.class);
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("10");
+    }
+
+    @Test
     void transferDoesNotDeductShortageTwice() {
         Branch target = new Branch();
         target.setRestaurantId(restaurant);

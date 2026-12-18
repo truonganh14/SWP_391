@@ -1,6 +1,31 @@
 import { blank, date, number, statuses } from "./inventory";
 import type { Inventory } from "./useInventory";
 import { columns, editCell, hints, sheetFor } from "./inventoryExcel";
+import type { ClipboardEvent, DragEvent, KeyboardEvent } from "react";
+
+const nonNegative = {
+  onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (["-", "−", "+", "e", "E"].includes(event.key)) event.preventDefault();
+  },
+  onPaste(event: ClipboardEvent<HTMLInputElement>) {
+    if (/[-−+eE]/.test(event.clipboardData.getData("text"))) event.preventDefault();
+  },
+  onDrop(event: DragEvent<HTMLInputElement>) {
+    if (/[-−+eE]/.test(event.dataTransfer.getData("text"))) event.preventDefault();
+  },
+};
+
+const numericColumns: Record<keyof typeof columns, number[]> = {
+  ingredients: [3, 4], suppliers: [], menuRecipes: [2], recipes: [1], opening: [1, 2],
+  receipts: [1, 2], wastes: [1], counts: [1], transfers: [1], receive: [1],
+};
+
+function transferStock(vm: Inventory, name: string) {
+  const item = vm.items.find(i => i.name.trim().normalize().toLowerCase() === name.trim().normalize().toLowerCase());
+  if (!item) return null;
+  const stock = vm.data!.stocks.rows.find(s => s.ingredientId === item.id);
+  return <small>Hiện có: {number(stock?.quantity ?? 0)} {item.baseUnit}</small>;
+}
 
 function CatalogAction({ item }: { item?: import("./inventory").Ingredient | import("./inventory").Supplier }) {
   if (!item) return <>Thêm mới</>;
@@ -35,10 +60,15 @@ function EditablePreview({ vm }: { vm: Inventory }) {
           <td>{i + 2}</td>
           {catalog && batch.overwrite && <td>{vm.targets ? <CatalogAction item={vm.targets[i]} /> : "Chờ kiểm tra"}</td>}
           {row.map((value, j) => <td key={j}>
+            {batch.sheet === "transfers" && j === 1 && transferStock(vm, row[0])}
             <input aria-label={headers[j] + " dòng " + (i + 2)} value={value}
               list={multi && j === 0 ? "inv-dishes" : !catalog && j === (multi ? 1 : 0) ? "inv-ingredient-names" : undefined}
               onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }}
-              onChange={e => setBatch(editCell(batch, i, j, e.currentTarget.value))} />
+              onChange={e => {
+                const next = e.currentTarget.value;
+                if (numericColumns[batch.sheet].includes(j) && /[-−]/.test(next)) return;
+                setBatch(editCell(batch, i, j, next));
+              }} />
           </td>)}
           {multi && <td>{vm.items.find(item => item.name.trim().normalize().toLowerCase() === row[1].trim().normalize().toLowerCase())?.baseUnit ?? "—"}</td>}
           <td><button type="button" disabled={batch.rows.length === 1}
@@ -100,8 +130,8 @@ export function Catalog({ vm }: { vm: Inventory }) {
       {ingredients ? <>
         <label>Đơn vị gốc<input name="baseUnit" required placeholder="g" defaultValue={item?.baseUnit} /></label>
         <label>Đơn vị mua<input name="purchaseUnit" required placeholder="kg" defaultValue={item?.purchaseUnit} /></label>
-        <label>Hệ số quy đổi<input name="purchaseFactor" type="number" min=".001" step=".001" required defaultValue={item?.purchaseFactor ?? 1} /></label>
-        <label>Tồn tối thiểu<input name="minStock" type="number" min="0" step=".001" required defaultValue={item?.minStock ?? 0} /></label>
+      <label>Hệ số quy đổi<input {...nonNegative} name="purchaseFactor" type="number" min=".001" step=".001" required defaultValue={item?.purchaseFactor ?? 1} /></label>
+      <label>Tồn tối thiểu<input {...nonNegative} name="minStock" type="number" min="0" step=".001" required defaultValue={item?.minStock ?? 0} /></label>
       </> : <>
         <label>Điện thoại<input name="phone" type="tel" defaultValue={supplier?.phone} /></label>
         <label>Địa chỉ<input name="address" defaultValue={supplier?.address} /></label>
@@ -127,6 +157,7 @@ export function Editor({ vm }: { vm: Inventory }) {
   const count = tab === "counts";
   const opening = tab === "opening";
   const receiving = tab === "transfers" && !!draft.id;
+  const sending = tab === "transfers" && !receiving;
   if (count && !draft.id) return <button className="primary" onClick={() => vm.run(vm.root)}>Bắt đầu kiểm kê</button>;
   if (tab === "recipes" && (!draft.id || !vm.owner)) return null;
   return <form key={tab + draft.id + vm.version} onSubmit={submit}>
@@ -135,28 +166,40 @@ export function Editor({ vm }: { vm: Inventory }) {
       <option value="">Chọn nhà cung cấp</option>
       {data!.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
     </select></label>}
-    {tab === "transfers" && !receiving && <label>Nơi nhận<select required name="toBranchId" defaultValue="">
+    {sending && <label>Nơi nhận<select required name="toBranchId" defaultValue="">
       <option value="">Chọn chi nhánh</option>
       {locations.filter(l => l.id !== branch).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
     </select></label>}
     {(count || tab === "wastes") && <label>Lý do<input required name="reason" defaultValue={draft.reason} /></label>}
     {receiving && <p>Kiểm tra số lượng thực nhận trước khi xác nhận phiếu.</p>}
-    {!vm.batch && draft.lines.map((line, i) => <div className="inv-line" key={i}>
+    {!vm.batch && draft.lines.map((line, i) => {
+      const item = sending && items.find(a => a.id === line.ingredientId);
+      const available = item ? data!.stocks.rows.find(s => s.ingredientId === item.id)?.quantity ?? 0 : undefined;
+      const needsCount = count && (line.bookQty == null || line.bookQty < 0);
+      return <div className="inv-line" key={i}>
       <label>Nguyên liệu<select required disabled={count || receiving} value={line.ingredientId}
         onChange={e => edit(i, { ingredientId: e.target.value })}>
         <option value="">Chọn nguyên liệu</option>
         {items.map(a => <option key={a.id} value={a.id}>{a.name} ({receipt ? a.purchaseUnit : a.baseUnit})</option>)}
       </select></label>
-      <label>{count ? "Thực đếm · sổ " + number(line.bookQty) : receiving ? "Thực nhận" : "Số lượng"}
-        <input type="number" required min={count || receiving ? 0 : .001} step=".001" value={line.quantity ?? ""}
+      <label>{count ? "Thực đếm · sổ " + number(line.bookQty) : receiving ? "Thực nhận" : sending ? "Số lượng chuyển" : "Số lượng"}
+        {item && <strong>Hiện có: {number(available)} {item.baseUnit}</strong>}
+        {needsCount && <small className="warn">Cần nhập số đếm thực tế</small>}
+        <input {...nonNegative} type="number" required={!count || needsCount}
+          placeholder={count && !needsCount ? "Giữ " + number(line.bookQty) : undefined}
+          min={count || receiving ? 0 : .001} max={available == null ? undefined : Math.max(0, available)}
+          step=".001" value={line.quantity ?? ""}
           onChange={e => edit(i, { quantity: e.target.value === "" ? undefined : +e.target.value })} /></label>
-      {(opening || receipt) && <label>Đơn giá (₫)<input type="number" min="0" required value={line.unitPrice ?? ""}
+      {available != null && (available <= 0 || (line.quantity ?? 0) > available) &&
+        <small role="alert" className="warn">{available <= 0 ? "Không còn hàng để chuyển." : "Số lượng chuyển vượt tồn kho."}</small>}
+      {(opening || receipt) && <label>Đơn giá (₫)<input {...nonNegative} type="number" min="0" required value={line.unitPrice ?? ""}
         onChange={e => edit(i, { unitPrice: e.target.value === "" ? undefined : +e.target.value })} /></label>}
       {receipt && <label>Hạn dùng<input type="date" value={line.expiryDate ?? ""}
         onChange={e => edit(i, { expiryDate: e.target.value || undefined })} /></label>}
       {!count && !receiving && <button type="button" disabled={draft.lines.length === 1 && tab !== "recipes"}
         onClick={() => setDraft({ ...draft, lines: draft.lines.filter((_, index) => i !== index) })}>Bỏ dòng</button>}
-    </div>)}
+      </div>;
+    })}
     {!vm.batch && !count && !receiving && <button type="button" onClick={() => setDraft({ ...draft, lines: [...draft.lines, { ingredientId: "" }] })}>+ Thêm dòng</button>}
     <button className="primary" disabled={!!vm.batchError}>{receiving ? "Xác nhận nhận hàng" : receipt ? "Lưu nháp" : count ? "Lưu số đếm" :
       tab === "transfers" ? "Gửi hàng" : tab === "wastes" ? "Ghi hủy" : tab === "recipes" ? "Lưu định lượng" : "Ghi tồn đầu kỳ"}</button>

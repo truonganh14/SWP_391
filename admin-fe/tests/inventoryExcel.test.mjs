@@ -21,7 +21,7 @@ for (const sheet of Object.keys(columns)) {
 }
 const empty = { items: [], suppliers: [] };
 const items = parseRows(samples.ingredients, "ingredients", empty, {}).records.map((row, i) => ({ ...row, id: String(i) }));
-const data = { ...empty, items, tickets: [] };
+const data = { ...empty, items, tickets: [], stocks: { rows: items.map(i => ({ ingredientId: i.id, quantity: 1000000 })) } };
 const { previewRows, validateBatch, editCell } = mod.namespace;
 
 test("overwrite matches existing IDs and keeps new ingredients separate", () => {
@@ -146,6 +146,38 @@ test("count and transfer lines follow ticket order, include zeros and reject ove
   assert.throws(() => parseRows(rows.slice(0, 2), "receive", data, ticket), /đúng và đủ/);
   assert.throws(() => parseRows(rows, "receive", data, { ...ticket, lines: ticket.lines.map(l => ({ ...l, quantity: 10 })) }), /vượt/);
   assert.equal(ticket.lines[0].quantity, 20);
+});
+
+test("negative numeric cells cannot be saved from inventory workbooks", () => {
+  const numeric = { ingredients: [3, 4], recipes: [1], opening: [1, 2], receipts: [1, 2],
+    wastes: [1], counts: [1], transfers: [1], receive: [1] };
+  for (const [sheet, indexes] of Object.entries(numeric)) {
+    for (const index of indexes) {
+      const row = [...samples[sheet][1]];
+      row[index] = "-0.5";
+      assert.throws(() => parseRows([columns[sheet], row], sheet, data, {}, true), /Dòng 2/, sheet);
+    }
+  }
+});
+
+test("count spreadsheet accepts blanks only for known nonnegative book balances", () => {
+  const draft = { id: "c", lines: [{ ingredientId: "0", bookQty: 9 }, { ingredientId: "1", bookQty: 4 }] };
+  const rows = [columns.counts, ["Thịt bò", ""], ["Ức gà", 0]];
+  const result = parseRows(rows, "counts", data, draft);
+  assert.equal(result.lines[0].quantity, 9);
+  assert.equal(result.lines[1].quantity, 0);
+  draft.lines[0].bookQty = -1;
+  assert.throws(() => parseRows(rows, "counts", data, draft), /thực tế/);
+  rows[1][1] = -1;
+  assert.throws(() => parseRows(rows, "counts", data, draft), /Dòng 2/);
+});
+
+test("imported transfers cannot exceed source stock, even after editing", () => {
+  const stock = { ...data, stocks: { rows: [{ ingredientId: "0", quantity: 3.25 }] } };
+  const batch = previewRows([columns.transfers, ["Thịt bò", 3.25]], "transfers");
+  assert.equal(validateBatch(batch, stock, {}).lines[0].quantity, 3.25);
+  assert.throws(() => validateBatch(editCell(batch, 0, 1, "3.251"), stock, {}), /chỉ còn/);
+  assert.throws(() => validateBatch(editCell(batch, 0, 1, "-1"), stock, {}), /Dòng 2/);
 });
 
 test("rejects large files, unsupported extensions and empty worksheets", async () => {

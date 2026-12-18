@@ -31,8 +31,8 @@ export const hints: Record<Sheet, string> = {
   receipts: "Nhập số lượng và đơn giá theo đơn vị mua. Hạn dùng để trống hoặc nhập YYYY-MM-DD. Chọn nhà cung cấp trên phiếu.",
   menuRecipes: "Mỗi dòng ghi tên món, tên nguyên liệu và lượng cho một phần theo đơn vị gốc. Nhập đủ công thức của từng món.",
   recipes: "Định lượng theo đơn vị gốc cho một phần món đã chọn. Lưu sẽ thay toàn bộ công thức.",
-  counts: "Điền đủ các nguyên liệu trên phiếu theo đơn vị gốc. Có thể nhập 0.",
-  transfers: "Dùng đơn vị gốc. Chọn chi nhánh nhận trên phiếu.",
+  counts: "Giữ đủ các dòng. Để trống nếu đúng số sổ lúc bắt đầu kiểm kê. Nhập 0 nếu đã hết. Nếu sổ âm, cần nhập số đếm thực tế.",
+  transfers: "Dùng đơn vị gốc. Số lượng gửi không được vượt tồn kho của chi nhánh gửi.",
   receive: "Điền đủ các nguyên liệu trên phiếu. Số thực nhận từ 0 đến số đã gửi.",
   wastes: "Dùng đơn vị gốc. Điền lý do hủy trên phiếu.",
 };
@@ -75,6 +75,7 @@ function catalogRow(sheet: Sheet, row: unknown[]): CatalogRow {
 
 function parseLine(sheet: Sheet, row: unknown[], item?: Ingredient): Line {
   if (!item) throw new Error("Chưa có nguyên liệu trong danh mục: " + text(row[0]));
+  if (sheet === "counts" && !text(row[1])) return { ingredientId: item.id };
   const quantity = numeric(row[1], columns[sheet][1], sheet === "counts" || sheet === "receive" ? 0 : 0.001);
   const line: Line = { ingredientId: item.id, quantity };
   if (sheet === "receipts" || sheet === "opening") line.unitPrice = numeric(row[2], "Đơn giá", 0, true);
@@ -90,8 +91,12 @@ function matchTicket(lines: Line[], draft: Draft, sheet: Sheet, items: Ingredien
   const input = new Map(lines.map(line => [line.ingredientId, line.quantity]));
   if (!draft.id || lines.length !== draft.lines.length) throw new Error("Cần nhập đúng và đủ các nguyên liệu trên phiếu.");
   return draft.lines.map(original => {
-    const quantity = input.get(original.ingredientId);
+    let quantity = input.get(original.ingredientId);
     const name = items.find(i => i.id === original.ingredientId)?.name;
+    if (sheet === "counts" && input.has(original.ingredientId) && quantity == null) {
+      quantity = original.bookQty;
+      if (quantity == null || quantity < 0) throw new Error(name + ": cần nhập số đếm thực tế.");
+    }
     if (quantity == null) throw new Error("Thiếu nguyên liệu trên phiếu: " + name);
     if (sheet === "receive" && quantity > original.quantity!) throw new Error(name + ": thực nhận vượt số đã gửi.");
     return { ...original, quantity };
@@ -164,7 +169,18 @@ export function parseRows(rows: unknown[][], sheet: Sheet, data: Data, draft: Dr
         targets.push(current);
         records.push(record);
       }
-      else lines.push(parseLine(sheet, row, byName.get(name)));
+      else {
+        const item = byName.get(name);
+        const line = parseLine(sheet, row, item);
+        if (sheet === "transfers" && item) {
+          const available = data.stocks.rows.find(stock => stock.ingredientId === item.id)?.quantity ?? 0;
+          if (available <= 0) throw new Error(item.name + ": không còn hàng để chuyển.");
+          if (line.quantity != null && line.quantity > available) {
+            throw new Error(item.name + ": chỉ còn " + available + " " + item.baseUnit + " trong kho.");
+          }
+        }
+        lines.push(line);
+      }
     } catch (error) {
       throw new Error("Dòng " + (index + 1) + ": " + (error instanceof Error ? error.message : "Dữ liệu sai."));
     }
