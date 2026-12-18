@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { matchPath, Outlet, useLocation } from "react-router-dom";
 import type { AdminProfile } from "@/shared/auth";
+import type { TaskNotifs } from "@/features/notifications/useTaskNotifs";
 import { allPages } from "./navigation";
 import { matchBranchDetailPath } from "@/features/branches/branchDetail";
 import Header from "./Header";
@@ -13,6 +14,7 @@ interface Props {
   onLogout: () => void;
   /** WF1 - thong bao goi het han / nha hang bi khoa, hien tren moi trang. */
   banner?: ReactNode;
+  notifications?: TaskNotifs;
 }
 
 const sidebarKey = "dineaura.admin.sidebar.collapsed";
@@ -26,7 +28,7 @@ function initialCollapsed() {
   }
 }
 
-export default function AdminLayout({ profile, dashboardPath, onLogout, banner }: Props) {
+export default function AdminLayout({ profile, dashboardPath, onLogout, banner, notifications }: Props) {
   const { pathname } = useLocation();
   const branchDetailMatch = matchBranchDetailPath(pathname);
   const pagePath = pathname.startsWith("/admin/") ? pathname.replace(/\/$/, "").toLowerCase()
@@ -91,7 +93,7 @@ export default function AdminLayout({ profile, dashboardPath, onLogout, banner }
           onNavigate={() => drawer.current?.close()} onToggle={() => drawer.current?.close()} />
       </dialog>
       <div className="admin-workspace">
-        <Header title={title} profile={profile} settingsPath={settingsPath} onToggle={toggleNavigation} onLogout={onLogout} />
+        <Header title={title} profile={profile} notifications={notifications} settingsPath={settingsPath} onToggle={toggleNavigation} onLogout={onLogout} />
         <main id="main-content" className="main-content" ref={content} tabIndex={-1}>
           <div className="content-frame">{banner}<Outlet /></div>
         </main>

@@ -14,7 +14,7 @@ WF2-11 triển khai màn hình **Sơ Đồ Trạng Thái Bàn** cho phép **Owne
 
 - **Sidebar:** Mục **Bàn & Đơn Hàng** (`admin-fe/src/app/navigation.ts`, `Sidebar.tsx`, `AdminLayout.tsx`).
 - **Owner:** `/:slug/dashboard/tables` (truy cập `/dashboard/tables` hoặc `/rooms-tables` tự chuẩn hóa sang `/:slug/dashboard/tables`).
-- **Manager / Staff / KDS:** `/dashboard/tables` (`/rooms-tables` chuyển hướng sang `/dashboard/tables`).
+- **Manager / Staff:** `/dashboard/tables` (`/rooms-tables` chuyển hướng sang `/dashboard/tables`).
 - **Breadcrumb:** `Dashboard > Bàn & Đơn Hàng`.
 - Tái sử dụng hoàn toàn `AdminLayout` (ID 8), giữ nguyên Sidebar, Header và Auth Flow hiện tại.
 
@@ -135,7 +135,7 @@ Nhận trực tiếp payload `TableStatusEvent` từ WF2-10:
 ## 16. Ranh giới với WF4
 
 - WF2-11 không tạo đơn, không thêm/sửa món và không hiển thị dữ liệu Order giả.
-- Tab **Thực đơn (WF3)** trên toolbar được đánh dấu vô hiệu hóa rõ ràng cho đến khi module WF3 sẵn sàng.
+- Toolbar không có tab thực đơn: xem món ở **Thực Đơn Gốc** và thực đơn chi nhánh (WF3).
 - Khu vực **Đơn hàng & Thanh toán (WF4 / WF5)** trong Detail Panel chỉ thông báo phạm vi chờ tích hợp API WF4.
 
 ---

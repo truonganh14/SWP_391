@@ -1,6 +1,6 @@
 import {
-  Building2, ChevronRight, Clock3, LayoutGrid, QrCode, RefreshCw, Search, UsersRound,
-  UtensilsCrossed, Wifi, WifiOff, X,
+  Building2, ChevronRight, Clock3, QrCode, RefreshCw, Search, UsersRound,
+  Wifi, WifiOff, X,
 } from "lucide-react";
 import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -476,22 +476,6 @@ export default function TableStatusDiagramPage({
 
       {/* Top Toolbar */}
       <div className="ts-toolbar">
-        <div className="ts-mode-tabs" role="tablist" aria-label="Chế độ vận hành">
-          <button type="button" role="tab" aria-selected="true" className="ts-mode-tab ts-mode-active">
-            <LayoutGrid size={15} aria-hidden="true" /> Phòng / Bàn
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected="false"
-            disabled
-            title="Chức năng Thực đơn thuộc WF3 chưa được triển khai"
-            className="ts-mode-tab"
-          >
-            <UtensilsCrossed size={15} aria-hidden="true" /> Thực đơn (WF3)
-          </button>
-        </div>
-
         <div className="branch-search ts-search">
           <Search size={17} aria-hidden="true" />
           <input

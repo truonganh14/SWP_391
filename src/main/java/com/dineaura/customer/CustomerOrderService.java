@@ -18,6 +18,7 @@ import com.dineaura.table.TableStatusService;
 import com.dineaura.table.TableStatusTrigger;
 import com.dineaura.realtime.SocketEvents;
 import com.dineaura.tasknotif.TaskNotifService;
+import com.dineaura.tasknotif.TaskNotifType;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -139,8 +140,8 @@ public class CustomerOrderService {
         // Tru cac mon vua dat khoi gio chung cua ban (cac may khac nhan cart:updated).
         cartService.removeOrdered(session.getId(), guest.guestName(), items.stream()
                 .collect(Collectors.toMap(OrderItem::getMenuItemId, OrderItem::getQuantity, Integer::sum)));
-        taskNotifService.add("New order", "Table " + table.getName() + " need confirm order!",
-                restaurantId, branchId, guest.seeding());
+        taskNotifService.add(TaskNotifType.NEW_ORDER, "Bàn " + table.getName() + " có đơn chờ duyệt.",
+                order.getId(), "/orders", restaurantId, branchId, guest.seeding());
         return order;
     }
 

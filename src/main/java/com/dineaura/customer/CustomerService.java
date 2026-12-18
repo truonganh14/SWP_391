@@ -12,6 +12,7 @@ import com.dineaura.realtime.RealtimeNotifier;
 import com.dineaura.realtime.SocketEvents;
 import com.dineaura.realtime.SocketRooms;
 import com.dineaura.tasknotif.TaskNotifService;
+import com.dineaura.tasknotif.TaskNotifType;
 import com.dineaura.user.Role;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -119,10 +120,11 @@ public class CustomerService {
             Table table = tableRepository.findById(session.getTableId())
                     .orElseThrow(() -> ApiException.notFound("TABLE_NOT_FOUND", INVALID_TABLE_MESSAGE));
 
-            String description = "Table " + table.getName() + ": " + requestType.label()
+            String description = "Bàn " + table.getName() + ": " + requestType.label()
                     + (note == null || note.isBlank() ? "" : " - " + note.trim());
-            taskNotifService.add("Customer call", description, session.getRestaurantId(), session.getBranchId(),
-                    guest.seeding());
+            taskNotifService.add(TaskNotifType.CUSTOMER_CALL, description, table.getId(),
+                    requestType == CallStaffType.CASH_PAYMENT ? "/payments" : null,
+                    session.getRestaurantId(), session.getBranchId(), guest.seeding());
 
             Map<String, Object> tableRef = new LinkedHashMap<>();
             tableRef.put("name", table.getName());

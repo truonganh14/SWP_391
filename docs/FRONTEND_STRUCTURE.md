@@ -33,13 +33,13 @@ Xem [`customer-fe/README.md`](../customer-fe/README.md). Phần lớn code nằm
 admin-fe/src/
 ├─ main.tsx, styles.css       Khởi động React; CSS toàn cục
 ├─ app/                       Khung app: App.tsx (route), AdminLayout, Sidebar, Header,
-│                             NotificationList, navigation.ts (menu), roleAccess.ts (quyền)
+│                             navigation.ts (menu), roleAccess.ts (quyền)
 ├─ shared/                    auth.ts (phiên, authenticatedRequest), Dropdown, BranchDialog (khung dialog chung),
 │                             TablePagination (phân trang bảng)
 └─ features/
    ├─ auth/  admin/  dashboard/
    ├─ restaurant/  branches/  branch-staff/  tables/
-   ├─ menu/  orders/  payments/
+   ├─ menu/  orders/  payments/  notifications/
    └─ analytics/  activity/
 ```
 
@@ -59,6 +59,7 @@ Trong mỗi tính năng: **trang** (`*Page.tsx`) và file API / logic / CSS nằ
 | QR bàn (WF2) | `features/tables/qr/` | `TableQrDialog.tsx` (chọn kiểu in), `SingleTableQrDialog.tsx`, `RoomQrPrintDialog.tsx`, `BranchQrPrintDialog.tsx`, `tableQr.ts`, `tableQrService.ts`, `types.ts` |
 | Thực đơn (WF3) | `features/menu/` | `MenuManagementPage.tsx`, `BranchMenuPage.tsx`, `menuService.ts`, `hooks/`, `components/` |
 | Đơn theo bàn, màn bếp, lịch sử đơn (WF4) | `features/orders/` | `StaffOrdersPage.tsx`, `KitchenPage.tsx`, `OrderHistoryPage.tsx`, `orderService.ts` (API, socket, chuông), `components/BranchPicker.tsx`, `orders.css` |
+| Nút chuông, thông báo khách gọi (WF4) | `features/notifications/` | `NotificationBell.tsx`, `StaffCallAlerts.tsx`, `useTaskNotifs.ts` (API, socket), `taskNotif.ts`, `notifications.css` |
 | Thanh toán, doanh thu (WF3, trước là WF5; class CSS vẫn `wf5-…`) | `features/payments/` | `PaymentsPage.js`, `staff.js`, `revenue.js`, `bank.js`, `ui.js`, `payment.css` |
 | Báo cáo, phân tích | `features/analytics/` | `AnalyticsPage.tsx`, `BranchAnalyticsPage.tsx`, `BranchReportsPage.tsx`, `analytics.ts`, `components/` |
 | Nhật ký hoạt động | `features/activity/` | `BranchActivityPage.tsx`, `activityService.ts`, `types.ts`, `components/` |

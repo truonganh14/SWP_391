@@ -6,7 +6,7 @@ const EVERYONE: readonly AppRole[] = ["OWNER", "MANAGER", "STAFF", "KDS", "ADMIN
 const pageRoles: Record<string, readonly AppRole[]> = {
   "/dashboard": ["OWNER"],
   "/branches": ["OWNER", "MANAGER"],
-  "/dashboard/tables": ["OWNER", "MANAGER", "STAFF", "KDS"],
+  "/dashboard/tables": ["OWNER", "MANAGER", "STAFF"],
   "/orders": ["OWNER", "MANAGER", "STAFF"],
   "/payments": ["OWNER", "MANAGER", "STAFF"],
   "/kds": ["OWNER", "MANAGER", "KDS"],
