@@ -59,7 +59,7 @@ CLAUDE.md                      Bối cảnh dự án cho Claude Code (tự nạp
 
 ## 9 bước Spec Kit của 5 WF
 
-Làm ngày 2026-12-18, khi phần lớn code đã có. `PLAN.md` ghi lại thiết kế đang chạy, không phải kế hoạch viết trước khi code.
+Làm ngày 2026-12-18, khi phần lớn code đã có. `PLAN.md` ghi lại thiết kế đang chạy, không phải kế hoạch viết trước khi code. Bản để trình bày: [`docs/9-buoc-spec-kit/`](../docs/9-buoc-spec-kit/README.md).
 
 | # | Bước | Kết quả | Tình trạng |
 |---|---|---|---|

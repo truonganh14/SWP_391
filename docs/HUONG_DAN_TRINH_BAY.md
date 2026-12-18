@@ -135,7 +135,7 @@ Tạo sẵn nhà hàng, món, nhân viên và tài khoản ngân hàng để kh�
 | Backend | 327/327 test qua |
 | admin-fe | 124/124 test qua |
 
-> "Khi so code với spec, nhóm em tìm ra lỗi thật: hai khách quét QR cùng lúc có thể mở hai phiên bàn. Nhóm viết test thấy rớt, sửa code theo spec rồi test qua. Những điểm chưa chốt được ghi rõ ở phần Convergence, nhóm em không giấu."
+> "Khi so code với spec, nhóm em tìm ra lỗi thật: hai khách quét QR cùng lúc có thể mở hai phiên bàn. Nhóm sửa code theo spec và viết test: test rớt trên code cũ, qua trên code mới. Những điểm chưa chốt được ghi rõ ở phần Convergence, nhóm em không giấu."
 
 ## Câu hỏi hội đồng hay hỏi
 
@@ -153,21 +153,7 @@ Tạo sẵn nhà hàng, món, nhân viên và tài khoản ngân hàng để kh�
 
 ## Nếu được hỏi về 9 bước Spec Kit
 
-Mở bảng "9 bước Spec Kit của 5 WF" ở [`.sdd/README.md`](../.sdd/README.md), rồi lấy WF4 làm ví dụ:
-
-| Bước | Mở file | Chỉ vào |
-|---|---|---|
-| 1. Constitution | [`constitution.md`](../.sdd/global/constitution.md) | Ba lớp luật |
-| 2. Specify | [`SPEC.md`](../.sdd/specs/wf4-ordering/SPEC.md) | Mục Yêu cầu, BR4-1 |
-| 3. Clarify | `SPEC.md` | Mục Clarifications: câu hỏi, câu trả lời, câu còn mở |
-| 4. Plan | [`PLAN.md`](../.sdd/specs/wf4-ordering/PLAN.md) | Quyết định kỹ thuật, kiểm tra constitution |
-| 5. Checklist | [`chat-luong-spec.md`](../.sdd/specs/wf4-ordering/checklists/chat-luong-spec.md) | Câu hỏi soát câu chữ của spec |
-| 6. Tasks | [`TASKS.md`](../.sdd/specs/wf4-ordering/TASKS.md) | Việc đã làm và file tương ứng |
-| 7. Analyze | [Báo cáo soát](../.sdd/reviews/wf4-ordering-review-2026-12-18.md) | Dòng A1: lỗi quét QR |
-| 8. Implement | [`GuestFlowIntegrationTest.java`](../src/test/java/com/dineaura/customer/GuestFlowIntegrationTest.java) | Test 6 khách quét cùng lúc |
-| 9. Converge | `TASKS.md` | Phần Convergence: việc còn lại |
-
-> "Nhóm em áp dụng đủ 9 bước ngày 18/12, khi phần lớn code đã có. Vì vậy PLAN ghi lại thiết kế đang chạy. Giá trị lớn nhất là bước analyze và converge: so lại thì thấy chỗ code chưa đúng spec và sửa."
+Mở folder [`9-buoc-spec-kit/`](9-buoc-spec-kit/README.md): mỗi bước một file, có ví dụ thật và lời nói mẫu.
 
 ## Nên mở và không nên mở
 
