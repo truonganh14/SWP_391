@@ -2,8 +2,9 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **0.1.0** |
-| Trạng thái | **DRAFT**. Bản triển khai thử trên `feature/wf6` theo tài liệu Word gọi là WF6. Nhóm duyệt mục 2 và 5, ký mục 9 trước khi chuyển APPROVED. |
+| Phiên bản | **0.3.0** |
+| Trạng thái | **DRAFT**. **Đã có code trên `main`** (backend `inventory/`, admin-fe `features/inventory/`); chờ nghiệm thu mục 7 và chữ ký mục 9 để chuyển APPROVED. Nhánh `feature/wf6` và tài liệu Word gọi phần này là WF6. |
+| Căn cứ | Đối chiếu API, mã lỗi, trạng thái phiếu với code `main` `8ecd22e` (2026-12-18), cộng các thay đổi ghi ở CHANGELOG cùng ngày |
 | Phụ trách | Linh |
 | Mức độ | Detailed (phần giá vốn đụng tiền: Formal) |
 | Phần chung | [`system-arch.md`](../../global/system-arch.md), [`constitution.md`](../../global/constitution.md) |
@@ -11,6 +12,22 @@
 > Từ 2026-12-16, **WF5 là Quản lý kho**. Phần thanh toán và doanh thu (WF5 cũ) đã gộp vào [WF3](../wf3-menu-payment/SPEC.md). Code cũ ghi "WF5" (comment, class CSS `wf5-…`, biến `WF5_CASSO_ENABLED`) là phần thanh toán, không phải kho.
 
 Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, M, S, K, A, G): xem đầu [`system-arch.md`](../../global/system-arch.md).
+
+## Clarifications
+
+Ghi theo bước `/speckit-clarify`. Câu đã trả lời lấy từ spec và code hiện có, người phụ trách WF xác nhận lại khi ký. Câu còn mở chưa được tự quyết.
+
+### Session 2026-12-18
+
+- Q: Kiểm kê lệch đúng 5% thì có cần duyệt không? → A: Không, chỉ khi **vượt** 5% (BR5-20).
+- Q: Tồn đang âm mà nhập hàng thì giá vốn tính sao? → A: Coi lượng cũ bằng 0, giá vốn lấy theo lần nhập đó (`StockRules.average`).
+- Q: Phiếu chuyển bị huỷ thì ghi sổ thế nào? → A: Cộng đủ lại cho nơi gửi bằng `TRANSFER_IN` (SPEC mục 5, quy ước triển khai).
+
+**Còn mở, chờ người quyết:**
+
+- Báo cáo tính ngày theo múi giờ nào? BR5-24 ghi múi giờ nhà hàng, quy ước ở mục 5 và code ghi giờ Việt Nam. (Người quyết: Linh)
+- Lỗi xung đột trạng thái trả 400 hay 409 (T509)? (Người quyết: Linh)
+- BR5-18 giữ hay bỏ, vì WF4 không cho huỷ món đã nấu? (Người quyết: Linh, Trường Anh)
 
 ## 1. Bối cảnh và mục tiêu
 
@@ -52,13 +69,13 @@ Không thêm vai trò mới.
 | `branch_stocks` | `branchId`, `ingredientId`, `quantity`, `avgCost` (VND / `baseUnit`), `lowStockNotified` | Bản tính sẵn để đọc nhanh; duy nhất theo (`branchId`, `ingredientId`) |
 | `stock_movements` | `restaurantId`, `branchId`, `ingredientId`, `type`, `quantity` (±), `unitCost`, `refType`, `refId`, `reason`, `createdBy`, `createdAt` (UTC) | **Sổ kho, nguồn sự thật.** `type` ∈ `OPENING`, `IMPORT`, `CONSUME`, `WASTE`, `ADJUST`, `TRANSFER_OUT`, `TRANSFER_IN` |
 | `stock_receipts` | `branchId`, `supplierId`, `status`, `lines[{ingredientId, quantity, unitPrice, expiryDate}]`, `confirmedAt` | Phiếu nhập |
-| `stock_counts` | `branchId`, `status`, `startedAt`, `lines[{ingredientId, bookQty, countedQty}]`, `approvedBy` | Phiếu kiểm kê |
-| `stock_transfers` | `fromBranchId`, `toBranchId`, `status`, `lines[{ingredientId, sentQty, receivedQty}]` | Phiếu chuyển kho |
+| `stock_counts` | `branchId`, `status`, `startedAt`, `lines[{ingredientId, bookQty, quantity, unitPrice}]`, `reason`, `approvedBy` | Phiếu kiểm kê; `quantity` là số thực đếm |
+| `stock_transfers` | `branchId` (nơi gửi), `toBranchId`, `status`, `lines[{ingredientId, quantity, receivedQty}]` | Phiếu chuyển kho |
 
 ### 4.2 Bất biến
 
 - **INV5-1:** Với mọi (`branchId`, `ingredientId`): `branch_stocks.quantity` = tổng `stock_movements.quantity`.
-- **INV5-2:** Mỗi `orderItemId` có tối đa một dòng `CONSUME` (index duy nhất `refType + refId + type + ingredientId`).
+- **INV5-2:** Mỗi cặp (`orderItemId`, `ingredientId`) có tối đa một dòng `CONSUME`; `_id` của dòng sổ là `type:refId:ingredientId` nên ghi trùng bị DB từ chối.
 - **INV5-3:** Dòng `stock_movements` không sửa, không xoá; sai thì ghi dòng điều chỉnh.
 - **INV5-4:** Số lượng lưu theo `baseUnit`, tối đa 3 chữ số thập phân; tiền là VND số nguyên (làm tròn half-up).
 
@@ -74,7 +91,7 @@ Không thêm vai trò mới.
 ### 4.4 Máy trạng thái phiếu
 
 - Phiếu nhập: `DRAFT` → `CONFIRMED`; `DRAFT` → `CANCELLED`.
-- Kiểm kê: `COUNTING` → `SUBMITTED` → `APPLIED`; `SUBMITTED` → `PENDING_APPROVAL` → `APPLIED` khi lệch lớn.
+- Kiểm kê: `DRAFT` → `CONFIRMED` khi lệch trong ngưỡng; `DRAFT` → `PENDING_APPROVAL` → `CONFIRMED` khi lệch lớn và OWNER duyệt.
 - Chuyển kho: `IN_TRANSIT` → `RECEIVED`; `IN_TRANSIT` → `CANCELLED` (hoàn lại bên gửi).
 
 ## 5. Yêu cầu
@@ -103,14 +120,14 @@ Không thêm vai trò mới.
 | GET | `/api/inventory/locations` | O, M | Mã và tên điểm nhận cùng nhà hàng, cờ accessible xác định nơi được thao tác |
 | GET | `/api/branches/{branchId}/stock-counts`, `/api/branches/{branchId}/stock-transfers` | O, M | Phiếu kiểm kê, chuyển đi và đến |
 
-Quy ước triển khai trên nhánh feature/wf6 theo [ADR-006](../../rfcs/ADR-006-inventory.md)
+Quy ước triển khai theo [ADR-006](../../rfcs/ADR-006-inventory.md)
 
 - Màn hình admin `/inventory` dành cho OWNER, MANAGER, STAFF, KDS. Ẩn giá vốn với STAFF và KDS. Quyền từng thao tác theo bảng trên. Dùng lại tasknotifs và sự kiện WF3 hiện có.
 - Các phiếu gửi `lines[{ingredientId, quantity}]`. Tồn đầu kỳ thêm unitPrice theo đơn vị gốc. Phiếu nhập thêm supplierId, unitPrice theo đơn vị mua và expiryDate tùy chọn. Dùng ngày ISO. Không lặp nguyên liệu trong phiếu. Excel tồn đầu kỳ dùng ba cột tên, số lượng, đơn giá với hàng tiêu đề.
 - Kiểm kê ghi bookQty và giá vốn tại thời điểm mở phiếu. quantity của dòng kiểm kê là số thực đếm. Khi duyệt, cộng đúng chênh lệch vào tồn hiện tại. Trả 409 STOCK_COUNT_NEEDS_APPROVAL sau khi lưu trạng thái chờ duyệt.
 - Phiếu chuyển lưu branchId là nơi gửi, toBranchId là nơi nhận, quantity là lượng gửi. Nhận hàng gửi quantity thực nhận, lưu receivedQty. Khi nhận thiếu, hoàn phần thiếu bằng ADJUST rồi ghi WASTE tại nơi gửi. Hủy phiếu đang chuyển hoàn đủ bằng TRANSFER_IN ở nơi gửi.
 - Tồn trả rows và portions theo mã món. Báo cáo tính từ đầu ngày from đến hết ngày to theo giờ Việt Nam, lượng xuất mang dấu âm. Định lượng rỗng gỡ công thức. Báo hết món có source MANUAL hoặc INVENTORY.
-- Lỗi dữ liệu kho bổ sung gồm STOCK_NOT_FOUND (404), INGREDIENT_DUPLICATE và COUNT_CLOSED (400).
+- Lỗi dữ liệu kho bổ sung gồm STOCK_NOT_FOUND (404), INGREDIENT_DUPLICATE và COUNT_CLOSED (400). Phần kho trả 400 cho mọi vi phạm luật, 404 khi không tìm thấy, 409 chỉ cho STOCK_COUNT_NEEDS_APPROVAL.
 - WF4 giữ ba trường nội bộ trên OrderItem khi trừ kho chưa hoàn tất, gồm stockPendingBranch, stockPendingBy và stockPlan (định lượng theo mã nguyên liệu). Các trường này không trả qua JSON. Lịch thử lại và điều kiện xử lý theo ADR-006.
 
 ### 5.1 Thiết lập
@@ -141,7 +158,7 @@ Quy ước triển khai trên nhánh feature/wf6 theo [ADR-006](../../rfcs/ADR-0
 
 - **BR5-16 [E]:** WHEN tồn xuống dưới `minStock`, THE hệ thống SHALL gửi một thông báo cho Manager của chi nhánh và Owner; không gửi lại cho tới khi tồn lên lại trên ngưỡng.
 - **BR5-17 [X]:** IF ghi hủy hàng không có lý do hoặc `quantity` ≤ 0, THEN THE hệ thống SHALL từ chối với `400`; hợp lệ thì ghi `WASTE`.
-- **BR5-18 [U]:** THE báo cáo hao hụt SHALL tính cả món bị huỷ sau khi đã `cooking` (nguyên liệu đã trừ ở BR5-9, tồn không đổi thêm).
+- **BR5-18 [U]:** THE báo cáo hao hụt SHALL tính cả món bị huỷ sau khi đã `cooking` (nguyên liệu đã trừ ở BR5-9, tồn không đổi thêm). Hiện WF4 không cho huỷ món đã `cooking` (BR4-9), nên luật này chỉ có tác dụng nếu sau này mở quyền huỷ.
 - **BR5-19 [E]:** WHEN gửi kiểm kê, THE hệ thống SHALL ghi `ADJUST` = số đếm − tồn sổ tại `startedAt` cộng các dòng sổ phát sinh sau `startedAt`.
 - **BR5-20 [X]:** IF tổng giá trị chênh lệch kiểm kê vượt 5% giá trị tồn sổ, THEN THE hệ thống SHALL chuyển phiếu sang `PENDING_APPROVAL`, trả `STOCK_COUNT_NEEDS_APPROVAL`, và chỉ ghi `ADJUST` khi OWNER duyệt.
 - **BR5-21 [E]:** WHEN tạo phiếu chuyển kho, THE hệ thống SHALL ghi `TRANSFER_OUT` ở chi nhánh gửi; WHEN chi nhánh nhận xác nhận, THE hệ thống SHALL ghi `TRANSFER_IN` theo số thực nhận và ghi phần thiếu là `WASTE` ở chi nhánh gửi.
@@ -156,15 +173,19 @@ Quy ước triển khai trên nhánh feature/wf6 theo [ADR-006](../../rfcs/ADR-0
 
 ### 5.6 Mã lỗi mới
 
+> Bản 0.1.0 đề xuất 409 cho các lỗi xung đột trạng thái; code đang trả 400. Bảng dưới ghi theo code. Muốn đổi thành 409 cho khớp quy ước ở system-arch mục 6.2 thì làm task T509.
+
 | Mã | HTTP | Khi nào |
 |---|---|---|
-| `INGREDIENT_NOT_FOUND` | 404 | Nguyên liệu không có hoặc khác nhà hàng |
-| `INGREDIENT_IN_USE` | 409 | BR5-4 |
+| `STOCK_NOT_FOUND` | 404 | Nguyên liệu, nhà cung cấp, món hoặc phiếu không có hoặc khác nhà hàng |
+| `INGREDIENT_DUPLICATE` | 400 | BR5-2, trùng tên |
+| `COUNT_CLOSED` | 400 | Nhập số đếm, gửi hoặc duyệt phiếu kiểm kê không còn ở trạng thái cho phép |
+| `INGREDIENT_IN_USE` | 400 | BR5-4 |
 | `RECIPE_INVALID` | 400 | BR5-3 |
-| `OPENING_ALREADY_SET` | 409 | BR5-5 |
-| `RECEIPT_ALREADY_CONFIRMED` | 409 | BR5-7 |
-| `STOCK_COUNT_NEEDS_APPROVAL` | 202 | BR5-20 |
-| `TRANSFER_NOT_IN_TRANSIT` | 409 | BR5-22 |
+| `OPENING_ALREADY_SET` | 400 | BR5-5 |
+| `RECEIPT_ALREADY_CONFIRMED` | 400 | BR5-7 |
+| `STOCK_COUNT_NEEDS_APPROVAL` | 409 | BR5-20; phiếu đã được lưu ở `PENDING_APPROVAL` |
+| `TRANSFER_NOT_IN_TRANSIT` | 400 | BR5-22 |
 
 ## 6. Yêu cầu phi chức năng
 
@@ -185,16 +206,23 @@ Quy ước triển khai trên nhánh feature/wf6 theo [ADR-006](../../rfcs/ADR-0
 
 ## 8. Truy vết
 
-Các test backend thuộc `InventoryIntegrationTest` và `CookingServiceTest`. Test giao diện và quyền thao tác nằm trong `admin-fe/tests/inventory.test.mjs` và `admin-fe/tests/inventoryViews.test.mjs`. Xem [kịch bản nghiệm thu](../../../docs/WF6-kho.md). Các test liệt kê chưa bao phủ toàn bộ từng nhóm.
+Test backend ở `src/test/java/com/dineaura/inventory/InventoryIntegrationTest.java` (bảng dưới chỉ ghi tên test) và `order/CookingServiceTest`. Test giao diện và quyền thao tác ở `admin-fe/tests/inventory.test.mjs`, `inventoryViews.test.mjs`. Xem [kịch bản nghiệm thu](../../../docs/WF6-kho.md).
 
 | Yêu cầu | Test |
 |---|---|
-| INV5-1 | openingImportAndCookingReconcile, rollbackRemovesBothBalanceAndLedger |
-| BR5-1 → BR5-5 | hidesOtherRestaurants, rejectsInvalidOrDuplicateData |
-| BR5-6 → BR5-8 | openingImportAndCookingReconcile, ownerCanRecordOpeningAndReadStockThroughHttp |
-| BR5-9 → BR5-15 | openingImportAndCookingReconcile, ownerCanRecordOpeningAndReadStockThroughHttp, CookingServiceTest.kitchenStatusSurvivesStockFailureAndRetryUsesOriginalRecipe |
-| BR5-16 → BR5-23 | countingPreservesConcurrentSalesAndNeedsApproval, transferDoesNotDeductShortageTwice, ownerCanRecordOpeningAndReadStockThroughHttp |
-| BR5-24 → BR5-26 | ownerCanRecordOpeningAndReadStockThroughHttp (tồn cuối, giá vốn, lãi gộp và khoảng ngày đảo) |
+| INV5-1 | `openingImportAndCookingReconcile`, `rollbackRemovesBothBalanceAndLedger` |
+| INV5-2, BR5-10 | `openingImportAndCookingReconcile` (trừ kho hai lần cho cùng một món) |
+| BR5-1 | `hidesOtherRestaurants` |
+| BR5-2 → BR5-5 | `setupRulesReturnTheDocumentedErrorCodes`, `rejectsInvalidOrDuplicateData` |
+| BR5-6 | `openingImportAndCookingReconcile` |
+| BR5-7, BR5-8 | `receiptIsFrozenOnceConfirmedAndRejectsBadLines` |
+| BR5-9, BR5-13, BR5-14 | `ownerCanRecordOpeningAndReadStockThroughHttp` (gồm AC5-4); thử lại khi lỗi: `CookingServiceTest#kitchenStatusSurvivesStockFailureAndRetryUsesOriginalRecipe` |
+| BR5-11, BR5-12, BR5-15 | `cookingAllowsNegativeStockSkipsDishesWithoutRecipeAndUsesTheNewRecipeOnlyLater` (nhãn "chưa định lượng" và cảnh báo trên màn hình ✋) |
+| BR5-16, BR5-17, BR5-23 | `lowStockAlertsOncePerDropAndEveryWriteIsAudited` (AC5-5) |
+| BR5-18 | **CHƯA CÓ TEST** (T513) |
+| BR5-19, BR5-20 | `countWithinFivePercentIsConfirmedWithoutApproval`, `countingPreservesConcurrentSalesAndNeedsApproval` (AC5-6) |
+| BR5-21, BR5-22 | `transferDoesNotDeductShortageTwice`, `cancelledTransferReturnsEverythingAndForeignTargetIsNotFound` |
+| BR5-24 → BR5-26 | `ownerCanRecordOpeningAndReadStockThroughHttp` (tồn cuối, giá vốn, lãi gộp, khoảng ngày đảo); múi giờ chờ T511 |
 
 ### Kiểm thử nhập Excel trên admin-fe
 

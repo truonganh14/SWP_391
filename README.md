@@ -1,12 +1,16 @@
-# DineAura Backend — Spring Boot Base Project
+# DineAura: hệ thống quản lý nhà hàng, gọi món qua QR
 
-Khung dự án ban đầu cho backend DineAura: **Java 17 + Spring Boot 3.3 + MongoDB**.
-Đã có sẵn phần nền (cấu hình, bảo mật JWT, định dạng response, xử lý lỗi, Swagger)
-và một module mẫu (`auth`, `user`) để làm theo khi viết chức năng mới.
+Đồ án SWP391: quản lý nhà hàng nhiều chi nhánh. Khách quét QR tại bàn để gọi món; nhân viên, bếp và thu ngân nhận thông tin ngay.
+
+| Phần | Công nghệ | Cổng |
+|---|---|---|
+| Backend `src/` | Java 17, Spring Boot 3.3, MongoDB | 3800 |
+| `admin-fe/` (Admin, Owner, Manager, Staff, KDS) | React 19, Vite, TypeScript | 3001 |
+| `customer-fe/` (khách) | React 19, Vite, TypeScript | 5173 |
 
 ## Tài liệu đặc tả (SDD)
 
-Dự án làm theo Spec-Driven Development: đọc [`AGENTS.md`](AGENTS.md) và [`.sdd/README.md`](.sdd/README.md) trước. Hợp đồng chung ở `.sdd/global/system-arch.md`, luật bất biến ở `.sdd/global/constitution.md`, spec từng WF ở `.sdd/specs/<wf>/SPEC.md`. Tài liệu tham khảo từng API, màn hình ở `docs/`.
+Dự án làm theo Spec-Driven Development (spec có trước, code theo spec). Cách trình bày với hội đồng: [`docs/HUONG_DAN_TRINH_BAY.md`](docs/HUONG_DAN_TRINH_BAY.md). Trước khi sửa code, đọc [`AGENTS.md`](AGENTS.md) và [`.sdd/README.md`](.sdd/README.md). Hợp đồng chung ở `.sdd/global/system-arch.md`, luật bất biến ở `.sdd/global/constitution.md`, spec từng WF ở `.sdd/specs/<wf>/SPEC.md`. Tài liệu tham khảo từng API, màn hình ở `docs/`.
 
 ## Yêu cầu
 
@@ -93,8 +97,6 @@ $env:DINEAURA_TEST_MONGOD = 'C:\path\to\mongod.exe'
 
 Nếu file `mongod` hoặc thư mục dữ liệu MongoDB nằm trong `target/`, dùng `verify` để tránh Maven `clean` xóa chúng.
 
-Frontend Next.js chỉ cần trỏ `NEXT_PUBLIC_API_URL=http://localhost:3800`.
-
 ## Cấu trúc thư mục
 
 ```
@@ -103,10 +105,13 @@ src/main/java/com/dineaura
 ├── config/                      # Cấu hình chung (AppProperties, Swagger)
 ├── security/                    # JWT, filter xác thực, phân quyền, CORS
 ├── common/                      # Response chuẩn, exception, phân trang, BaseDocument
-├── auth/                        # Module mẫu: signup / login / refresh / logout
+├── auth/                        # Đăng ký, OTP, đăng nhập, đổi và quên mật khẩu
 │   └── dto/
-└── user/                        # Module mẫu: model User, GET/PUT /api/users/me
-    └── dto/
+├── user/                        # Tài khoản, GET/PUT /api/users/me
+├── branch/ table/ …             # WF2: chi nhánh, phòng, bàn, trạng thái bàn
+├── menu/ payment/               # WF3: thực đơn, thanh toán, doanh thu
+├── customer/ order/             # WF4: khách gọi món, đơn hàng, bếp
+└── inventory/                   # WF5: kho nguyên liệu
 ```
 
 Mỗi module (feature) gồm các lớp sau:
@@ -139,7 +144,7 @@ Lỗi (ném `ApiException` trong service, `GlobalExceptionHandler` tự format):
   nên JSON giữ đúng tên `isActive`.
 - Khoá ngoại lưu dạng ObjectId: `@Field(targetType = FieldType.OBJECT_ID) String restaurantId;`
 
-## Xác thực & phân quyền
+## Xác thực và phân quyền
 
 - Header: `Authorization: Bearer <accessToken>`.
 - Role: `ADMIN`, `OWNER`, `MANAGER`, `STAFF`, `KDS`.
@@ -157,8 +162,6 @@ Lỗi (ném `ApiException` trong service, `GlobalExceptionHandler` tự format):
 4. `dto/CreateBranchRequest` (record + annotation validation).
 5. `BranchService`: logic, kiểm tra quyền sở hữu, ném `ApiException`.
 6. `BranchController` với `@RequestMapping("/api/branches")`, trả `ApiResponse.ok(...)`.
-
-Danh sách API backend cũ cần làm tiếp nằm trong `swagger-output.json` của repo frontend.
 
 ## Realtime (Socket.IO)
 
@@ -184,9 +187,3 @@ npm run dev            # http://localhost:5173
 ```
 
 Link QR mẫu: `/customer/menu/{restaurantId}/{branchId}?tableId={tableId}&roomId={roomId}`. Backend cần `CORS_ORIGINS=http://localhost:5173`.
-
-## Chưa có trong base (làm khi cần)
-
-- Xác thực email / OTP / quên mật khẩu (cần cấu hình SMTP)
-- Lưu và thu hồi refresh token (hiện token stateless, logout chỉ xoá phía client)
-- Các module nghiệp vụ: nhà hàng, chi nhánh, bàn, menu, đơn hàng, thanh toán, báo cáo

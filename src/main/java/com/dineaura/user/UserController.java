@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -32,6 +33,7 @@ public class UserController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Account unavailable")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Account not found")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "Database unavailable")
+    @PreAuthorize("isAuthenticated()")
     @GetMapping("/me")
     public ResponseEntity<Map<String, Object>> me() {
         return ApiResponse.ok(userService.getProfile());
@@ -44,6 +46,7 @@ public class UserController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Account unavailable")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Account not found")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "Database unavailable")
+    @PreAuthorize("isAuthenticated()")
     @PutMapping("/me")
     public ResponseEntity<Map<String, Object>> updateMe(@Valid @RequestBody UpdateProfileRequest req) {
         return ApiResponse.ok(userService.updateProfile(req), "Cap nhat thong tin thanh cong.");

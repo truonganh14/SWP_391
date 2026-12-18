@@ -84,6 +84,6 @@ $env:DINEAURA_TEST_MONGOD = 'C:\path\to\mongod.exe'
 
 ## Kết quả nghiệm thu
 
-- `npm run build` và 20 unit test frontend đạt.
+- `npm run build` và 20 kiểm thử đơn vị frontend đạt.
 - Chromium đạt luồng Owner của Task 11 ở năm kích thước với Spring Boot và MongoDB thử nghiệm. Luồng hồi quy Task 10 cũng đạt.
 - 24 bài kiểm thử tích hợp Java đạt, gồm 14 cho Room/Table và 10 cho tenant. Quyền Manager được xác minh ở lớp tích hợp Backend.

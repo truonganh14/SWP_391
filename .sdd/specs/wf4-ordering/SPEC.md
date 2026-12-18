@@ -2,15 +2,30 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.3.0** |
-| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf4-ordering/v1.2.0` |
+| Phiên bản | **1.5.0** |
+| Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf4-ordering/v1.5.0` |
 | Phụ trách | Trường Anh |
-| Căn cứ | Code `main` commit `282d662` (sau PR #13) |
+| Căn cứ | Đối chiếu API, mã yêu cầu và test với code `main` `8ecd22e` (2026-12-18), cộng các thay đổi ghi ở CHANGELOG cùng ngày |
 | Phần chung | [`system-arch.md`](../../global/system-arch.md): vai trò, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, mã lỗi. [`constitution.md`](../../global/constitution.md): luật bất biến |
 
 > Spec đã APPROVED thì **không sửa trong sprint**. Phát sinh thì ghi `SPEC_addendum.md` trong thư mục này, gộp vào bản sau. Đổi hợp đồng theo [system-arch mục 15](../../global/system-arch.md).
 
 Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, M, S, K, A, G): xem đầu [`system-arch.md`](../../global/system-arch.md).
+
+## Clarifications
+
+Ghi theo bước `/speckit-clarify`. Câu đã trả lời lấy từ spec và code hiện có, người phụ trách WF xác nhận lại khi ký. Câu còn mở chưa được tự quyết.
+
+### Session 2026-12-18
+
+- Q: Phòng của bàn đang tắt thì khách vào được không? → A: Không, trả 409 `ROOM_INACTIVE`. BR4-2 mới nhắc bàn, chi nhánh, nhà hàng; phòng tắt làm bàn thành `DISABLED` theo system-arch 10.2.
+- Q: Khi nào trả `NOT_ALLOW_UPDATE`, khi nào trả `ORDER_PAID` (BR4-11)? → A: Khách nhận `NOT_ALLOW_UPDATE`, nhân viên nhận `ORDER_PAID`.
+- Q: Khách gọi nhân viên thất bại có bị tính lượt 60 giây không? → A: Không, lượt được hoàn lại (BR4-15).
+
+**Còn mở, chờ người quyết:**
+
+- BR4-5 ghi trả `CART_CONFLICT` ngay khi giỏ cũ. Code tự thử lại tới 5 lần rồi mới trả lỗi. Giữ cách này và sửa câu chữ BR4-5? (Người quyết: Trường Anh)
+- Có thêm phòng tắt vào BR4-2 không? (Người quyết: Trường Anh)
 
 ## 1. Yêu cầu
 
@@ -43,7 +58,9 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 | GET | `/kitchen/items` | O, M, S, K | Hàng đợi bếp: món `confirmed`/`cooking`/`ready`, đặt trước lên trước |
 | PUT | `/kitchen/items/{itemId}/status` | O, M, S, K | `{ "status": "cooking" \| "ready" \| "served" }` |
 
-- **BR4-1 [E]:** WHEN khách nhập tên ở bàn chưa có phiên mở, THE hệ thống SHALL mở phiên bàn mới và cấp `guestToken` hạn **12 giờ**; nếu bàn đã có phiên mở thì cho khách vào phiên đó.
+- **BR4-1 [E]:** WHEN khách nhập tên ở bàn chưa có phiên mở, THE hệ thống SHALL mở phiên bàn mới và cấp `guestToken` hạn **12 giờ**; nếu bàn đã có phiên mở thì cho khách vào phiên đó. Lúc này bàn mới được giữ (`UNAVAILABLE`), chưa phải `OCCUPIED` (BR2-10).
+- **BR4-24 [E]:** WHEN khách đặt đơn đầu tiên của phiên, THE hệ thống SHALL đánh dấu phiên `hasOrder = true` và chuyển bàn sang `OCCUPIED`.
+- **BR4-25 [E]:** WHEN món chuyển sang `cooking`, THE hệ thống SHALL gọi WF5 trừ kho theo định lượng (BR5-9). IF trừ kho lỗi, THEN trạng thái món SHALL vẫn được giữ và hệ thống SHALL thử lại mỗi 30 giây.
 - **BR4-2 [X]:** IF bàn, chi nhánh hoặc nhà hàng đang tắt, hoặc bàn không thuộc chi nhánh trong link, THEN THE hệ thống SHALL từ chối khách vào bàn.
 - **BR4-3 [U]:** THE giỏ hàng SHALL dùng chung cho mọi khách cùng phiên bàn.
 - **BR4-4 [E]:** WHEN giỏ chung thay đổi, THE hệ thống SHALL phát `cart:updated` tới mọi khách cùng phiên.
@@ -62,7 +79,7 @@ Ký hiệu loại yêu cầu (EARS) `[U] [E] [S] [O] [X]` và cột Quyền (O, 
 - **BR4-23 [U]:** THE màn "Đơn theo bàn" SHALL cho lọc theo bàn và chỉ đơn còn món chờ duyệt; màn bếp SHALL cho gom món cùng tên và ghi chú trong mỗi cột (lọc, gom ở giao diện, không thêm API).
 - **BR4-12 [E]:** WHEN nhân viên duyệt đơn, THE hệ thống SHALL chuyển mọi món `pending` của đơn sang `confirmed` và phát `order:confirm`.
 - **BR4-13 [U]:** THE hàng đợi bếp SHALL gồm món `confirmed`, `cooking`, `ready` của chi nhánh, món đặt trước đứng trước.
-- **BR4-14 [U]:** THE hệ thống SHALL phát mọi sự kiện đơn hàng qua **một chỗ duy nhất** là `OrderEvents.send` ([system-arch mục 9.1](../../global/system-arch.md)).
+- **BR4-14 [U]:** THE hệ thống SHALL phát mọi sự kiện đơn hàng qua **một chỗ duy nhất** là `OrderEvents.send`, trừ `order:paid` do `PaymentLifecycleService` (WF3) phát sau khi thanh toán ([system-arch mục 9.1](../../global/system-arch.md)).
 - **BR4-15 [X]:** IF một phiên gọi nhân viên lần nữa trong vòng **60 giây**, THEN THE hệ thống SHALL từ chối (429). Loại yêu cầu hợp lệ: `WET_TISSUES`, `REFILL_WATER`, `GENERAL_ASSISTANCE`, `CASH_PAYMENT`.
 - **BR4-16 [E]:** WHEN khách gọi nhân viên, THE hệ thống SHALL tạo thông báo và phát `staff:call` tới Staff của chi nhánh và Owner.
 - **BR4-17 [X]:** IF khách dùng `guestToken` của phiên khác hoặc đã hết hạn, THEN THE hệ thống SHALL trả 401 và không trả dữ liệu đơn.
@@ -79,6 +96,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 - **AC4-7** (BR4-20): **Given** hôm nay bàn A có 1 đơn chưa trả, bàn B có 1 đơn đã trả, **When** lọc `paid=false`, **Then** chỉ thấy đơn bàn A.
 - **AC4-8** (BR4-21): **Given** món đang `ready`, **When** khách bấm "Đã nhận", **Then** nhận `ITEM_NOT_SERVED`; khi món `served` thì được và trạng thái vẫn là `served`.
 - **AC4-6** (BR4-15): **Given** khách vừa gọi nhân viên, **When** gọi lần nữa sau 30 giây, **Then** nhận 429.
+- **AC4-9** (BR4-1, BR4-24): **Given** bàn trống, **When** nhiều khách cùng quét QR và nhập tên, **Then** mọi khách vào cùng một phiên, bàn ở `UNAVAILABLE`; **When** có đơn đầu tiên, **Then** bàn chuyển `OCCUPIED`.
 
 ## 3. Truy vết (yêu cầu → test)
 
@@ -86,19 +104,25 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 
 | Yêu cầu | Test tự động |
 |---|---|
-| BR4-1, BR4-2 | **CHƯA CÓ TEST** (khách vào bàn) |
-| BR4-3, BR4-4, BR4-5 | **CHƯA CÓ TEST** (giỏ chung) |
+| BR4-1 | `customer/GuestFlowIntegrationTest#guestsScanningTheSameTableTogetherShareOneSessionAndHoldTheTable` (AC4-9), `#legacyOpenSessionIsCompletedInsteadOfOpeningAnother` |
+| BR4-2 | `customer/GuestFlowIntegrationTest#rejectsGuestsWhenTheTableBranchOrRestaurantIsNotUsable` |
+| BR4-3 | `customer/GuestFlowIntegrationTest#guestsShareOneCartOrderOccupiesTheTableAndAPaidSessionIsClosedForChanges` |
+| BR4-4, BR4-5 | `customer/SessionCartServiceTest` (3 test) |
 | BR4-6, BR4-7 | `order/OrderRulesTest#itemMovesForwardOneStepAtATime`, `#itemCannotSkipStepsOrGoBack` |
 | BR4-8, BR4-9 | `order/OrderRulesTest#onlyItemsNotYetCookingCanBeEdited` |
 | BR4-18 | `customer/CustomerOrderCancelTest#quantityZeroCancelsTheItemInsteadOfDeletingIt` |
-| BR4-19 | **CHƯA CÓ TEST** ✋ (mở trang khách, xem tên bàn) |
+| BR4-19 | `table/RoomTableIntegrationTest#customerTableLookupReturnsOnlyTheirTableAndScopesRoomNames` |
 | BR4-10 | `order/OrderRulesTest#orderTotalSkipsCancelledItemsAndAddsTax` |
-| BR4-11 | **CHƯA CÓ TEST** |
-| BR4-12, BR4-13, BR4-14 | **CHƯA CÓ TEST** (`OrderService`) |
-| BR4-15, BR4-16 | **CHƯA CÓ TEST** (`CallStaffThrottle`) |
+| BR4-11 | `customer/GuestFlowIntegrationTest#guestsShareOneCartOrderOccupiesTheTableAndAPaidSessionIsClosedForChanges` (khách, AC4-5), `order/OrderServiceTest#paidOrderCannotBeChangedByStaff` (nhân viên) |
+| BR4-12 | `order/OrderServiceTest#confirmMovesEveryPendingItemAndLeavesTheRest` |
+| BR4-13 | `order/OrderServiceTest#kitchenQueueKeepsOnlyKitchenStatusesOldestFirst` |
+| BR4-14 | `order/OrderServiceTest#orderEventsAreEmittedFromOnePlaceOnly` |
+| BR4-15, BR4-16 | `customer/CallStaffTest` (3 test) |
 | BR4-20 | `order/OrderHistoryFilterTest` |
 | BR4-21 | `customer/CustomerOrderReceivedTest` |
-| BR4-22, BR4-23 | **CHƯA CÓ TEST** ✋ (giao diện) |
+| BR4-22, BR4-23 | ✋ (giao diện, T407) |
+| BR4-24 | `customer/GuestFlowIntegrationTest#guestsShareOneCartOrderOccupiesTheTableAndAPaidSessionIsClosedForChanges` (đặt đơn đầu tiên), `table/TableSessionsTest`, `table/TableStatusServiceTest` |
+| BR4-25 | `order/CookingServiceTest#kitchenStatusSurvivesStockFailureAndRetryUsesOriginalRecipe` |
 | BR4-17 | `customer/GuestTokenServiceTest` (ký và kiểm token), `payment/GuestPaymentStatusTest` |
 
 ## 4. Lịch sử

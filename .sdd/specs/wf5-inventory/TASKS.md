@@ -1,18 +1,33 @@
-# TASKS WF5
+# Danh sách công việc (Tasks): WF5 Quản lý kho nguyên liệu
 
-Nhánh `feature/wf6` triển khai thử T502–T508 theo tài liệu Word và SPEC, bao gồm chuyển kho. T501 còn chờ chữ ký. Các task triển khai chờ kiểm thử và nghiệm thu trước khi đóng.
+**Đầu vào (Input)**: [SPEC.md](./SPEC.md), [PLAN.md](./PLAN.md)
 
-Việc còn lại của spec này. Mỗi task: làm một PR, xong thì đổi trạng thái và cập nhật bảng truy vết ở `SPEC.md` mục 8.
+Dấu `[x]`: code và test tự động đã có trong repo. Mã task không dùng lại. Đường dẫn test backend tính từ `src/test/java/com/dineaura/`, code từ `src/main/java/com/dineaura/`.
 
-| ID | Việc | Yêu cầu | Ưu tiên | Trạng thái | Xong khi |
-|---|---|---|---|---|---|
-| T501 | Nhóm duyệt phạm vi và hợp đồng với WF3, WF4; ký SPEC mục 9 | Mục 2, 4.3 | Cao | Chưa làm | SPEC chuyển APPROVED |
-| T502 | Backend: nguyên liệu, nhà cung cấp, định lượng | BR5-1 → BR5-5 | Cao | Chưa làm | API mục 5 chạy, test qua |
-| T503 | Backend: sổ kho, tồn đầu kỳ, phiếu nhập, giá vốn bình quân | BR5-6 → BR5-8, INV5-1 → INV5-4 | Cao | Chưa làm | AC5-1 và test đối soát qua |
-| T504 | Backend: trừ kho khi nấu, tự báo hết / mở lại món | BR5-9 → BR5-15 | Cao | Chưa làm | AC5-2, AC5-3, AC5-4 qua |
-| T505 | admin-fe: màn Nguyên liệu, Nhà cung cấp, Định lượng (tab trong Thực đơn gốc), Tồn kho, Phiếu nhập | BR5-1 → BR5-11 | Cao | Chưa làm | Demo được luồng đợt 1 |
-| T506 | Cảnh báo tồn thấp, hủy hàng (nút trên Màn Hình Bếp), kiểm kê | BR5-16 → BR5-20 | Trung bình | Chưa làm | AC5-5, AC5-6 qua |
-| T507 | Báo cáo kho, giá vốn và lãi gộp | BR5-24 → BR5-26 | Trung bình | Chưa làm | AC5-7 qua |
-| T508 | Chuyển kho giữa chi nhánh (tuỳ chọn) | BR5-21, BR5-22 | Thấp | Chưa làm | Test BR5-21, BR5-22 qua |
+## Giai đoạn 1 (Phase 1): Đã có trước 2026-12-18
 
-Ưu tiên lấy từ bảng khoảng trống chung ở [system-arch mục 13.1](../../global/system-arch.md).
+- [x] T502 Nguyên liệu, nhà cung cấp, định lượng (BR5-1 → BR5-5): code trên `main`, **chờ nghiệm thu**
+- [x] T503 Sổ kho, tồn đầu kỳ, phiếu nhập, giá vốn (BR5-6 → BR5-8): code trên `main`, **chờ nghiệm thu**
+- [x] T504 Trừ kho khi nấu, tự báo hết và mở lại món (BR5-9 → BR5-15): code trên `main`, **chờ nghiệm thu**
+- [x] T505 Màn hình kho ở `admin-fe/src/features/inventory/`: code trên `main`, **chờ nghiệm thu**
+- [x] T506 Cảnh báo tồn thấp, hủy hàng, kiểm kê (BR5-16 → BR5-20): code trên `main`, **chờ nghiệm thu**
+- [x] T507 Báo cáo kho, giá vốn, lãi gộp (BR5-24 → BR5-26): code trên `main`, **chờ nghiệm thu**
+- [x] T508 Chuyển kho (BR5-21, BR5-22): code trên `main`, **chờ nghiệm thu**
+
+## Giai đoạn 2 (Phase 2): Làm ngày 2026-12-18
+
+- [x] T510 Test mã lỗi và luật còn thiếu trong `inventory/InventoryIntegrationTest.java`: BR5-2 → BR5-5, BR5-7, BR5-8, BR5-11, BR5-12, BR5-15 → BR5-17, BR5-19 → BR5-23
+
+## Giai đoạn 3 (Phase 3): Cần người làm
+
+- [ ] T501 Duyệt phạm vi và hợp đồng với WF3, WF4; ký SPEC mục 9
+- [ ] T509 Chốt mã HTTP cho lỗi xung đột trạng thái (SPEC mục 5.6); đổi thì sửa cả admin-fe
+- [ ] Chạy tay AC5-1 → AC5-8 để nghiệm thu T502 → T508 ✋
+
+## Phase 4: Convergence
+
+Việc còn lệch sau khi so code với spec và plan (`/speckit-converge`, 2026-12-18).
+
+- [ ] T511 Chốt múi giờ báo cáo, rồi sửa `inventory/StockReports.java` hoặc câu chữ BR5-24 cho khớp theo BR5-24 (`contradicts`: trái nhau)
+- [ ] T512 Đo thời gian trừ kho (p95 ≤ 200 ms) và báo cáo 30 ngày (≤ 2 giây) theo SPEC mục 6 (`missing`: thiếu)
+- [ ] T513 Thêm test món huỷ sau khi nấu được tính vào hao hụt, hoặc bỏ luật theo BR5-18 (`partial`: làm một phần)

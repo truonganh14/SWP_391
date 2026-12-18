@@ -1,8 +1,8 @@
-# Tenant isolation trong DineAura
+# Cách ly dữ liệu nhà hàng (tenant isolation)
 
 Tài liệu bàn giao Sprint 1, ID 4 (S-08, S-14).
 
-## Từ JWT đến tenant context
+## Từ JWT tới phạm vi nhà hàng
 
 1. `JwtAuthFilter` kiểm tra chữ ký, thời hạn và loại access token. Filter lấy `sub` để đọc tài khoản đang hoạt động từ MongoDB rồi gắn `AuthUser` vào Spring Security.
 2. `CurrentUser` lấy ID, role, nhà hàng và chi nhánh từ principal. JWT cũng có claim `role`, `restaurantId` và `branchId`. Quyền sử dụng giá trị mới đọc từ MongoDB, nhờ đó thay đổi phân công có hiệu lực ở request tiếp theo dù JWT cũ vẫn còn hạn.
@@ -74,11 +74,11 @@ Repository kiểu Spring Data có thể dùng `findByIdAndRestaurantIdAndBranchI
 
 `UserService` là ví dụ đang chạy. `GET/PUT /api/users/me` lấy user ID từ `TenantService.getCurrentUserId()`. PUT cập nhật từng trường hồ sơ để giữ các phân công có thể đang được tác vụ quản trị cập nhật đồng thời.
 
-## Request ví dụ
+## Ví dụ request
 
 Với endpoint bảng ở trên, Manager của A1 gửi `GET /api/tables/{tableA1}` với access token hợp lệ sẽ nhận 200. Cùng token đó với `GET /api/tables/{tableA2}` nhận 403 nếu Manager chưa được phân công A2. Một bảng tham chiếu phòng thuộc A2, dù bản thân ghi A1, cũng nhận 403. Thiếu token nhận 401. Các URL bảng ở đây minh họa cách tích hợp cho WF2.
 
-## Tích hợp các workflow
+## Cách các workflow sử dụng
 
 | Workflow | Cách áp dụng |
 | --- | --- |
@@ -97,4 +97,4 @@ $env:DINEAURA_TEST_MONGOD = 'C:\path\to\mongod.exe'
 .\mvnw.cmd clean verify
 ```
 
-Các integration test tự chạy `mongod` với cổng ngẫu nhiên và thư mục tạm. Bộ tenant dùng database `dineaura_tenant_test`. Khi thiếu `DINEAURA_TEST_MONGOD`, Maven báo các test cần MongoDB là skipped. Dùng bản sao mã nguồn để chạy `clean` nếu `target/` đang chứa dữ liệu MongoDB cục bộ cần giữ.
+Các kiểm thử tích hợp tự chạy `mongod` với cổng ngẫu nhiên và thư mục tạm. Bộ tenant dùng database `dineaura_tenant_test`. Khi thiếu `DINEAURA_TEST_MONGOD`, Maven báo các test cần MongoDB là skipped. Dùng bản sao mã nguồn để chạy `clean` nếu `target/` đang chứa dữ liệu MongoDB cục bộ cần giữ.

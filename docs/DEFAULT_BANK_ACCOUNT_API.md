@@ -1,4 +1,4 @@
-# ID 13 · API Tài Khoản Ngân Hàng Mặc Định & Mã Hóa Casso Token
+# ID 13 · API tài khoản ngân hàng mặc định và mã hoá khoá Casso
 
 ## 1. Tổng quan ID 13
 
@@ -10,7 +10,7 @@ ID 13 cung cấp API cho phép **Owner** cấu hình và tra cứu tài khoản 
 
 ---
 
-## 2. Bank Account Model & Mapping MongoDB
+## 2. Mô hình tài khoản ngân hàng và cách lưu trong MongoDB
 
 Tái sử dụng trực tiếp cấu trúc `BankAccount` (`com.dineaura.common.BankAccount`) và `DefaultBankAccount` (`com.dineaura.restaurant.DefaultBankAccount`) gắn trong `Restaurant.defaultBankAccount` (collection `restaurants`), không tạo model trùng chức năng.
 
@@ -27,7 +27,7 @@ Tái sử dụng trực tiếp cấu trúc `BankAccount` (`com.dineaura.common.B
 
 ---
 
-## 3. API Endpoints
+## 3. Danh sách API
 
 Tái sử dụng `RestaurantController` (`/api/restaurants`), giữ nguyên hoàn toàn hợp đồng các API hồ sơ ID 5 (`POST /api/restaurants/`, `GET /api/restaurants/owned`, `PUT /api/restaurants/`).
 
@@ -40,7 +40,7 @@ Mọi response từ hai endpoint trên đều gắn header `Cache-Control: no-st
 
 ---
 
-## 4. Request & Response
+## 4. Request và response
 
 ### `PUT /api/restaurants/bank-account`
 
@@ -60,7 +60,7 @@ Request mẫu (dữ liệu giả an toàn, không dùng secret thật):
 - Gửi `cassoSecretToken` rỗng, chỉ chứa khoảng trắng hoặc chứa ký tự điều khiển bị từ chối với `400 INVALID_CASSO_TOKEN`.
 - Các trường hệ thống gửi kèm ngoài DTO (`ownerId`, `restaurantId`, `subscriptionId`, `status`, `iv`, `authTag`, `cassoEncryptionVersion`...) đều bị bỏ qua.
 
-### Response `200 OK` (cho cả `GET` và `PUT`)
+### Phản hồi `200 OK` (cho cả `GET` và `PUT`)
 
 ```json
 {
@@ -83,7 +83,7 @@ Request mẫu (dữ liệu giả an toàn, không dùng secret thật):
 
 ---
 
-## 5. Authorization
+## 5. Phân quyền
 
 Kiểm tra phân quyền hai lớp: `SecurityConfig` (`hasRole("OWNER")`) và `RestaurantService.ownerId()` thông qua `TenantService`.
 
@@ -98,7 +98,7 @@ Kiểm tra phân quyền hai lớp: `SecurityConfig` (`hasRole("OWNER")`) và `R
 
 ---
 
-## 6. Tenant Isolation
+## 6. Cách ly dữ liệu nhà hàng (tenant isolation)
 
 - Danh tính Owner và `restaurantId` luôn được giải từ JWT đã xác thực + kiểm tra trực tiếp trong MongoDB qua `TenantService` (ID 4).
 - Không nhận `ownerId` hay `restaurantId` từ query string, path hoặc JSON body để xác định quyền hoặc đối tượng ghi.
@@ -108,12 +108,12 @@ Kiểm tra phân quyền hai lớp: `SecurityConfig` (`hasRole("OWNER")`) và `R
 
 ---
 
-## 7. Casso Token Encryption (`CassoTokenEncryptionService`)
+## 7. Mã hoá khoá Casso (`CassoTokenEncryptionService`)
 
 Class: `com.dineaura.security.CassoTokenEncryptionService`.
 
 - `encrypt(String token)` → trả về `EncryptedToken(ciphertext, iv, authTag)` (các chuỗi hex; `toString()` được redact thành `"EncryptedToken[redacted]"`).
-- `decrypt(DefaultBankAccount account)` → xác thực toàn bộ metadata + GCM tag trước khi trả plaintext token. **Chỉ dùng nội bộ trong Backend** sau khi caller đã xác minh Tenant Isolation; không trả qua Controller/DTO/Log.
+- `decrypt(DefaultBankAccount account)` → xác thực toàn bộ metadata + GCM tag trước khi trả plaintext token. **Chỉ dùng nội bộ trong Backend** sau khi caller đã xác minh cách ly nhà hàng; không trả qua Controller/DTO/Log.
 - `hasEncryptedToken(DefaultBankAccount account)` → kiểm tra định dạng hex và độ dài hợp lệ của `iv`, `authTag`, `cassoSecretToken`, `cassoEncryptionVersion`.
 
 ---
@@ -126,7 +126,7 @@ Class: `com.dineaura.security.CassoTokenEncryptionService`.
 
 ---
 
-## 9. IV và Authentication Tag
+## 9. IV và thẻ xác thực (authentication tag)
 
 - **IV:** 12 byte (96 bit) sinh ngẫu nhiên từ `java.security.SecureRandom` cho mỗi lần gọi `encrypt(...)`, lưu dạng 24 ký tự hex. Hai lần mã hóa cùng một token luôn cho ra IV và ciphertext khác nhau.
 - **Authentication Tag:** 16 byte (128 bit, `GCMParameterSpec(128, iv)`), lưu dạng 32 ký tự hex.
@@ -134,7 +134,7 @@ Class: `com.dineaura.security.CassoTokenEncryptionService`.
 
 ---
 
-## 10. Master Key Configuration
+## 10. Cấu hình khoá chủ (master key)
 
 - Đọc từ biến môi trường `CASSO_MASTER_KEY` ánh xạ vào `app.casso.master-key` trong `src/main/resources/application.yml`.
 - Yêu cầu chính xác **64 ký tự hex** (tương đương 32 byte = 256 bit).
@@ -143,7 +143,7 @@ Class: `com.dineaura.security.CassoTokenEncryptionService`.
 
 ---
 
-## 11. Error Handling
+## 11. Xử lý lỗi
 
 | HTTP | `errorCode` | Nguyên nhân |
 | --- | --- | --- |
@@ -159,7 +159,7 @@ Class: `com.dineaura.security.CassoTokenEncryptionService`.
 
 ---
 
-## 12. Legacy Data
+## 12. Dữ liệu cũ
 
 - Dữ liệu cũ do backend Express mã hóa bằng Node.js `crypto.createCipheriv('aes-256-gcm', key, iv)` với định dạng hex (`cassoSecretToken`, `iv`, `authTag`) và chưa có `cassoEncryptionVersion` (`null`) vẫn giải mã tương thích khi cấp đúng `CASSO_MASTER_KEY`.
 - Dữ liệu thiếu `iv`/`authTag` hoặc bị lưu dạng plaintext cũ được giữ nguyên khi cập nhật các trường khác (không tự ghi đè), **không** được `decrypt(...)` chấp nhận như plaintext và trả `cassoConfigured: false`.
@@ -167,7 +167,7 @@ Class: `com.dineaura.security.CassoTokenEncryptionService`.
 
 ---
 
-## 13. Key Rotation
+## 13. Đổi khoá định kỳ (key rotation)
 
 ID 13 không tự thay đổi master key hoặc tự động re-encrypt dữ liệu hiện có. Quy trình xoay khóa đề xuất khi cần:
 
@@ -178,7 +178,7 @@ ID 13 không tự thay đổi master key hoặc tự động re-encrypt dữ li�
 
 ---
 
-## 14. MongoDB Storage
+## 14. Cách lưu trong MongoDB
 
 Thao tác ghi dùng MongoDB `findAndModify` với Aggregation Update Pipeline (`$set` + `$mergeObjects` + `$literal`) trên collection `restaurants`:
 
@@ -188,10 +188,10 @@ Thao tác ghi dùng MongoDB `findAndModify` với Aggregation Update Pipeline (`
 
 ---
 
-## 15. Testing
+## 15. Kiểm thử
 
-- **Unit Test (`CassoTokenEncryptionServiceTest`):** kiểm tra mã hóa/giải mã round-trip, sinh IV ngẫu nhiên khác nhau, tương thích vector Express cũ chưa có version, từ chối sai Master Key / sai IV / sai Auth Tag / sửa ciphertext / sai version / thiếu metadata, xử lý token `null`/rỗng/trắng/control char, thiếu Master Key (`CASSO_KEY_UNAVAILABLE`), sai định dạng Master Key (fail-fast lúc startup), và xác minh không rò rỉ secret/key trong log (`CapturedOutput`).
-- **Integration Test (`RestaurantIntegrationTest`):** chạy trên tiến trình `mongod` cục bộ riêng (`dineaura_restaurant_test`), kiểm tra đầy đủ GET/PUT ngân hàng mặc định, trim chuỗi, che số tài khoản, `Cache-Control: no-store`, lưu ciphertext không lưu plaintext trong BSON, giải mã nội bộ, giữ token cũ khi bỏ qua và thay IV mới khi cập nhật token, bảo vệ `Branch.customBankAccount`, kiểm tra role (401/403), tenant isolation (query/body giả mạo và lệch liên kết tenant), 404 khi chưa có nhà hàng, 400 validation và Swagger `/api-docs`.
+- **Kiểm thử đơn vị (`CassoTokenEncryptionServiceTest`):** kiểm tra mã hóa/giải mã round-trip, sinh IV ngẫu nhiên khác nhau, tương thích vector Express cũ chưa có version, từ chối sai Master Key / sai IV / sai Auth Tag / sửa ciphertext / sai version / thiếu metadata, xử lý token `null`/rỗng/trắng/control char, thiếu Master Key (`CASSO_KEY_UNAVAILABLE`), sai định dạng Master Key (fail-fast lúc startup), và xác minh không rò rỉ secret/key trong log (`CapturedOutput`).
+- **Kiểm thử tích hợp (`RestaurantIntegrationTest`):** chạy trên tiến trình `mongod` cục bộ riêng (`dineaura_restaurant_test`), kiểm tra đầy đủ GET/PUT ngân hàng mặc định, trim chuỗi, che số tài khoản, `Cache-Control: no-store`, lưu ciphertext không lưu plaintext trong BSON, giải mã nội bộ, giữ token cũ khi bỏ qua và thay IV mới khi cập nhật token, bảo vệ `Branch.customBankAccount`, kiểm tra role (401/403), tenant isolation (query/body giả mạo và lệch liên kết tenant), 404 khi chưa có nhà hàng, 400 validation và Swagger `/api-docs`.
 
 Chạy kiểm thử với MongoDB test cục bộ riêng (không dùng `clean` nếu `target/` đang chứa dữ liệu cần giữ):
 
@@ -209,7 +209,7 @@ $env:DINEAURA_TEST_MONGOD = 'C:\path\to\mongod.exe'
 
 ---
 
-## 16. Environment Setup
+## 16. Cài đặt môi trường
 
 Đặt biến môi trường từ terminal hoặc secret manager (không ghi giá trị thật vào source code, README hay Git):
 

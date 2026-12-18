@@ -1,11 +1,22 @@
-# TASKS WF3
+# Danh sách công việc (Tasks): WF3 Thực đơn, thanh toán và doanh thu
 
-Việc còn lại của spec này. Mỗi task: làm một PR, xong thì đổi trạng thái và cập nhật bảng truy vết ở `SPEC.md` mục 3.
+**Đầu vào (Input)**: [SPEC.md](./SPEC.md), [PLAN.md](./PLAN.md)
 
-| ID | Việc | Yêu cầu | Ưu tiên | Trạng thái | Xong khi |
-|---|---|---|---|---|---|
-| T301 | Viết test cho BR3-7, BR3-8 (chặn đặt món hết) | BR3-7, BR3-8 | Cao | Xong | `menu/SoldOutOrderBlockingTest` (5 test) qua trong `./mvnw test`, đã cập nhật truy vết ở `SPEC.md` mục 3 |
-| T302 | Viết test cho BR3-24 (mã nội dung chuyển khoản; trước đây T501 / BR5-8) | BR3-24 | Thấp | Đã làm | `PaymentLifecycleServiceTest#generatesTransferCodeWithTheExpectedFormat`, truy vết tại SPEC mục 3 |
-| T303 | Viết test cho BR3-14 (nhật ký thay đổi menu chi nhánh) | BR3-14 | Trung bình | Chưa làm | Có test tự động, truy vết ở SPEC mục 3 không còn "CHƯA CÓ TEST" |
+Dấu `[x]`: code và test tự động đã có trong repo. Mã task không dùng lại. Đường dẫn test backend tính từ `src/test/java/com/dineaura/`, code từ `src/main/java/com/dineaura/`.
 
-Ưu tiên lấy từ bảng khoảng trống chung ở [system-arch mục 13.1](../../global/system-arch.md).
+## Giai đoạn 1 (Phase 1): Đã có trước 2026-12-18
+
+- [x] T301 Test BR3-7, BR3-8 trong `menu/SoldOutOrderBlockingTest.java`
+- [x] T302 Test BR3-24 trong `payment/PaymentLifecycleServiceTest.java`
+
+## Giai đoạn 2 (Phase 2): Làm ngày 2026-12-18
+
+- [x] T303 Test BR3-14 trong `menu/BranchMenuAuditLogTest.java` (gán món, giá, ẩn/hiện, hết món)
+
+## Phase 3: Convergence
+
+Việc còn lệch sau khi so code với spec và plan (`/speckit-converge`, 2026-12-18).
+
+- [ ] T304 Chốt rồi chặn giá món có phần lẻ (hiện `basePrice`, `customPrice` là `Double`) theo ENG-02, BR3-3 (`contradicts`: trái nhau)
+- [ ] T305 Chốt việc ghi nhật ký khi đổi định mức suất, cập nhật BR3-14 và code nếu cần theo BR3-14, BR3-15 (`partial`: làm một phần)
+- [ ] T306 Chạy thử Casso với tài khoản thật khi bật `WF5_CASSO_ENABLED` theo BR3-26 (`partial`: làm một phần)

@@ -10,6 +10,7 @@ const paths = {
   menuValidation: "features/menu/menuValidation.ts",
   restaurant: "features/restaurant/restaurant.ts",
   restaurantImport: "features/seed/restaurantImport.ts",
+  roomExcelImport: "features/tables/roomExcelImport.ts",
   roomTable: "features/tables/roomTable.ts",
   tableQr: "features/tables/qr/tableQr.ts",
   tableStatus: "features/tables/tableStatus.ts",
