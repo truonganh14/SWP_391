@@ -27,6 +27,8 @@ interface MenuApiItem {
   taxRate?: number | string;
   hidden?: boolean;
   effectiveHidden?: boolean;
+  quotaExhausted?: boolean;
+  remainingServings?: number | null;
   isSoldOut?: boolean | string;
   soldOut?: boolean | string;
   isOutOfStock?: boolean | string;
@@ -123,6 +125,7 @@ export const getMenu = async (
     );
     const items = extractItems(response.data)
       .filter((item) => !item.hidden && !item.effectiveHidden
+        && !item.quotaExhausted && (item.remainingServings == null || item.remainingServings > 0)
         && toText(item.id, item._id, item.itemId)
         && toText(item.name, item.title, item.menuItemName, item.label))
       .map(normalizeMenuItem);

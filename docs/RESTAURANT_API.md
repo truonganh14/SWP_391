@@ -1,4 +1,4 @@
-# Restaurant Management API
+# API quản lý nhà hàng
 
 Sprint 1 · ID 5 · Backend mặc định tại `http://localhost:3800`
 
@@ -24,7 +24,7 @@ Các index được tạo khi ghi lần đầu để backend vẫn khởi độn
 
 Chưa tìm thấy văn bản BR-01 hoặc tài liệu Workflow 1 trong các nguồn kiểm tra. Ba API Express cũ xác nhận mỗi Owner tạo một hồ sơ, slug duy nhất và GET trả một đối tượng. POST cũ nhận `name` và sinh slug, nên Java cũng hỗ trợ payload chỉ có tên. POST Java trả hồ sơ trực tiếp trong `data`. [Controller Express](https://github.com/dineaura/dineaura-be/blob/main/controllers/restaurant.controller.js), [OpenAPI cũ](https://github.com/dineaura/dineaura-main-fe/blob/main/swagger-output.json)
 
-## Request và validation
+## Request và kiểm tra dữ liệu
 
 | Trường | Quy tắc |
 | --- | --- |
@@ -38,7 +38,7 @@ Chưa tìm thấy văn bản BR-01 hoặc tài liệu Workflow 1 trong các ngu�
 
 PUT hỗ trợ cập nhật từng trường, kể cả trong `settings` và `defaultBankAccount`. Trường bỏ qua hoặc gửi `null` giữ giá trị hiện có. Backend bỏ qua các khóa ngoài DTO, gồm ID, Owner, trạng thái, timestamp, subscription, số chi nhánh, trạng thái trial và thông tin Casso/PIN. Response không chứa số tài khoản, PIN, Casso token, IV, auth tag hoặc thông tin xác thực.
 
-POST mặc định dùng ảnh của model Java, trạng thái `active`, `VND`, `Asia/Ho_Chi_Minh`, thuế `10` và `numberOfBranches=0`. Backend cấp gói dùng thử miễn phí một tháng theo UTC với tối đa 5 chi nhánh và ba quyền `manage_branch`, `manage_room`, `manage_table`. Response trả `usedTrial=true`, ID gói, thời điểm bắt đầu trong `subscriptionPurchasedDate` và thời điểm hết hạn trong `subscriptionExpireTime`. Tài khoản ngân hàng mặc định là `null`. Backend tạo timestamp và trả cả `id` lẫn `_id`.
+POST mặc định dùng ảnh của model Java, trạng thái `active`, `VND`, `Asia/Ho_Chi_Minh`, thuế `10` và `numberOfBranches=0`. Nhà hàng mới chưa có gói; Owner bấm kích hoạt (`POST /api/restaurants/owned/trial`) thì backend cấp gói dùng thử miễn phí 10 ngày, một lần duy nhất, với tối đa 5 chi nhánh và ba quyền `manage_branch`, `manage_room`, `manage_table`. Response trả `usedTrial=true`, ID gói, thời điểm bắt đầu trong `subscriptionPurchasedDate` và thời điểm hết hạn trong `subscriptionExpireTime`. Tài khoản ngân hàng mặc định là `null`. Backend tạo timestamp và trả cả `id` lẫn `_id`.
 
 ## Ví dụ tích hợp frontend
 
@@ -111,4 +111,4 @@ $env:DINEAURA_TEST_MONGOD = 'C:\path\to\mongod.exe'
 .\mvnw.cmd clean verify
 ```
 
-Integration test tạo tiến trình MongoDB riêng, dùng cổng ngẫu nhiên và database `dineaura_restaurant_test`. Chạy Maven từ bản sao mã nguồn nếu `target/` ở workspace đang chứa dữ liệu hoặc binary MongoDB cần giữ.
+kiểm thử tích hợp tạo tiến trình MongoDB riêng, dùng cổng ngẫu nhiên và database `dineaura_restaurant_test`. Chạy Maven từ bản sao mã nguồn nếu `target/` ở workspace đang chứa dữ liệu hoặc binary MongoDB cần giữ.

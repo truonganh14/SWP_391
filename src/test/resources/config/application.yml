@@ -1,0 +1,4 @@
+# Chi dung khi chay test: khong gui email that, ke ca khi may dev co dat MAIL_HOST.
+spring:
+  mail:
+    host: ""

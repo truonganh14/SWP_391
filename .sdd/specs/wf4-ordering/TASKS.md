@@ -1,13 +1,26 @@
-# TASKS WF4
+# Danh sách công việc (Tasks): WF4 Gọi món và bếp
 
-Việc còn lại của spec này. Mỗi task: làm một PR, xong thì đổi trạng thái và cập nhật bảng truy vết ở `SPEC.md` mục 3.
+**Đầu vào (Input)**: [SPEC.md](./SPEC.md), [PLAN.md](./PLAN.md)
 
-| ID | Việc | Yêu cầu | Ưu tiên | Trạng thái | Xong khi |
-|---|---|---|---|---|---|
-| T401 | Viết test cho BR4-1, BR4-2 (khách vào bàn) | BR4-1, BR4-2 | Thấp | Chưa làm | Test chạy trong `./mvnw test`, dòng truy vết ở SPEC mục 3 trỏ tới test |
-| T402 | Viết test cho BR4-3, BR4-4, BR4-5 (giỏ chung) | BR4-3, BR4-4, BR4-5 | Trung bình | Chưa làm | Test chạy trong `./mvnw test`, dòng truy vết ở SPEC mục 3 trỏ tới test |
-| T403 | Viết test cho BR4-11 | BR4-11 | Cao | Chưa làm | Test chạy trong `./mvnw test`, dòng truy vết ở SPEC mục 3 trỏ tới test |
-| T404 | Viết test cho BR4-12, BR4-13, BR4-14 (`OrderService`) | BR4-12, BR4-13, BR4-14 | Trung bình | Chưa làm | Test chạy trong `./mvnw test`, dòng truy vết ở SPEC mục 3 trỏ tới test |
-| T405 | Viết test cho BR4-15, BR4-16 (`CallStaffThrottle`) | BR4-15, BR4-16 | Trung bình | Chưa làm | Test chạy trong `./mvnw test`, dòng truy vết ở SPEC mục 3 trỏ tới test |
+Dấu `[x]`: code và test tự động đã có trong repo. Mã task không dùng lại. Đường dẫn test backend tính từ `src/test/java/com/dineaura/`, code từ `src/main/java/com/dineaura/`.
 
-Ưu tiên lấy từ bảng khoảng trống chung ở [system-arch mục 13.1](../../global/system-arch.md).
+## Giai đoạn 1 (Phase 1): Làm ngày 2026-12-18
+
+- [x] T401 Test BR4-1, BR4-2 trong `customer/GuestFlowIntegrationTest.java`
+- [x] T402 Test BR4-3, BR4-4, BR4-5 trong `customer/SessionCartServiceTest.java`, `customer/GuestFlowIntegrationTest.java`
+- [x] T403 Test BR4-11 trong `customer/GuestFlowIntegrationTest.java`, `order/OrderServiceTest.java`
+- [x] T404 Test BR4-12, BR4-13, BR4-14 trong `order/OrderServiceTest.java`
+- [x] T405 Test BR4-15, BR4-16 trong `customer/CallStaffTest.java`
+- [x] T406 Test Socket.IO từ chối kết nối không có token hợp lệ (BR6-1) trong `customer/GuestFlowIntegrationTest.java`
+
+## Giai đoạn 2 (Phase 2): Cần người làm
+
+- [ ] T407 Chạy tay AC4-1, BR4-22, BR4-23 trên điện thoại và màn bếp ✋
+
+## Phase 3: Convergence
+
+Việc còn lệch sau khi so code với spec và plan (`/speckit-converge`, 2026-12-18).
+
+- [ ] T408 Chốt câu chữ BR4-5 theo quyết định về việc tự thử lại theo BR4-5 (`partial`: làm một phần)
+- [ ] T409 Bổ sung phòng tắt và mã `ROOM_INACTIVE` vào BR4-2 nếu đồng ý theo BR4-2 (`partial`: làm một phần)
+- [x] T410 Hiện thông báo khách gọi trên admin-fe của Staff, test trong `admin-fe/tests/staffCall.test.mjs` theo BR4-26 (`missing`: thiếu)

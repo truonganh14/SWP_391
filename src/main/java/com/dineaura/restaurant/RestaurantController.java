@@ -94,6 +94,7 @@ public class RestaurantController {
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
             description = "Owner already has a restaurant, association changed, or slug already exists",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorBody.class)))
+    @PreAuthorize("hasRole('OWNER')")
     @PostMapping("/")
     public ResponseEntity<Map<String, Object>> create(
             @Validated({Default.class, RestaurantProfileRequest.Create.class}) @RequestBody
@@ -108,11 +109,13 @@ public class RestaurantController {
                     examples = @ExampleObject(value = PROFILE)))
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "No owned restaurant",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorBody.class)))
+    @PreAuthorize("hasRole('OWNER')")
     @GetMapping("/owned")
     public ResponseEntity<Map<String, Object>> owned() {
         return ApiResponse.ok(restaurants.owned());
     }
 
+    @PreAuthorize("hasRole('OWNER')")
     @PostMapping("/owned/trial")
     public ResponseEntity<Map<String, Object>> activateTrial() {
         return ApiResponse.ok(restaurants.activateTrial());
@@ -157,6 +160,7 @@ public class RestaurantController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorBody.class)))
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Slug already exists",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorBody.class)))
+    @PreAuthorize("hasRole('OWNER')")
     @PutMapping("/")
     public ResponseEntity<Map<String, Object>> update(@Valid @RequestBody RestaurantProfileRequest request) {
         return ApiResponse.ok(restaurants.update(request));
@@ -169,6 +173,7 @@ public class RestaurantController {
                     examples = @ExampleObject(value = BANK_ACCOUNT)))
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "RESTAURANT_NOT_FOUND",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorBody.class)))
+    @PreAuthorize("hasRole('OWNER')")
     @GetMapping("/bank-account")
     public ResponseEntity<Map<String, Object>> defaultBankAccount() {
         return bankResponse(restaurants.defaultBankAccount());
@@ -202,6 +207,7 @@ public class RestaurantController {
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorBody.class)))
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503", description = "CASSO_KEY_UNAVAILABLE or DATABASE_UNAVAILABLE",
             content = @Content(mediaType = "application/json", schema = @Schema(implementation = ErrorBody.class)))
+    @PreAuthorize("hasRole('OWNER')")
     @PutMapping(path = "/bank-account", consumes = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<Map<String, Object>> updateDefaultBankAccount(@Valid @RequestBody DefaultBankAccountRequest request) {
         return bankResponse(restaurants.updateDefaultBankAccount(request));

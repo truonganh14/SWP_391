@@ -3,10 +3,10 @@
 | Mục | Nội dung |
 |---|---|
 | Dự án | DineAura: quản lý nhà hàng, gọi món tại bàn qua QR (SWP391) |
-| Phiên bản | **1.3.0** |
-| Trạng thái | **DRAFT**, chờ duyệt ở mục 16. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/system/v1.3.0` |
+| Phiên bản | **1.5.0** |
+| Trạng thái | **DRAFT**, chờ duyệt ở mục 16. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/system/v1.5.0` |
 | Chủ sở hữu | Trường Anh (trưởng nhóm) |
-| Căn cứ | Code nhánh `main`, commit `282d662` (sau PR #13) |
+| Căn cứ | Đối chiếu API, mã yêu cầu và test với code `main` `8ecd22e` (2026-12-18) |
 | Phạm vi | Phần dùng chung cho mọi WF: bối cảnh, phạm vi, vai trò, kiến trúc, quy ước API, phân quyền, dữ liệu, realtime, máy trạng thái, phi chức năng |
 | Spec theo WF | [`wf1-auth`](../specs/wf1-auth/SPEC.md) · [`wf2-restaurant`](../specs/wf2-restaurant/SPEC.md) · [`wf3-menu-payment`](../specs/wf3-menu-payment/SPEC.md) · [`wf4-ordering`](../specs/wf4-ordering/SPEC.md) · [`wf5-inventory`](../specs/wf5-inventory/SPEC.md) |
 | Tài liệu đi kèm | [`constitution.md`](constitution.md) (luật bất biến), [`AGENTS.md`](../../AGENTS.md), [`CLAUDE.md`](../../CLAUDE.md) |
@@ -14,7 +14,7 @@
 > **Nguyên tắc của bản thỏa thuận này**
 > 1. Đây là **nguồn sự thật duy nhất** cho giao tiếp giữa các phần: API, sự kiện realtime, trạng thái, phân quyền, dữ liệu. Frontend chỉ gọi những gì ghi ở đây. Backend không đổi những gì ghi ở đây khi chưa sửa spec.
 > 2. Muốn đổi hợp đồng thì **sửa spec (file này hoặc spec của WF) trong cùng PR với code** và làm theo mục 15.
-> 3. Khi spec và code khác nhau, coi là **lỗi**. Bên làm khác spec phải sửa code, hoặc cập nhật spec theo mục 15.
+> 3. **Spec có trước, code theo spec.** Khi hai bên khác nhau thì coi là **lỗi của code** và sửa code. Chỉ sửa spec khi yêu cầu thật sự đổi, theo mục 15.
 > 4. Khi AI sinh code sai: **sửa spec cho rõ rồi sinh lại**, không vá tay mà để spec cũ (theo playbook SDD).
 
 **Cách đọc yêu cầu (EARS):** mỗi yêu cầu có mã `BRx-y` và loại trong ngoặc vuông:
@@ -60,11 +60,11 @@ Ký hiệu cột Quyền trong các spec WF: O = OWNER, M = MANAGER, S = STAFF, 
 
 | WF | Tên | Nội dung chính | Phụ trách |
 |---|---|---|---|
-| WF1 | Tài khoản, phân quyền, quản trị | Đăng ký chủ nhà hàng, OTP email, đăng nhập/JWT, đổi/quên mật khẩu, ADMIN quản lý nhà hàng, tài khoản, gói | (chưa điền) |
+| WF1 | Tài khoản, phân quyền, quản trị | Đăng ký chủ nhà hàng, OTP email, đăng nhập/JWT, đổi/quên mật khẩu, ADMIN quản lý nhà hàng, tài khoản, gói | quang |
 | WF2 | Nhà hàng, chi nhánh, nhân sự, bàn | Tạo nhà hàng, chi nhánh, gán Manager/Staff/KDS, phòng, bàn, QR bàn, trạng thái bàn realtime | Đức |
 | WF3 | Thực đơn, thanh toán và doanh thu | Danh mục, món gốc, giá và ẩn món theo chi nhánh, báo hết món realtime, món bán chạy; hoá đơn theo phiên bàn, tiền mặt, VietQR, xác nhận chuyển khoản (thủ công hoặc Casso), in hoá đơn, báo cáo doanh thu | Tùng |
 | WF4 | Gọi món và bếp | Khách vào bàn, giỏ chung, đặt/sửa/huỷ món, nhân viên duyệt, màn bếp, lịch sử đơn, gọi nhân viên | Trường Anh |
-| WF5 | Quản lý kho nguyên liệu (**DRAFT, chưa code**) | Nguyên liệu, nhà cung cấp, định lượng món, phiếu nhập, tự trừ kho khi bếp nấu, tự báo hết món, hủy hàng, kiểm kê, giá vốn món | Linh |
+| WF5 | Quản lý kho nguyên liệu (**DRAFT, đã có code, chờ nghiệm thu**) | Nguyên liệu, nhà cung cấp, định lượng món, phiếu nhập, tự trừ kho khi bếp nấu, tự báo hết món, hủy hàng, kiểm kê, giá vốn món | Linh |
 
 > Từ 2026-12-16 (bản 1.3.0): thanh toán và doanh thu gộp vào **WF3**, **WF5 là Quản lý kho**. Luật thanh toán đổi số `BR5-1…17` → `BR3-17…33` (bảng tra ở spec WF3 mục 5). Trong code và tài liệu cũ (comment, class CSS `wf5-…`, biến `WF5_CASSO_ENABLED`, `docs/*_API.md`, ADR/RFC), chữ "WF5" vẫn có nghĩa là **thanh toán**; các tên đó giữ nguyên.
 
@@ -73,7 +73,6 @@ Ký hiệu cột Quyền trong các spec WF: O = OWNER, M = MANAGER, S = STAFF, 
 | Không làm | Lý do |
 |---|---|
 | Gửi email hoá đơn (WF5-18 cũ, nay thuộc WF3) | Đã thống nhất cắt; in hoá đơn 80 mm là đủ cho demo |
-| So sánh doanh thu nhiều kỳ (WF5-21/22 cũ, nay thuộc WF3) | Đã thống nhất cắt; báo cáo một khoảng ngày là đủ |
 | Nhân viên tạo đơn hộ khách (WF4-13) | Đã thống nhất cắt; khách tự gọi qua QR |
 | In phiếu bếp (WF4-19) | Đã thống nhất cắt; dùng màn bếp |
 | Tự động trích tiền để gia hạn gói | Owner xác nhận chuyển khoản VietQR theo từng kỳ |
@@ -146,10 +145,12 @@ Những việc sau **phải hỏi người phụ trách** và sửa spec trướ
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | (trống) | SMTP gửi OTP. Không đặt `MAIL_HOST` thì OTP chỉ in ra log |
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | (trống) | Tạo tài khoản ADMIN lúc khởi động |
 | `CASSO_MASTER_KEY` | (trống) | 64 ký tự hex, mã hoá khoá Casso trong DB |
+| `CASSO_LOOKUP_APP_ID`, `CASSO_LOOKUP_APP_SECRET` | (trống) | Tra cứu tên chủ tài khoản ngân hàng (BR1-18) |
+| `PLATFORM_BILLING_BANK_BIN`, `PLATFORM_BILLING_ACCOUNT_NUMBER`, `PLATFORM_BILLING_ACCOUNT_NAME`, `PLATFORM_BILLING_CASSO_SECRET` | (trống) | Tài khoản nền tảng nhận tiền mua gói và khoá ký webhook (BR1-17) |
 | `WF5_CASSO_ENABLED` | `false` | `true` thì bật webhook Casso (tên giữ từ khi thanh toán còn là WF5; nay thuộc WF3) |
 | `RATE_LIMIT_ENABLED` | `true` | Giới hạn tần suất (OTP, gọi nhân viên…) |
 
-**Biến môi trường frontend:** `admin-fe`: `VITE_API_BASE_URL`, `VITE_CUSTOMER_BASE_URL` (link nhúng trong QR bàn). `customer-fe`: `VITE_APP_API` (mặc định `/api`), `VITE_APP_SOCKET_URL`.
+**Biến môi trường frontend:** `admin-fe`: `VITE_API_BASE_URL`, `VITE_CUSTOMER_BASE_URL` (link nhúng trong QR bàn), `VITE_CLOUDINARY_CLOUD_NAME` và `VITE_CLOUDINARY_UPLOAD_PRESET` (tải ảnh món). `customer-fe`: `VITE_APP_API` (mặc định `/api`), `VITE_APP_SOCKET_URL`.
 
 ---
 
@@ -229,6 +230,12 @@ Mọi API REST trả **cùng một khung**:
 | Hàng đợi bếp, đổi trạng thái món | | ✔ | ✔ | ✔ | ✔ | |
 | Thu tiền, hoá đơn (`/api/payments/**`) | | ✔ | ✔ | ✔ | | |
 | Báo cáo doanh thu (`/api/payments/reports`) | | ✔ | ✔ | | | |
+| Thống kê (`/api/payments/analytics/**`, `/api/payments/branches/{id}/analytics/**`) | | ✔ | ✔ | | | |
+| Nhật ký hoạt động (`/audit-logs`) | | ✔ | ✔ | | | |
+| Kho: danh mục nguyên liệu (xem), tồn kho | | ✔ | ✔ | ✔ | ✔ | |
+| Kho: ghi hủy hàng, xem định lượng món | | ✔ | ✔ | | ✔ | |
+| Kho: phiếu nhập, kiểm kê, chuyển kho, báo cáo, giá vốn; xem nhà cung cấp | | ✔ | ✔ | | | |
+| Kho: sửa nguyên liệu, nhà cung cấp, định lượng; duyệt kiểm kê; báo cáo toàn chuỗi | | ✔ | | | | |
 | `/api/customer/**`, `/api/customer/checkout/**` | | | | | | ✔ |
 
 - **BR0-4 [U]:** THE backend SHALL kiểm tra quyền ở mọi API bằng `@PreAuthorize`, không dựa vào việc frontend ẩn nút.
@@ -245,6 +252,8 @@ Mọi API REST trả **cùng một khung**:
 | `/orders` (đơn theo bàn), `/order-history`, `/payments` | OWNER, MANAGER, STAFF | STAFF → `/orders` |
 | `/payment-settings` (doanh thu và cấu hình), `/subscriptions` (xem gói nhà hàng) | OWNER | Menu Owner dùng `/payment-settings`; `/payments` chuyển về cùng màn |
 | `/kds` (màn bếp) | OWNER, MANAGER, KDS | KDS → `/kds` |
+| `/inventory` (kho nguyên liệu) | OWNER, MANAGER, STAFF, KDS | |
+| `/seed` (nhập dữ liệu nhà hàng từ Excel) | OWNER | |
 | `/change-password` | Mọi vai trò | |
 | Trang còn lại (`/menu`, `/reports`, `/settings`…) | OWNER | ADMIN → `/admin/dashboard` |
 
@@ -269,17 +278,20 @@ Chỉ liệt kê trường có ý nghĩa nghiệp vụ. Mọi document có thêm
 | `tables` | `restaurantId`, `branchId`, `roomId`, `name`, `capacity`, `isAvailable`, `isActive`, `isDeleted` | Bàn thuộc đúng chuỗi nhà hàng → chi nhánh → phòng |
 | `categories` | `restaurantId`, `name`, `isActive` | Không xoá được khi còn món |
 | `defaultmenuitems` (món gốc) | `restaurantId`, `categoryId`, `name`, `description`, `images[]`, `basePrice`, `tags[]`, `ingredients[]`, `isActive`, `isVegetarian`, `customTaxRate`, `isDeleted` | `basePrice > 0`; tên món duy nhất trong nhà hàng |
-| `branchmenuitems` | `restaurantId`, `branchId`, `defaultMenuItemId`, `customPrice`, `hidden` | Giá riêng và ẩn món theo chi nhánh |
-| `branchmenuitemsoldouts` | `branchId`, `defaultMenuItemId`, `isSoldOut`, `businessDay` | Hết món theo ngày kinh doanh |
-| `guestsessions` (phiên bàn) | `restaurantId`, `branchId`, `tableId`, `priority`, `endedAt` | Mỗi bàn **tối đa một** phiên đang mở (`endedAt = null`) |
+| `branchmenuitems` | `restaurantId`, `branchId`, `defaultMenuItemId`, `customPrice`, `hidden`, `dailyQuota`, `weeklyQuota`, `monthlyQuota` | Giá riêng, ẩn món và định mức suất bán theo chi nhánh |
+| `branchmenuitemsoldouts` | `branchId`, `defaultMenuItemId`, `isSoldOut`, `businessDay`, `source` (`MANUAL` / `INVENTORY`) | Hết món theo ngày kinh doanh |
+| `guestsessions` (phiên bàn) | `restaurantId`, `branchId`, `tableId`, `priority`, `hasOrder`, `endedAt` | Mỗi bàn **tối đa một** phiên đang mở (`endedAt = null`) |
 | `guests` | `sessionId`, `name` | |
 | `sessioncarts` (giỏ chung) | `version`, `items[]` (`menuItemId`, `quantity`, `addedBy`), `updatedBy` | Một giỏ mỗi phiên; `version` chống ghi đè |
 | `orders` | `restaurantId`, `branchId`, `tableId`, `guestSessionId`, `isPaid`, `subtotal`, `taxAmount`, `total`, `note`, `staffId` | |
 | `orderitems` | `orderId`, `menuItemId`, `nameSnapshot`, `priceSnapshot`, `taxRateSnapshot`, `quantity`, `note`, `status`, `createdBy`, `updatedBy`, `receivedAt` | Giá và thuế là **ảnh chụp** lúc đặt; `receivedAt` là lúc khách bấm "Đã nhận" (BR4-21) |
 | `payments` | `paymentType`, `restaurantId`, `branchId`, `sessionId`, `method`, `paymentSuccess`, `amount`, `paidAt`, `staffId`, `onlineBankingDescription`, `invoice`, `cashReceived`, `change`, `receivingAccount`, `lastFailure`, `settlementKey`, `transactionKey`, `gatewayKey` | `settlementKey`, `transactionKey`, `gatewayKey` **duy nhất** (chặn thanh toán trùng) |
-| `tasknotifs` | `restaurantId`, `branchId`, `title`, `description`, `isTaken`, `takenById`, `link` | Thông báo gọi nhân viên |
+| `tasknotifs` | `restaurantId`, `branchId`, `title`, `description`, `isTaken`, `takenById`, `link` | Thông báo gọi nhân viên, đơn mới, tồn kho thấp |
+| `audit_logs` | `restaurantId`, `branchId`, `actorId`, `actorName`, `actorRole`, `category`, `action`, `description`, `targetType`, `targetId`, `before`, `after`, `changes[]` | Nhật ký theo chi nhánh; che số tài khoản, không ghi PIN hay khoá Casso (BR2-21) |
 
-**Dự kiến cho WF5 Quản lý kho (chưa tạo trong code):** `ingredients`, `suppliers`, `recipes`, `branch_stocks`, `stock_movements`, `stock_receipts`, `stock_counts`, `stock_transfers`. Trường và bất biến (INV5-1 → INV5-4) ở [spec WF5 mục 4](../specs/wf5-inventory/SPEC.md); chuyển vào bảng trên khi spec WF5 được APPROVED và có code.
+**Kho (WF5, đã có trong code):** `ingredients`, `suppliers`, `recipes`, `branch_stocks`, `stock_movements`, `stock_receipts`, `stock_counts`, `stock_transfers`. Trường và bất biến (INV5-1 → INV5-4) ở [spec WF5 mục 4](../specs/wf5-inventory/SPEC.md). Ghi kho dùng giao dịch nên MongoDB phải chạy replica set hoặc Atlas ([ADR-006](../rfcs/ADR-006-inventory.md)).
+
+**Kỹ thuật:** `branch_mutation_locks` (khoá ghi theo nhà hàng), `table_status_revisions` (số phiên bản trạng thái bàn). Mô tả từng collection: [`docs/COLLECTIONS.md`](../../docs/COLLECTIONS.md).
 
 **Bất biến dữ liệu:**
 - **INV-1:** mỗi bàn có tối đa **một** phiên bàn đang mở.
@@ -314,6 +326,9 @@ Kết nối gửi token trong `auth: { token }`: access token với nhân viên,
 | `order:paid` | Có kết quả thanh toán | Staff, KDS, Manager của chi nhánh + Owner + `session` | `sessionId`, `tableId`, `isSuccess`, `amount`, `message` |
 | `menuItem:soldOut` | Báo hết / còn món, ẩn / hiện món | Staff, KDS, Manager của chi nhánh + Owner + mọi phiên bàn đang mở của chi nhánh | `defaultMenuItemId`, `name`, `isSoldOut` hoặc `hidden` |
 | `staff:call` | Khách gọi nhân viên | Staff của chi nhánh + Owner | Bàn, loại yêu cầu, ghi chú |
+| `task-notif:created` | Có thông báo mới (gọi nhân viên, đơn mới, tồn kho thấp) | Staff, Manager của chi nhánh + Owner (tồn kho thấp không gửi Staff) | `taskNotif` |
+
+Backend còn chuyển tiếp `order-item:create` / `order-item:update` do khách gửi thành `order-item:created` / `order-item:updated` cho cùng phiên bàn, giữ cho frontend cũ; customer-fe hiện không dùng.
 
 - **BR6-1 [X]:** IF kết nối socket không có token hợp lệ, THEN THE backend SHALL không cho vào phòng nào.
 - **BR6-2 [U]:** THE frontend SHALL coi sự kiện là **tín hiệu tải lại** dữ liệu qua REST, không dựa hoàn toàn vào payload.
@@ -322,7 +337,7 @@ Kết nối gửi token trong `auth: { token }`: access token với nhân viên,
 ### 9.2 STOMP trạng thái bàn (WF2)
 
 - Endpoint: `/ws/table-status`. Kênh: `/topic/branches/{branchId}/table-status`.
-- Sự kiện: `TABLE_OCCUPIED`, `TABLE_AVAILABLE`, `TABLE_DISABLED`… kèm `version` để bỏ qua bản cũ. Chi tiết xem `docs/REALTIME_TABLE_STATUS_API.md`.
+- Sự kiện: `TABLE_CREATED`, `TABLE_OCCUPIED`, `TABLE_AVAILABLE`, `TABLE_DISABLED`, `TABLE_ENABLED`, `TABLE_STATUS_CHANGED`, kèm `version` để bỏ qua bản cũ. Chi tiết xem `docs/REALTIME_TABLE_STATUS_API.md`.
 - **BR6-4 [X]:** IF người đăng ký kênh không thuộc chi nhánh đó, dùng ký tự đại diện, hoặc token hết hạn, THEN THE backend SHALL từ chối đăng ký.
 
 ---
@@ -343,8 +358,8 @@ Chuyển hợp lệ: chỉ các mũi tên trên. Mọi chuyển khác bị từ 
 | Trạng thái | Điều kiện |
 |---|---|
 | `DISABLED` | Bàn bị xoá hoặc tắt, hoặc phòng hoặc chi nhánh tắt |
-| `OCCUPIED` | Có phiên bàn đang mở |
-| `UNAVAILABLE` | Bàn được đánh dấu không sẵn sàng |
+| `OCCUPIED` | Có phiên bàn đang mở **và phiên đã có đơn** (`hasOrder`) |
+| `UNAVAILABLE` | Bàn đang được giữ: khách đã quét QR nhưng chưa đặt món, hoặc nhân viên giữ bàn |
 | `AVAILABLE` | Còn lại |
 
 ### 10.3 Phiên bàn
@@ -383,8 +398,8 @@ Tiêu chí nghiệm thu từng WF nằm trong spec WF đó (mục 2).
 | 1 | Owner đăng ký, nhập OTP, đăng nhập | Vào Dashboard |
 | 2 | Owner tạo nhà hàng, chi nhánh, phòng, bàn; khai báo ngân hàng mặc định | Bàn hiện ở Sơ đồ bàn, trạng thái `AVAILABLE` |
 | 3 | Owner tạo danh mục, món; tạo tài khoản Staff, KDS | Staff, KDS đăng nhập, đổi mật khẩu lần đầu |
-| 4 | Khách quét QR, nhập tên, thêm món vào giỏ (2 điện thoại cùng bàn) | Giỏ đồng bộ hai máy; bàn chuyển `OCCUPIED` |
-| 5 | Khách đặt đơn | Màn Đơn theo bàn của Staff hiện đơn trong 2 giây |
+| 4 | Khách quét QR, nhập tên, thêm món vào giỏ (2 điện thoại cùng bàn) | Giỏ đồng bộ hai máy; bàn chuyển `UNAVAILABLE` (đang giữ) |
+| 5 | Khách đặt đơn | Màn Đơn theo bàn của Staff hiện đơn trong 2 giây; bàn chuyển `OCCUPIED` |
 | 6 | Staff duyệt | Màn bếp có món, có chuông |
 | 7 | Bếp: Bắt đầu nấu → Nấu xong; Staff: Đã mang ra | Trạng thái món bên khách tự đổi; Staff nghe chuông khi `ready` |
 | 8 | Khách thử sửa món đang nấu | Bị từ chối (BR4-9) |
@@ -400,26 +415,26 @@ Tiêu chí nghiệm thu từng WF nằm trong spec WF đó (mục 2).
 | Yêu cầu | Test tự động |
 |---|---|
 | BR0-2 | `common/GlobalExceptionHandlerTest#returnsServiceUnavailableWithoutLeakingDriverDetails` |
-| BR0-4 | `menu/Wf3MenuApiIntegrationTest#allWf3ControllersDeclarePreAuthorizeGuards` (chỉ WF3) |
+| BR0-4 | `security/ApiGuardTest` (mọi controller trừ nhóm công khai), `menu/Wf3MenuApiIntegrationTest#allWf3ControllersDeclarePreAuthorizeGuards` |
 | BR0-5, BR0-6 | `common/tenant/TenantIsolationIntegrationTest` (10 test), `common/tenant/TenantResolverTest` |
 | BR0-7, BR0-8 | `admin-fe/tests/roleAccess.test.mjs` |
-| BR6-1 | **CHƯA CÓ TEST** (Socket.IO) |
+| BR6-1 | `customer/GuestFlowIntegrationTest#socketIoAcceptsOnlyValidTokens` |
 | BR6-4 | `realtime/TableStatusRealtimeSecurityTest` (3 test) |
 | NFR-7 | `MongoRecoveryTest` (2 test) |
-| NFR-8 | `menu/MenuArchitectureLayeringTest` (3 test) |
+| NFR-8 | `menu/MenuArchitectureLayeringTest` (4 test) |
 
-### 13.1 Khoảng trống cần bổ sung test (ưu tiên)
+### 13.1 Việc còn mở (ưu tiên)
 
-| Ưu tiên | Yêu cầu | Lý do ưu tiên | Người phụ trách |
+| Ưu tiên | Việc | Task | Người quyết |
 |---|---|---|---|
-| Cao | BR1-3 → BR1-9, BR1-11 (OTP, khoá đăng nhập, thu hồi token) | Bảo mật, hội đồng hay hỏi | WF1 |
-| Cao | BR4-11 (chặn sửa đơn sau khi thanh toán) | Liên quan tiền | WF4 + WF3 |
-| Cao | BR3-8 (chặn đặt món đã hết) | Lỗi khách thấy ngay | WF3 + WF4 |
-| Trung bình | BR4-3 → BR4-5 (giỏ chung, xung đột) | Có tranh chấp đồng thời | WF4 |
-| Trung bình | BR4-12 → BR4-16 (`OrderService`, gọi nhân viên) | Luồng chính của demo | WF4 |
-| Thấp | BR6-1, BR1-12 → BR1-14 | Đã chạy tay được | WF4, WF1 |
+| Cao | Múi giờ báo cáo kho: spec WF5 ghi hai cách khác nhau | T511 | Linh |
+| Trung bình | Xác nhận quét QR chỉ giữ bàn, có đơn mới `OCCUPIED` | T209 | Đức |
+| Trung bình | Giá món lưu `Double`, ENG-02 yêu cầu VND số nguyên | T304 | Tùng |
+| Trung bình | Đo hiệu năng trừ kho và báo cáo kho | T512 | Linh |
+| Trung bình | Nghiệm thu tay WF5 và các tiêu chí ✋ | T407, T502 → T508 | Trường Anh, Linh |
+| Thấp | Câu chữ và luật nhỏ cần chốt | T106, T107, T210, T305, T306, T408, T409, T509, T513 | Phụ trách WF |
 
-Mỗi dòng trên có task tương ứng trong `TASKS.md` của WF.
+Chi tiết ở `TASKS.md` của từng WF và [`.sdd/reviews/`](../reviews/README.md).
 
 ---
 
@@ -427,7 +442,7 @@ Mỗi dòng trên có task tương ứng trong `TASKS.md` của WF.
 
 Một thay đổi được coi là **xong** khi đủ cả 4 lớp:
 
-1. **Tự động:** `./mvnw test` qua hết với biến `DINEAURA_TEST_MONGOD` trỏ tới `mongod` (hiện tại **177/177**; thiếu biến thì test tích hợp bị bỏ qua); `admin-fe`: `npm test` (hiện tại **73/73**) và `npm run build`; `customer-fe`: `npm run lint` và `npm run build`.
+1. **Tự động:** `./mvnw test` qua hết với biến `DINEAURA_TEST_MONGOD` trỏ tới `mongod` (đo ngày 2026-12-18 trên `main` `aa5f1ff`: **330/330**; thiếu biến thì test tích hợp bị bỏ qua); `admin-fe`: `npm test` (cùng ngày: **130/130**) và `npm run build`; `customer-fe`: `npm run lint` và `npm run build`.
 2. **Theo spec:** mỗi yêu cầu `BR` bị chạm tới có code tương ứng; thêm luật mới thì **thêm test** và thêm dòng vào mục Truy vết của spec WF; không có code cho tính năng ở mục 2.2.
 3. **Theo constitution:** không vi phạm luật ở `.sdd/global/constitution.md` (không secret, có kiểm quyền, có lọc tenant).
 4. **Nghiệm thu:** chạy tay tiêu chí ✋ liên quan ở mục Nghiệm thu của spec WF; PR có mô tả, không xung đột với `main`, được ít nhất một thành viên khác xem.
@@ -436,7 +451,7 @@ Một thay đổi được coi là **xong** khi đủ cả 4 lớp:
 
 ## 15. Quy trình thay đổi hợp đồng
 
-1. Ai cần đổi API, sự kiện, trạng thái, dữ liệu hoặc phân quyền thì **sửa spec trong cùng PR với code**: phần chung sửa file này, phần riêng sửa `.sdd/specs/<wf>/SPEC.md`. Mô tả PR ghi: "Đổi hợp đồng: BRx-y …".
+1. Ai cần đổi API, sự kiện, trạng thái, dữ liệu hoặc phân quyền thì **sửa spec trước, rồi mới code**; hai phần nằm trong cùng PR, commit spec đứng trước commit code. Phần chung sửa file này, phần riêng sửa `.sdd/specs/<wf>/SPEC.md`. Mô tả PR ghi: "Đổi hợp đồng: BRx-y …".
 2. Thay đổi **làm vỡ** bên khác (đổi tên trường, xoá API, đổi mã lỗi, đổi tên sự kiện) cần **người phụ trách bên bị ảnh hưởng duyệt** trước khi merge.
 3. Thay đổi chỉ **thêm** (API mới, trường mới không bắt buộc) chỉ cần một người review như bình thường.
 4. Spec đã **APPROVED** không sửa trong sprint: phát sinh ghi vào `SPEC_addendum.md` cạnh spec, gộp vào bản sau.
@@ -489,8 +504,12 @@ Mỗi WF ký thêm ở mục 5 trong spec của mình.
 | `AMOUNT_MISMATCH` | 409 | 3 | Tiền chuyển khoản không khớp |
 | `SESSION_ALREADY_PAID` / `PAYMENT_ALREADY_SETTLED` | 409 | 3 | Phiên / yêu cầu đã được thanh toán |
 | `BANK_NOT_CONFIGURED` | 409 | 3 | Chưa khai báo tài khoản nhận tiền |
+| `MENU_ITEM_INSUFFICIENT_STOCK` | 400 | 3/4 | Vượt số suất còn lại theo định mức |
+| `INVALID_MENU_QUOTA` | 400 | 3 | Định mức ngày / tuần / tháng không hợp lệ |
+| `SUBSCRIPTION_EXPIRED` | 409 | 1 | Gói hết hạn, OWNER và MANAGER không dùng được API quản lý |
+| `RESTAURANT_INACTIVE` | 409 | 1 | Nhà hàng bị ADMIN khoá |
 | `INVALID_CASSO_SIGNATURE` | 401 | 3 | Chữ ký webhook Casso sai hoặc hết hạn |
 
 ## Phụ lục B. Tài liệu chi tiết liên quan
 
-`.sdd/global/constitution.md`, `AGENTS.md`, `CLAUDE.md`, `docs/WF4-luong-code.md` (nút nào gọi code nào của WF4), `docs/WF3-thanh-toan.md` (phần thanh toán của WF3, trước là `docs/WF5.md`), `.sdd/specs/wf5-inventory/SPEC.md` (dữ liệu và API dự kiến của kho), `docs/TENANT_ISOLATION.md`, `docs/REALTIME_TABLE_STATUS_API.md`, `docs/BRANCH_API.md`, `docs/BRANCH_STAFF_API.md`, `docs/ROOM_TABLE_API.md`, `docs/RESTAURANT_API.md`, `docs/DEFAULT_BANK_ACCOUNT_API.md`, `docs/BRANCH_BANK_ACCOUNT_API.md`, `docs/TABLE_QR_CODE.md`.
+`.sdd/global/constitution.md`, `AGENTS.md`, `CLAUDE.md`, `docs/WF4-luong-code.md` (nút nào gọi code nào của WF4), `docs/WF3-thanh-toan.md` (phần thanh toán của WF3, trước là `docs/WF5.md`), `.sdd/specs/wf5-inventory/SPEC.md` (dữ liệu, API và mã lỗi của kho), `docs/WF6-kho.md` (cách dùng và kịch bản nghiệm thu kho), `docs/SPEC_KIT.md` (dùng GitHub Spec Kit), `docs/TENANT_ISOLATION.md`, `docs/REALTIME_TABLE_STATUS_API.md`, `docs/BRANCH_API.md`, `docs/BRANCH_STAFF_API.md`, `docs/ROOM_TABLE_API.md`, `docs/RESTAURANT_API.md`, `docs/DEFAULT_BANK_ACCOUNT_API.md`, `docs/BRANCH_BANK_ACCOUNT_API.md`, `docs/TABLE_QR.md`.

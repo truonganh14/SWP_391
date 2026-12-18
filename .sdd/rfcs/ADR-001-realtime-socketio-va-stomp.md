@@ -17,7 +17,7 @@ Màn nhân viên, bếp, khách và thu ngân cần thấy thay đổi ngay, kh�
 
 ## Hệ quả
 
-- Hai kênh, hai cách xác thực (token trong handshake Socket.IO; token trong khung CONNECT của STOMP): test bảo mật cho cả hai (`realtime/TableStatusRealtimeSecurityTest`; Socket.IO chưa có test: BR6-1 ở `system-arch.md` mục 13.1).
+- Hai kênh, hai cách xác thực (token trong handshake Socket.IO; token trong khung CONNECT của STOMP): test bảo mật cho cả hai (`realtime/TableStatusRealtimeSecurityTest`; Socket.IO: `customer/GuestFlowIntegrationTest#socketIoAcceptsOnlyValidTokens`).
 - Thêm sự kiện mới: ghi vào `system-arch.md` mục 9 trước, rồi mới phát.
 - Khi dev qua tunnel, proxy của `customer-fe` phải chuyển cả `/socket.io` (xem ADR-003).
 

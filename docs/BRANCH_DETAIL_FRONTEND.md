@@ -1,10 +1,10 @@
-# Branch Detail Management Frontend (WF2)
+# Giao diện quản lý chi tiết chi nhánh (WF2)
 
 Tài liệu kỹ thuật cho không gian quản trị chi tiết từng chi nhánh (**Branch Detail Management**) trên `admin-fe/`, nhánh `feature/wf2-restaurant-table`.
 
 ---
 
-## 1. Tổng quan Branch Detail
+## 1. Tổng quan trang chi tiết chi nhánh
 
 Khi **Owner** (hoặc **Manager** được phân công) nhấn nút **Quản lý** trên một chi nhánh tại `BranchManagementPage` (ID 10), ứng dụng điều hướng vào không gian quản trị riêng của chi nhánh đó, sử dụng chung khung `BranchDetailLayout` lồng trong `AdminLayout` (ID 8).
 
@@ -19,7 +19,7 @@ Không gian Branch Detail tổ chức 6 module vận hành với URL riêng bi�
 
 ---
 
-## 2. Routing
+## 2. Định tuyến
 
 Định nghĩa tập trung tại `admin-fe/src/features/branches/branchDetail.ts` và khai báo nested route tại `admin-fe/src/app/App.tsx`:
 
@@ -40,7 +40,7 @@ Quy tắc định tuyến:
 
 ---
 
-## 3. Branch Context
+## 3. Ngữ cảnh chi nhánh
 
 `BranchDetailLayout` (`admin-fe/src/features/branches/components/BranchDetailLayout.tsx`) là nguồn dữ liệu chi nhánh duy nhất (Single Source of Truth) cho cả 6 module thông qua React Router `<Outlet context={...} />` và hook `useBranchDetail()` (`admin-fe/src/features/branches/useBranchDetail.ts`):
 
@@ -51,7 +51,7 @@ Quy tắc định tuyến:
 
 ---
 
-## 4. Breadcrumb
+## 4. Đường dẫn điều hướng (breadcrumb)
 
 Hiển thị cố định ở đầu `BranchDetailLayout`:
 
@@ -66,7 +66,7 @@ Dashboard > Chi Nhánh > [Tên chi nhánh]
 
 ---
 
-## 5. Branch Navigation Tabs
+## 5. Các tab điều hướng của chi nhánh
 
 Thanh điều hướng 6 tab dùng `<NavLink end>` của React Router, điều hướng theo URL thực tế:
 
@@ -86,7 +86,7 @@ Thiết kế theo bảng màu Cream & Terracotta của DineAura:
 
 ---
 
-## 6. Module Menu (`BranchMenuPage.tsx`)
+## 6. Tab thực đơn (`BranchMenuPage.tsx`)
 
 - **Route:** `/{slug}/dashboard/branches/{branchId}/menu` (Manager: `/branches/{branchId}/menu`)
 - `useBranchMenu` tải danh mục và menu chi nhánh, quản lý tìm kiếm/lọc, gán món từ menu gốc, giá riêng, ẩn món và trạng thái hết món qua API WF3 hiện có.
@@ -95,7 +95,7 @@ Thiết kế theo bảng màu Cream & Terracotta của DineAura:
 
 ---
 
-## 7. Module Room/Table (`BranchRoomTablePage.tsx`)
+## 7. Tab phòng và bàn (`BranchRoomTablePage.tsx`)
 
 - **Route:** `/{slug}/dashboard/branches/{branchId}/rooms-tables` (Manager: `/branches/{branchId}/rooms-tables`)
 - **Tái sử dụng:** Giữ nguyên toàn bộ nghiệp vụ ID 11 (Room/Table CRUD, ẩn/kích hoạt, giữ/giải phóng bàn, chuyển bàn giữa các phòng cùng chi nhánh, tìm kiếm tiếng Việt không dấu, lọc bàn trống, xem mục đã ẩn, thống kê theo Backend) và ID 12 (xem, tải PNG, in QR đơn/khu vực/toàn chi nhánh).
@@ -103,7 +103,7 @@ Thiết kế theo bảng màu Cream & Terracotta của DineAura:
 
 ---
 
-## 8. Module Staff (`BranchStaffPage.tsx`)
+## 8. Tab nhân sự (`BranchStaffPage.tsx`)
 
 - **Route:** `/{slug}/dashboard/branches/{branchId}/staff` (Manager: `/branches/{branchId}/staff`)
 - **Dữ liệu thật hiện có (ID 6):** Tải `GET /api/branches/` và đối chiếu đúng `branch.id` & `branch.restaurantId` để hiển thị danh sách Manager đang được phân công (`Branch.managerIds`: tên, số điện thoại, vai trò `MANAGER`).
@@ -111,23 +111,23 @@ Thiết kế theo bảng màu Cream & Terracotta của DineAura:
 
 ---
 
-## 9. Module Reports (`BranchReportsPage.tsx`)
+## 9. Tab báo cáo (`BranchReportsPage.tsx`)
 
 - **Route:** `/{slug}/dashboard/branches/{branchId}/reports` (Manager: `/branches/{branchId}/reports`)
 - **Trạng thái hiện tại:** Backend `com.dineaura.order` (WF4) và `com.dineaura.payment` (WF5) chưa có API báo cáo/doanh thu.
-- **Triển khai WF2:** Hiển thị Empty State minh bạch với các thẻ tổng quan ở trạng thái `—` (không hiển thị số liệu giả, không tự tính doanh thu từ số lượng bàn), ghi rõ phân chia trách nhiệm WF2 / WF4 / WF5.
+- **Triển khai WF2:** Hiển thị trạng thái rỗng minh bạch với các thẻ tổng quan ở trạng thái `—` (không hiển thị số liệu giả, không tự tính doanh thu từ số lượng bàn), ghi rõ phân chia trách nhiệm WF2 / WF4 / WF5.
 
 ---
 
-## 10. Module Activity (`BranchActivityPage.tsx`)
+## 10. Tab nhật ký hoạt động (`BranchActivityPage.tsx`)
 
 - **Route:** `/{slug}/dashboard/branches/{branchId}/activity` (Manager: `/branches/{branchId}/activity`)
 - **Trạng thái hiện tại:** Chưa có API Activity Log / Audit Log trên Backend/WF1.
-- **Triển khai WF2:** Hiển thị Empty State **Chưa có dữ liệu lịch sử**, ghi rõ các loại sự kiện dự kiến (chi nhánh, phòng/bàn, nhân sự, GuestSession) và phụ thuộc vào module Audit Log của Backend/WF1. Không tạo lịch sử giả từ timestamp hiện có.
+- **Triển khai WF2:** Hiển thị trạng thái rỗng **Chưa có dữ liệu lịch sử**, ghi rõ các loại sự kiện dự kiến (chi nhánh, phòng/bàn, nhân sự, GuestSession) và phụ thuộc vào module Audit Log của Backend/WF1. Không tạo lịch sử giả từ timestamp hiện có.
 
 ---
 
-## 11. Module Branch Settings (`BranchSettingsPage.tsx`)
+## 11. Tab thiết lập chi nhánh (`BranchSettingsPage.tsx`)
 
 - **Route:** `/{slug}/dashboard/branches/{branchId}/settings` (Manager: `/branches/{branchId}/settings`)
 - Tái sử dụng hoàn toàn API **ID 6** và **ID 14**, chỉ chứa cấu hình cấp chi nhánh (không chứa cài đặt nhà hàng, không sửa `defaultBankAccount`, không sửa Subscription, không đổi tenant/owner):
@@ -141,7 +141,7 @@ Thiết kế theo bảng màu Cream & Terracotta của DineAura:
 
 ---
 
-## 12. API Mapping
+## 12. Đối chiếu giao diện với API
 
 | Module | Endpoint | Method | Role | Ghi chú |
 | --- | --- | --- | --- | --- |
@@ -158,7 +158,7 @@ Thiết kế theo bảng màu Cream & Terracotta của DineAura:
 
 ---
 
-## 13. Tenant Isolation
+## 13. Cách ly dữ liệu nhà hàng (tenant isolation)
 
 - Mọi request dùng `authenticatedRequest` gửi `Authorization: Bearer <accessToken>` mà không tin `restaurantId` hay `ownerId` từ Client.
 - Owner bắt buộc có `:slug` trong URL khớp `restaurant.slug` đã xác minh; sai slug chặn ngay với 404.
@@ -167,7 +167,7 @@ Thiết kế theo bảng màu Cream & Terracotta của DineAura:
 
 ---
 
-## 14. Role Permissions
+## 14. Quyền theo vai trò
 
 | Role | Phạm vi truy cập Branch Detail |
 | --- | --- |
@@ -177,7 +177,7 @@ Thiết kế theo bảng màu Cream & Terracotta của DineAura:
 
 ---
 
-## 15. Responsive
+## 15. Hiển thị theo cỡ màn hình (responsive)
 
 Sử dụng design token thống nhất (`#FAF7F2`, `#FBF1E4`, `#1A1410`, `#C14618`, `#FFFFFF`, `#EEE5DC`):
 
@@ -187,7 +187,7 @@ Sử dụng design token thống nhất (`#FAF7F2`, `#FBF1E4`, `#1A1410`, `#C146
 
 ---
 
-## 16. Các module phụ thuộc WF3 / WF4 / WF5 / WF1
+## 16. Các phần phụ thuộc WF1, WF3, WF4, WF5
 
 | Module | Luồng phụ thuộc | Hợp đồng cần bàn giao |
 | --- | --- | --- |
@@ -198,19 +198,19 @@ Sử dụng design token thống nhất (`#FAF7F2`, `#FBF1E4`, `#1A1410`, `#C146
 
 ---
 
-## 17. Testing
+## 17. Kiểm thử
 
-- **Unit tests (`admin-fe/tests/branchDetail.test.mjs`):** Kiểm tra danh sách 6 module, builder route cho Owner/Manager, bộ khớp route `matchBranchDetailPath`, kiểm tra hợp lệ DTO tài khoản ngân hàng ID 14 (`prepareBranchBankAccount`) và client `branchBankAccountService` (`GET/PUT/DELETE` + mã lỗi + không tự retry khi ghi).
-- **Regression unit tests:** `auth.test.mjs`, `branch.test.mjs`, `restaurantForm.test.mjs`, `roomTable.test.mjs`, `tableQr.test.mjs`.
-- **Browser tests:**
-  - `admin-fe/browser-tests/branch-detail-flow.mjs`: Kiểm tra TEST 01–TEST 18, TEST 21 (chuyển 6 tab, URL, refresh, giữ bản nháp khi đổi tab, lưu thông tin chi nhánh, ID 14 ngân hàng riêng, Tenant Isolation, 401 quay lại đúng tab, và responsive tại 1440/1280/1024/768/390px).
+- **Kiểm thử đơn vị (`admin-fe/tests/branchDetail.test.mjs`):** Kiểm tra danh sách 6 module, builder route cho Owner/Manager, bộ khớp route `matchBranchDetailPath`, kiểm tra hợp lệ DTO tài khoản ngân hàng ID 14 (`prepareBranchBankAccount`) và client `branchBankAccountService` (`GET/PUT/DELETE` + mã lỗi + không tự retry khi ghi).
+- **Kiểm thử đơn vị hồi quy:** `auth.test.mjs`, `branch.test.mjs`, `restaurantForm.test.mjs`, `roomTable.test.mjs`, `tableQr.test.mjs`.
+- **Kiểm thử trên trình duyệt:**
+  - `admin-fe/browser-tests/branch-detail-flow.mjs`: Kiểm tra TEST 01–TEST 18, TEST 21 (chuyển 6 tab, URL, refresh, giữ bản nháp khi đổi tab, lưu thông tin chi nhánh, ID 14 ngân hàng riêng, cách ly nhà hàng, 401 quay lại đúng tab, và responsive tại 1440/1280/1024/768/390px).
   - `admin-fe/browser-tests/branch-flow.mjs` & `admin-fe/browser-tests/room-table-flow.mjs`: Đã cập nhật thao tác nhấn liên kết **Quản lý** điều hướng thẳng sang Branch Detail.
 
 ---
 
 ## 18. Hướng dẫn chạy
 
-### Chạy Frontend & Kiểm thử Unit / Build
+### Chạy frontend, kiểm thử đơn vị và build
 
 ```powershell
 cd admin-fe
@@ -219,7 +219,7 @@ $env:VITE_API_BASE_URL = 'http://localhost:3800'
 npm run dev
 ```
 
-Build và chạy toàn bộ Unit Test:
+Build và chạy toàn bộ kiểm thử đơn vị:
 
 ```powershell
 cd admin-fe
@@ -227,7 +227,7 @@ npm run build
 npm test
 ```
 
-### Chạy Browser Tests (với Backend Spring Boot & MongoDB kiểm thử đang chạy)
+### Chạy kiểm thử trên trình duyệt (khi backend và MongoDB kiểm thử đang chạy)
 
 ```powershell
 cd admin-fe

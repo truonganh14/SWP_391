@@ -1,6 +1,7 @@
 package com.dineaura.table;
 
 import com.dineaura.DineauraApplication;
+import com.dineaura.activity.AuditLog;
 import com.dineaura.branch.Branch;
 import com.dineaura.restaurant.Restaurant;
 import com.dineaura.room.Room;
@@ -37,6 +38,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.IntStream;
 import java.util.stream.StreamSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -236,42 +238,37 @@ class RoomTableIntegrationTest {
         error(send("POST", TABLES, a.owner(), Map.of("roomId", destination.getId(), "name", "Closed", "capacity", 4)), 409);
     }
 
+    /** BR4-19: khach chi nhan ban cua minh; phong doc duoc ca tham chieu cu dang chuoi, khong lo phong ngoai pham vi. */
     @Test
-    void customerRoomLookupSupportsLegacyReferencesAndScopesRoomNames() throws Exception {
+    void customerTableLookupReturnsOnlyTheirTableAndScopesRoomNames() throws Exception {
         var legacyId = new ObjectId();
         mongo.getCollection("rooms").insertOne(new Document("_id", legacyId)
                 .append("restaurantId", a.id()).append("branchId", a.branch().getId())
-                .append("name", "Legacy room").append("isActive", false)
-                .append("_class", "com.dineaura.table.Room"));
+                .append("name", "Legacy room").append("_class", "com.dineaura.table.Room"));
         var foreignTenantRoom = new ObjectId();
         mongo.getCollection("rooms").insertOne(new Document("_id", foreignTenantRoom)
                 .append("restaurantId", new ObjectId(b.id())).append("branchId", new ObjectId(a.branch().getId()))
                 .append("name", "Foreign tenant room"));
+        String base = "/api/customer/restaurants/" + a.id() + "/" + a.branch().getId();
 
-        var tableIds = new ArrayList<String>();
-        for (String roomId : List.of(legacyId.toHexString(), anotherBranch.getId(),
-                foreignTenantRoom.toHexString(), new ObjectId().toHexString())) {
-            var table = new Table();
-            table.setRestaurantId(a.id());
-            table.setBranchId(a.branch().getId());
-            table.setRoomId(roomId);
-            table.setName("Customer table " + tableIds.size());
-            table.setCapacity(4);
-            tableIds.add(mongo.insert(table).getId());
+        JsonNode own = data(send("GET", base + "?tableId=" + a.table().getId(), null, null), 200);
+        assertThat(own.path("table").path("tableId").asText()).isEqualTo(a.table().getId());
+        assertThat(own.path("table").path("roomName").asText()).isEqualTo(a.room().getName());
+        assertThat(own.has("rooms") || own.has("tables")).isFalse();
+        assertThat(data(send("GET", base, null, null), 200).has("table")).isFalse();
+
+        Table moved = table(a.room());
+        String route = base + "?tableId=" + moved.getId();
+        mongo.updateFirst(query(where("id").is(moved.getId())), Update.update("roomId", legacyId.toHexString()), Table.class);
+        assertThat(data(send("GET", route, null, null), 200).path("table").path("roomName").asText())
+                .isEqualTo("Legacy room");
+        for (String outside : List.of(anotherBranch.getId(), foreignTenantRoom.toHexString(), new ObjectId().toHexString())) {
+            mongo.updateFirst(query(where("id").is(moved.getId())), Update.update("roomId", outside), Table.class);
+            JsonNode view = data(send("GET", route, null, null), 200).path("table");
+            assertThat(view.path("roomId").isNull()).isTrue();
+            assertThat(view.path("roomName").isNull()).isTrue();
         }
-
-        JsonNode rooms = data(send("GET", "/api/customer/tables/" + a.branch().getId(), null, null), 200).path("rooms");
-        assertThat(rooms).hasSize(3);
-        assertThat(rooms.get(0).path("roomId").isNull()).isTrue();
-        assertThat(rooms.get(0).path("roomName").isNull()).isTrue();
-        assertThat(rooms.get(0).path("tables")).extracting(row -> row.path("tableId").asText())
-                .containsExactlyElementsOf(tableIds.subList(1, 4));
-        assertThat(rooms.get(1)).isEqualTo(JSON.readTree("""
-                {"roomId":"%s","roomName":"Legacy room","tables":[
-                  {"tableId":"%s","tableName":"Customer table 0","capacity":4,"isAvailable":true}]}
-                """.formatted(legacyId.toHexString(), tableIds.get(0))));
-        assertThat(rooms.get(2).path("roomId").asText()).isEqualTo(a.room().getId());
-        assertThat(rooms.get(2).path("roomName").asText()).isEqualTo(a.room().getName());
+        error(send("GET", base + "?tableId=" + b.table().getId(), null, null), 404);
     }
 
     @Test
@@ -314,6 +311,7 @@ class RoomTableIntegrationTest {
     @Test
     void movesBulkWithinOneBranchAndLeavesDataIntactAfterInvalidRequests() throws Exception {
         Table second = table(a.room());
+        rename(second, "Table 2");
         String route = TABLES + "change-room";
         error(send("PUT", route, a.owner(), move(a.room(), a.table(), b.table())), 404);
         error(send("PUT", route, a.owner(), move(b.room(), a.table())), 404);
@@ -350,8 +348,8 @@ class RoomTableIntegrationTest {
         Document session = mongo.findOne(scope, Document.class, "guestsessions");
         assertThat(session.getObjectId("restaurantId")).isEqualTo(new ObjectId(a.id()));
         assertThat(session.getBoolean("hasOrder")).isFalse();
-        assertThat(app.getBean(TableStatusService.class).tableStatus(a.branch().getId(), a.table().getId()).tableStatus())
-                .isEqualTo(TableStatus.UNAVAILABLE);
+        assertThat(data(send("GET", "/api/branches/" + a.branch().getId() + "/table-status/" + a.table().getId(),
+                staff, null), 200).path("tableStatus").asText()).isEqualTo(TableStatus.UNAVAILABLE.name());
         ObjectId order = new ObjectId();
         mongo.insert(new Document("_id", order).append("restaurantId", new ObjectId(a.id()))
                 .append("branchId", new ObjectId(a.branch().getId())).append("guestSessionId", session.getObjectId("_id")),
@@ -482,13 +480,155 @@ class RoomTableIntegrationTest {
                 .isEqualTo("#/components/schemas/TableResponse");
     }
 
+    /** BR2-14, BR2-15 (T202). */
+    @Test
+    void importsRoomsAndTablesTogetherIntoTheVerifiedBranch() throws Exception {
+        JsonNode created = data(send("POST", ROOMS + "import", a.owner(), importOf(a2.getId(),
+                area(" Sân vườn ", "B1", "B2"), area("Tầng 2", "B1"))), 200);
+        assertThat(created).extracting(room -> room.path("name").asText()).containsExactly("Sân vườn", "Tầng 2");
+        assertThat(created).extracting(room -> room.path("numberOfTable").asInt()).containsExactly(2, 1);
+        var tables = mongo.find(query(where("branchId").is(a2.getId()).and("roomId").in(ids(created))), Table.class);
+        assertThat(tables).hasSize(3).allSatisfy(table -> {
+            assertThat(table.getRestaurantId()).isEqualTo(a.id());
+            assertThat(table.getCapacity()).isEqualTo(4);
+        });
+        assertThat(audits(a2, "ROOM_TABLES_IMPORTED")).hasSize(1);
+    }
+
+    /** BR2-14, BR2-19 (T202, T203): payload sai thi khong tao ban ghi nao. */
+    @Test
+    void rejectsTheWholeImportBeforeCreatingAnything() throws Exception {
+        String route = ROOMS + "import";
+        String branch = a.branch().getId();
+        var tenant = query(where("restaurantId").is(a.id()));
+        long rooms = mongo.count(tenant, Room.class);
+        long tables = mongo.count(tenant, Table.class);
+
+        error(send("POST", route, a.owner(), importOf(b.branch().getId(), area("Mới", "B1"))), 404);
+        error(send("POST", route, manager, importOf(a2.getId(), area("Mới", "B1"))), 404);
+        error(send("POST", route, staff, importOf(branch, area("Mới", "B1"))), 403);
+        error(send("POST", route, a.owner(), importOf(branch, area("Mới", "B1"), area("mới ", "B2"))), 400);
+        error(send("POST", route, a.owner(), importOf(branch, area("Mới", "B1", "b1 "))), 400);
+        error(send("POST", route, a.owner(), importOf(branch, area("Mới", "B1"), area("ROOM", "B2"))), 400);
+        for (Object capacity : List.of(0, -1, 2.5, "4")) {
+            error(send("POST", route, a.owner(), importOf(branch, Map.of("name", "Mới", "tables",
+                    List.of(Map.of("name", "B1", "capacity", capacity))))), 400);
+        }
+        error(send("POST", route, a.owner(), importOf(branch, areas(51, 1))), 400);
+        error(send("POST", route, a.owner(), importOf(branch, areas(1, 101))), 400);
+        error(send("POST", route, a.owner(), importOf(branch, areas(6, 90))), 400);
+
+        assertThat(mongo.count(tenant, Room.class)).isEqualTo(rooms);
+        assertThat(mongo.count(tenant, Table.class)).isEqualTo(tables);
+    }
+
+    /** BR2-17 (T203). */
+    @Test
+    void rejectsDuplicateTableNamesInARoomWhenCreatingRenamingAndMoving() throws Exception {
+        error(send("POST", TABLES, a.owner(), Map.of("roomId", a.room().getId(), "name", " tABLE ", "capacity", 2)), 400);
+        Table second = table(a.room());
+        rename(second, "Bàn 2");
+        error(send("PUT", TABLES + second.getId(), a.owner(), Map.of("name", "TABLE")), 400);
+        data(send("PUT", TABLES + second.getId(), a.owner(), Map.of("name", "BÀN 2")), 200);
+
+        Table elsewhere = table(destination);
+        error(send("PUT", TABLES + elsewhere.getId(), a.owner(), Map.of("roomId", a.room().getId())), 400);
+        error(send("PUT", TABLES + "change-room", a.owner(), move(destination, a.table())), 400);
+        assertThat(mongo.findById(a.table().getId(), Table.class).getRoomId()).isEqualTo(a.room().getId());
+        assertThat(mongo.findById(elsewhere.getId(), Table.class).getRoomId()).isEqualTo(destination.getId());
+    }
+
+    /** BR2-19 (T203). */
+    @Test
+    void rejectsDuplicateRoomNamesInABranchWhenCreatingAndRenaming() throws Exception {
+        mongo.updateFirst(query(where("id").is(a.room().getId())), Update.update("name", "Sân vườn"), Room.class);
+        error(send("POST", ROOMS, a.owner(), Map.of("branchId", a.branch().getId(), "name", " SÂN VƯỜN ")), 400);
+        error(send("PUT", ROOMS + destination.getId(), a.owner(), Map.of("name", "sân vườn")), 400);
+        assertThat(mongo.findById(destination.getId(), Room.class).getName()).isEqualTo("Room");
+        data(send("POST", ROOMS, a.owner(), Map.of("branchId", a2.getId(), "name", "Sân vườn")), 200);
+    }
+
+    /** BR2-18 (T204). */
+    @Test
+    void auditsOnlyTheOpeningHoursThatReallyChanged() throws Exception {
+        String route = "/api/branches/" + a.branch().getId();
+        for (int i = 0; i < 2; i++) {
+            data(send("PUT", route, a.owner(), Map.of("openningHours", List.of(monday("08:00")))), 200);
+        }
+        assertThat(audits(a.branch(), "BRANCH_HOURS_UPDATED")).singleElement().satisfies(log -> {
+            assertThat(log.getActorId()).isEqualTo(a.owner().getId());
+            assertThat(log.getChanges()).singleElement().satisfies(change -> {
+                assertThat(change.get("before")).isEqualTo("Không phục vụ");
+                assertThat(change.get("after")).isEqualTo("08:00–21:00");
+            });
+        });
+
+        data(send("PUT", route, manager, Map.of("openningHours", List.of(monday("09:00")))), 200);
+        assertThat(audits(a.branch(), "BRANCH_HOURS_UPDATED")).extracting(AuditLog::getActorId)
+                .containsExactlyInAnyOrder(a.owner().getId(), manager.getId());
+        assertThat(audits(a2, "BRANCH_HOURS_UPDATED")).isEmpty();
+    }
+
+    /** BR2-21 (T204). */
+    @Test
+    void auditsRoomTableAndBankChangesWithoutNoOpsOrSecrets() throws Exception {
+        for (int i = 0; i < 2; i++) {
+            data(send("PUT", ROOMS + a.room().getId(), manager, Map.of("name", "Sảnh chính")), 200);
+            data(send("PUT", TABLES + a.table().getId(), manager, Map.of("capacity", 8)), 200);
+        }
+        assertThat(audits(a.branch(), "ROOM_RENAMED")).singleElement().satisfies(log -> {
+            assertThat(log.getActorId()).isEqualTo(manager.getId());
+            assertThat(log.getBefore()).containsEntry("Tên khu vực", "Room");
+            assertThat(log.getAfter()).containsEntry("Tên khu vực", "Sảnh chính");
+        });
+        assertThat(audits(a.branch(), "TABLE_UPDATED")).singleElement()
+                .satisfies(log -> assertThat(log.getAfter()).containsEntry("Sức chứa", 8));
+
+        data(send("PUT", "/api/branches/" + a.branch().getId() + "/bank-account", a.owner(), Map.of("bankName", "Bank A",
+                "accountName", "DineAura", "accountNumber", "0123456789", "bankPin", "970422")), 200);
+        assertThat(audits(a.branch(), "BRANCH_BANK_ACCOUNT_UPDATED")).singleElement().satisfies(log ->
+                assertThat(log.getBefore() + " " + log.getAfter() + " " + log.getChanges())
+                        .contains("6789").doesNotContain("0123456789").doesNotContain("970422"));
+    }
+
+    private static Map<String, ?> monday(String open) {
+        return Map.of("dayOfWeek", "Monday", "openTime", open, "closeTime", "21:00");
+    }
+
+    private static void rename(Table table, String name) {
+        mongo.updateFirst(query(where("id").is(table.getId())), Update.update("name", name), Table.class);
+    }
+
+    private static List<AuditLog> audits(Branch branch, String action) {
+        return mongo.find(query(where("branchId").is(branch.getId()).and("action").is(action)), AuditLog.class);
+    }
+
+    private static Map<String, Object> area(String name, String... tables) {
+        return Map.of("name", name, "tables", Arrays.stream(tables)
+                .map(table -> Map.of("name", table, "capacity", 4)).toList());
+    }
+
+    private static List<Map<String, Object>> areas(int count, int tablesEach) {
+        String[] tables = IntStream.range(0, tablesEach).mapToObj(i -> "B" + i).toArray(String[]::new);
+        return IntStream.range(0, count).mapToObj(i -> area("Khu " + i, tables)).toList();
+    }
+
+    @SafeVarargs
+    private static Map<String, Object> importOf(String branchId, Map<String, Object>... areas) {
+        return importOf(branchId, List.of(areas));
+    }
+
+    private static Map<String, Object> importOf(String branchId, List<Map<String, Object>> areas) {
+        return Map.of("branchId", branchId, "areas", areas);
+    }
+
     private record Tenant(String id, User owner, Branch branch, Room room, Table table) {}
 
     private static Tenant tenant() {
         String id = new ObjectId().toHexString();
         User owner = user(Role.OWNER, id, null);
         ObjectId plan = new ObjectId();
-        mongo.insert(new Document("_id", plan).append("allowedRightKeys", List.of("manage_room", "manage_table")),
+        mongo.insert(new Document("_id", plan).append("allowedRightKeys", List.of("manage_branch", "manage_room", "manage_table")),
                 "subscriptions");
         Restaurant restaurant = new Restaurant();
         restaurant.setId(id);

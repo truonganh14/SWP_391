@@ -177,7 +177,13 @@ class TicketService {
         validate(input.lines, "INVALID_FIELDS");
         ticket.lines = input.lines;
         for (Line line : ticket.lines) {
-            line.unitPrice = ledger.balance(branch, line.ingredientId).avgCost;
+            Balance stock = ledger.balance(branch, line.ingredientId);
+            if (line.quantity.compareTo(stock.quantity) > 0) {
+                Ingredient item = catalog.ingredient(line.ingredientId);
+                throw ApiException.badRequest("INVALID_FIELDS", item.name + ": tồn kho hiện có "
+                        + stock.quantity.toPlainString() + " " + item.baseUnit + ", không đủ để chuyển.");
+            }
+            line.unitPrice = stock.avgCost;
             line.receivedQty = null;
             ledger.post(branch, "TRANSFER_OUT", ticket.id, line, line.quantity.negate(), null);
         }

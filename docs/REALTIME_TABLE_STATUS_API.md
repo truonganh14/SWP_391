@@ -1,4 +1,4 @@
-# WF2-10 · Real-time Table Status API (BM04b, ST07)
+# WF2-10 · API trạng thái bàn realtime (BM04b, ST07)
 
 Sprint 2 · Nhánh `feature/wf2-restaurant-table` · Backend mặc định `http://localhost:3800` · Swagger `/api-docs`
 
@@ -16,7 +16,7 @@ WF2-10 cung cấp hệ thống **Snapshot REST API** và **Realtime WebSocket/ST
 
 ---
 
-## 2. BM04b và ST07 Mapping
+## 2. Đối chiếu BM04b và ST07
 
 - **Trạng thái tài liệu trong repository `SWP_391`:** Không tìm thấy văn bản nghiệp vụ `BM04b` hoặc `ST07` trong repository hiện tại.
 - **Phần đã đối chiếu trực tiếp từ mã nguồn thực tế:**
@@ -31,7 +31,7 @@ WF2-10 cung cấp hệ thống **Snapshot REST API** và **Realtime WebSocket/ST
 
 ---
 
-## 3. Table Status Model (`TableStatus`)
+## 3. Mô hình trạng thái bàn (`TableStatus`)
 
 Không thêm trường trùng chức năng vào collection `tables` hay `guestsessions`. Trạng thái nghiệp vụ được suy diễn tất định từ dữ liệu đã xác minh (`TableStatus.resolve(...)`):
 
@@ -46,12 +46,13 @@ Các trạng thái thuộc WF4/WF5 (`ORDER_PENDING`, `PAID`, `COMPLETED`) không
 
 ---
 
-## 4. Status Transition
+## 4. Chuyển trạng thái
 
 | Nguồn thay đổi | Transition Trigger | Trạng thái trước → sau | Event Type phát ra |
 | --- | --- | --- | --- |
 | Tạo bàn (`POST /api/tables/`) | `TABLE_CREATED` | `null` → `AVAILABLE` | `TABLE_CREATED` |
-| Mở phiên khách (`openGuestSessionForTable` / `change-availability(false)`) | `GUEST_SESSION_OPENED` / `TABLE_AVAILABILITY_CHANGED` | `AVAILABLE` / `UNAVAILABLE` → `OCCUPIED` | `TABLE_OCCUPIED` |
+| Khách quét QR, mở phiên (`openGuestSessionForTable`) hoặc nhân viên giữ bàn (`change-availability(false)`) | `GUEST_SESSION_OPENED` / `TABLE_AVAILABILITY_CHANGED` | `AVAILABLE` → `UNAVAILABLE` | `TABLE_STATUS_CHANGED` |
+| Phiên có đơn đầu tiên (BR4-24) | `ORDER_CREATED` | `UNAVAILABLE` → `OCCUPIED` | `TABLE_OCCUPIED` |
 | Đóng phiên & trả bàn (`closeGuestSessionForTable` / `onPaymentSucceeded` / `change-availability(true)`) | `GUEST_SESSION_CLOSED` / `PAYMENT_SUCCEEDED` / `TABLE_AVAILABILITY_CHANGED` | `OCCUPIED` → `AVAILABLE` (nếu bàn còn hoạt động) | `TABLE_AVAILABLE` |
 | Đóng phiên khi bàn/phòng/chi nhánh đang tắt | `GUEST_SESSION_CLOSED` / `PAYMENT_SUCCEEDED` | `DISABLED` → `DISABLED` | `TABLE_STATUS_CHANGED` (không bao giờ phát `TABLE_AVAILABLE`) |
 | Vô hiệu hóa bàn / phòng / chi nhánh | `TABLE_DEACTIVATED` / `ROOM_STATUS_CHANGED` / `BRANCH_STATUS_CHANGED` | `!= DISABLED` → `DISABLED` | `TABLE_DISABLED` |
@@ -62,7 +63,7 @@ Các trạng thái thuộc WF4/WF5 (`ORDER_PENDING`, `PAID`, `COMPLETED`) không
 
 ---
 
-## 5. Snapshot API
+## 5. API ảnh chụp trạng thái (snapshot)
 
 `TableStatusController` — mọi phản hồi đặt `Cache-Control: no-store` và bọc trong envelope `ApiResponse`:
 
@@ -120,7 +121,7 @@ Không trả `guestToken`, `accessToken`, mật khẩu hay thông tin tenant kh�
 
 ---
 
-## 6. Realtime Protocol
+## 6. Giao thức realtime
 
 - **Công nghệ chọn:** **Spring WebSocket + STOMP** (`spring-boot-starter-websocket` 3.3.5).
 - **Lý do lựa chọn:**
@@ -132,7 +133,7 @@ Không trả `guestToken`, `accessToken`, mật khẩu hay thông tin tenant kh�
 
 ---
 
-## 7. Connection Lifecycle
+## 7. Vòng đời kết nối
 
 1. Client mở WebSocket tới `/ws/table-status`.
 2. Client gửi STOMP `CONNECT` kèm native header `Authorization: Bearer <accessToken>`.
@@ -144,7 +145,7 @@ Không trả `guestToken`, `accessToken`, mật khẩu hay thông tin tenant kh�
 
 ---
 
-## 8. Authentication
+## 8. Xác thực
 
 Tái sử dụng hoàn toàn `JwtService` và `UserRepository` của WF1:
 
@@ -155,7 +156,7 @@ Tái sử dụng hoàn toàn `JwtService` và `UserRepository` của WF1:
 
 ---
 
-## 9. Tenant Isolation
+## 9. Cách ly dữ liệu nhà hàng (tenant isolation)
 
 - `TableStatusAccess` dùng chung `TenantService` (ID 4) cho cả REST và WebSocket/STOMP:
   - **OWNER:** Chỉ truy cập/subscribe các `branchId` thuộc nhà hàng sở hữu (`Restaurant.ownerId == userId`, `Branch.isDeleted != true`) và còn quyền gói `manage_table`.
@@ -167,7 +168,7 @@ Tái sử dụng hoàn toàn `JwtService` và `UserRepository` của WF1:
 
 ---
 
-## 10. Event DTO (`TableStatusEvent`)
+## 10. Cấu trúc sự kiện (`TableStatusEvent`)
 
 ```json
 {
@@ -183,7 +184,7 @@ Tái sử dụng hoàn toàn `JwtService` và `UserRepository` của WF1:
   "tableName": "T01",
   "capacity": 4,
   "tableStatus": "OCCUPIED",
-  "previousStatus": "AVAILABLE",
+  "previousStatus": "UNAVAILABLE",
   "isActive": true,
   "isAvailable": false,
   "guestSessionId": "6748762d9758a962e4dfbd90",
@@ -191,17 +192,17 @@ Tái sử dụng hoàn toàn `JwtService` và `UserRepository` của WF1:
   "priority": 0.0,
   "version": 4,
   "branchRevision": 12,
-  "trigger": "GUEST_SESSION_OPENED",
+  "trigger": "ORDER_CREATED",
   "occurredAt": "2026-12-08T01:20:00Z"
 }
 ```
 
 ---
 
-## 11. Event Types
+## 11. Các loại sự kiện
 
 - `TABLE_CREATED`: Bàn mới được tạo trong chi nhánh.
-- `TABLE_OCCUPIED`: Bàn chuyển sang `OCCUPIED` khi có `GuestSession` mở hợp lệ.
+- `TABLE_OCCUPIED`: Bàn chuyển sang `OCCUPIED` khi phiên đang mở có đơn đầu tiên.
 - `TABLE_AVAILABLE`: Bàn chuyển sang `AVAILABLE` sau khi phiên đóng và bàn đang hoạt động.
 - `TABLE_DISABLED`: Bàn chuyển sang `DISABLED` (vô hiệu hóa bàn/phòng/chi nhánh).
 - `TABLE_ENABLED`: Bàn thoát khỏi `DISABLED` khi kích hoạt lại bàn/phòng/chi nhánh.
@@ -209,7 +210,7 @@ Tái sử dụng hoàn toàn `JwtService` và `UserRepository` của WF1:
 
 ---
 
-## 12. Event Ordering
+## 12. Thứ tự sự kiện
 
 - `TableStatusRevisionRepository` cấp phát cặp `(version, branchRevision)` bằng lệnh nguyên tử `findAndModify($inc: { revision: 1 })` trên collection `table_status_revisions` (an toàn khi đồng thời và giữa nhiều instance JVM).
 - **Quy tắc phía Client:**
@@ -218,7 +219,7 @@ Tái sử dụng hoàn toàn `JwtService` và `UserRepository` của WF1:
 
 ---
 
-## 13. Event Deduplication
+## 13. Chống trùng sự kiện
 
 - Mỗi event được cấp `eventId` (UUID v4) duy nhất tại thời điểm tạo sau commit.
 - Backend ngăn tạo trùng subscription cùng một chi nhánh trên một phiên WebSocket (`CONFLICT:DUPLICATE_SUBSCRIPTION`) và không phát event cho thao tác idempotent/no-op (ví dụ quét QR lần 2 vào bàn đã có phiên mở, hoặc tắt bàn đã tắt).
@@ -226,7 +227,7 @@ Tái sử dụng hoàn toàn `JwtService` và `UserRepository` của WF1:
 
 ---
 
-## 14. Reconnection
+## 14. Kết nối lại
 
 1. Khi mất kết nối WebSocket, Client dùng backoff tăng dần (ví dụ `1s → 2s → 4s → max 15s`) để kết nối lại với JWT còn hạn.
 2. Ngay khi `onConnect` thành công sau reconnect:
@@ -236,21 +237,21 @@ Tái sử dụng hoàn toàn `JwtService` và `UserRepository` của WF1:
 
 ---
 
-## 15. GuestSession Integration (WF2-16)
+## 15. Kết nối với phiên khách (WF2-16)
 
-- `TableStatusService.openGuestSessionForTable(restaurantId, branchId, tableId)`: chạy dưới `BranchMutationLock`, xác minh Branch/Room/Table đang hoạt động, mở mới hoặc tái sử dụng duy nhất 1 phiên đang mở (`endedAt == null`), đồng bộ `Table.isAvailable = false`, và chỉ phát `TABLE_OCCUPIED` khi trạng thái thực sự thay đổi.
+- `TableStatusService.openGuestSessionForTable(restaurantId, branchId, tableId)`: chạy dưới `BranchMutationLock`, xác minh Branch/Room/Table đang hoạt động, mở mới hoặc tái sử dụng duy nhất 1 phiên đang mở (`endedAt == null`), đồng bộ `Table.isAvailable = false`, và chỉ phát `TABLE_STATUS_CHANGED` khi trạng thái thực sự thay đổi. Bàn chỉ chuyển `OCCUPIED` khi phiên có đơn đầu tiên.
 - `TableStatusService.closeGuestSessionForTable(restaurantId, branchId, tableId, guestSessionId, trigger)`: chạy dưới `BranchMutationLock`, kiểm tra điều kiện đóng phiên qua `TableSessions.closeOpenSession` (chặn `409 NOT_PAYMENT_YET` nếu còn `orderitems` chưa `cancelled`), đặt `endedAt = now`, cập nhật `Table.isAvailable = true`, rồi phát `TABLE_AVAILABLE` (hoặc `TABLE_STATUS_CHANGED` nếu bàn đang tắt).
 
 ---
 
-## 16. QR Entry Integration (WF2-17)
+## 16. Kết nối với luồng vào bàn bằng QR (WF2-17)
 
-- Khi nhánh `origin/feature/wf4-customer` (WF2-17 `POST /api/customer/auth/{restaurantId}/{branchId}/{tableId}`) được hợp nhất vào nhánh chung, `CustomerService` gọi `TableStatusService.openGuestSessionForTable(restaurantId, branchId, tableId)` để đồng bộ đồng thời `guestsessions` + `Table.isAvailable` và phát event `TABLE_OCCUPIED` cho màn hình quản lý chi nhánh.
-- Hai khách quét QR cùng lúc được tuần tự hóa qua `BranchMutationLock` và kiểm tra phiên đang mở → chỉ tạo 1 phiên và phát đúng 1 event `TABLE_OCCUPIED`.
+- `POST /api/customer/auth/{restaurantId}/{branchId}/{tableId}` mở phiên qua `GuestSessionService` → `TableStatusService.openGuestSessionForTable(restaurantId, branchId, tableId)`: đồng bộ `guestsessions` + `Table.isAvailable` và phát event `TABLE_STATUS_CHANGED` cho màn hình quản lý chi nhánh (nối từ 2026-12-18).
+- Hai khách quét QR cùng lúc được tuần tự hóa qua `BranchMutationLock` và kiểm tra phiên đang mở → chỉ tạo 1 phiên và phát đúng 1 event `TABLE_STATUS_CHANGED`.
 
 ---
 
-## 17. WF4 Integration Boundary
+## 17. Ranh giới tích hợp với WF4
 
 - WF4 sở hữu `Order` và `OrderItem`.
 - WF2-10 **không** ghi vào collection `orders`/`orderitems` và không suy diễn trạng thái đơn hàng vào `TableStatus`. (Chỉ giữ điều kiện đọc kiểm tra `orderitems.status != "cancelled"` kế thừa từ `TableSessions` của ID 7 khi giải phóng bàn.)
@@ -258,7 +259,7 @@ Tái sử dụng hoàn toàn `JwtService` và `UserRepository` của WF1:
 
 ---
 
-## 18. WF5 Integration Boundary
+## 18. Ranh giới tích hợp với phần thanh toán (WF5 cũ)
 
 - WF5 sở hữu `Payment` và phát sự kiện thanh toán thành công (`PaymentSucceeded`).
 - WF2-10 cung cấp hợp đồng đầu vào `TableStatusService.onPaymentSucceeded(PaymentSucceededContract)` gồm `(paymentId, restaurantId, branchId, tableId, guestSessionId, paidAt)`.
@@ -266,7 +267,7 @@ Tái sử dụng hoàn toàn `JwtService` và `UserRepository` của WF1:
 
 ---
 
-## 19. Error Handling
+## 19. Xử lý lỗi
 
 - **Database First:** Mọi thao tác ghi MongoDB hoàn tất trước khi cấp revision và gọi `TableStatusEventPublisher.publish(...)`. Lỗi nghiệp vụ (`400`, `403`, `404`, `409 NOT_PAYMENT_YET`, `409 TABLE_INACTIVE`, `409 BRANCH_MUTATION_BUSY`) không bao giờ phát event.
 - **Lỗi phát broker sau khi DB đã commit:** `TableStatusEventPublisher` **không** ném ngoại lệ ngược để rollback giả tạo dữ liệu đã commit. Publisher ghi log cảnh báo và tự động thử lại bất đồng bộ tối đa 3 lần theo backoff (`150ms`, `300ms`). Nếu vẫn thất bại, bộ đếm `failedDeliveries` tăng, lỗi được log rõ `eventId`/`version`, và Client tự đồng bộ chính xác qua Snapshot API (`branchRevision`).
@@ -274,11 +275,11 @@ Tái sử dụng hoàn toàn `JwtService` và `UserRepository` của WF1:
 
 ---
 
-## 20. Testing
+## 20. Kiểm thử
 
-- **Unit tests (`TableStatusServiceTest`):** Kiểm tra 4 trạng thái `TableStatus.resolve`, ánh xạ `TableStatusEventType`, đồng bộ mở/đóng GuestSession, idempotency không phát event trùng, chặn `TABLE_INACTIVE` / `NOT_PAYMENT_YET`, xử lý `PaymentSucceededContract`, và đảm bảo DB-first khi ghi thất bại.
-- **Security & Delivery tests (`TableStatusRealtimeSecurityTest`):** Kiểm tra STOMP `CONNECT` (JWT hợp lệ/thiếu/sai/hết hạn), `SUBSCRIBE` (Owner/Manager/cross-tenant/wildcard/duplicate/expired token), chặn client `SEND`, dọn dẹp `UNSUBSCRIBE`/`DISCONNECT`, và cơ chế retry + recovery của `TableStatusEventPublisher`.
-- **Integration tests (`TableStatusRealtimeIntegrationTest`):** Khởi động Spring Boot thật + Embedded Tomcat WebSocket/STOMP + MongoDB độc lập (`dineaura_table_status_realtime_test`), kiểm tra Snapshot API theo đủ 4 role + tenant khác, kết nối STOMP thật, nhận event đồng thời trên 2 client, chặn cross-tenant subscribe, phát event thật khi mở/đóng phiên, tạo/tắt/bật/chuyển phòng bàn, reconnect + snapshot reconciliation và đồng thời 2 khách quét cùng 1 bàn.
+- **Kiểm thử đơn vị (`TableStatusServiceTest`):** Kiểm tra 4 trạng thái `TableStatus.resolve`, ánh xạ `TableStatusEventType`, đồng bộ mở/đóng GuestSession, idempotency không phát event trùng, chặn `TABLE_INACTIVE` / `NOT_PAYMENT_YET`, xử lý `PaymentSucceededContract`, và đảm bảo DB-first khi ghi thất bại.
+- **Kiểm thử bảo mật và gửi sự kiện (`TableStatusRealtimeSecurityTest`):** Kiểm tra STOMP `CONNECT` (JWT hợp lệ/thiếu/sai/hết hạn), `SUBSCRIBE` (Owner/Manager/cross-tenant/wildcard/duplicate/expired token), chặn client `SEND`, dọn dẹp `UNSUBSCRIBE`/`DISCONNECT`, và cơ chế retry + recovery của `TableStatusEventPublisher`.
+- **Kiểm thử tích hợp (`TableStatusRealtimeIntegrationTest`):** Khởi động Spring Boot thật + Embedded Tomcat WebSocket/STOMP + MongoDB độc lập (`dineaura_table_status_realtime_test`), kiểm tra Snapshot API theo đủ 4 role + tenant khác, kết nối STOMP thật, nhận event đồng thời trên 2 client, chặn cross-tenant subscribe, phát event thật khi mở/đóng phiên, tạo/tắt/bật/chuyển phòng bàn, reconnect + snapshot reconciliation và đồng thời 2 khách quét cùng 1 bàn.
 
 Chạy unit/security & regression (offline, không dùng `clean` để bảo toàn dữ liệu trong `target/`):
 
@@ -286,7 +287,7 @@ Chạy unit/security & regression (offline, không dùng `clean` để bảo to�
 .\mvnw.cmd -o test
 ```
 
-Chạy Integration Tests với MongoDB cục bộ riêng:
+Chạy kiểm thử tích hợp với MongoDB cục bộ riêng:
 
 ```powershell
 $env:DINEAURA_TEST_MONGOD = 'C:\path\to\mongod.exe'
@@ -295,19 +296,19 @@ $env:DINEAURA_TEST_MONGOD = 'C:\path\to\mongod.exe'
 
 ---
 
-## 21. WF2-11 Frontend Handoff
+## 21. Bàn giao cho giao diện WF2-11
 
 | Hạng mục | Hợp đồng cho WF2-11 |
 | --- | --- |
 | Snapshot API | `GET /api/branches/{branchId}/table-status` (và `/{tableId}`) với header `Authorization: Bearer <accessToken>` |
-| Realtime Protocol | WebSocket + STOMP (`@stomp/stompjs`) |
+| Giao thức realtime | WebSocket + STOMP (`@stomp/stompjs`) |
 | WebSocket URL | `ws://<API_HOST>/ws/table-status` (HTTPS dùng `wss://`) |
 | Subscribe Destination | `/topic/branches/{branchId}/table-status` |
 | Truyền JWT | STOMP `connectHeaders: { Authorization: "Bearer " + accessToken }` |
 | Event Payload | `TableStatusEvent` (`eventId`, `eventType`, `branchId`, `roomId`, `tableId`, `tableStatus`, `isActive`, `isAvailable`, `guestSessionId`, `version`, `branchRevision`, `trigger`, `occurredAt`...) |
 | Chống trùng | Bỏ qua nếu `seenEventIds.has(event.eventId)` |
 | Chống cũ / sai thứ tự | Bỏ qua nếu `event.version <= localTable.version`; nếu `event.branchRevision > lastBranchRevision + 1` thì gọi lại Snapshot API |
-| Reconnect & Đồng bộ | Tự reconnect với backoff; trong `onConnect` subscribe lại branch và gọi lại Snapshot API để reconcile |
+| Kết nối lại và đồng bộ | Tự reconnect với backoff; trong `onConnect` subscribe lại branch và gọi lại Snapshot API để reconcile |
 | Xử lý `401` / `403` | `401` (hoặc STOMP ERROR chứa `UNAUTHORIZED`/`TOKEN_EXPIRED`) → dừng reconnect và chuyển về Auth Flow đăng nhập; `403`/`404` → hiển thị lỗi quyền/phạm vi, không retry vô hạn |
 | Đổi Branch / Logout | Đổi branch: `sub.unsubscribe()` trước khi subscribe branch mới. Logout: `client.deactivate()` |
 
@@ -343,5 +344,4 @@ client.activate();
 
 - **Chưa có bản đặc tả chính thức `BM04b` / `ST07` trong repo:** Các trạng thái mở rộng như `RESERVED` chưa được đưa vào để tránh suy diễn sai.
 - **Simple Broker nội bộ (Single-node):** `enableSimpleBroker("/topic")` phát event trong cùng JVM. Khi scale nhiều instance Backend, cần nâng cấp lên STOMP Broker Relay hoặc Redis Pub/Sub.
-- **Hợp nhất WF2-17 / WF2-23:** Nhánh `feature/wf2-restaurant-table` hiện chưa merge `CustomerController` từ `origin/feature/wf4-customer`. Khi hợp nhất, nối trực tiếp QR Entry vào `TableStatusService.openGuestSessionForTable(...)` và WF2-23 vào `TableStatusService.onPaymentSucceeded(...)`.
-- **Kiểm thử MongoDB cục bộ:** Các bài Integration Test cần biến môi trường `DINEAURA_TEST_MONGOD` trỏ tới binary `mongod` cục bộ.
+- **Kiểm thử MongoDB cục bộ:** Các bài kiểm thử tích hợp cần biến môi trường `DINEAURA_TEST_MONGOD` trỏ tới binary `mongod` cục bộ.
