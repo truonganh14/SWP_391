@@ -1,4 +1,4 @@
-import { blank, date, number, statuses } from "./inventory";
+import { ingredientPage, blank, date, number, statuses } from "./inventory";
 import type { Inventory } from "./useInventory";
 import { columns, editCell, hints, sheetFor } from "./inventoryExcel";
 import type { ClipboardEvent, DragEvent, KeyboardEvent } from "react";
@@ -116,10 +116,35 @@ export function ExcelTools({ vm }: { vm: Inventory }) {
   </div>;
 }
 
+export function IngredientPager({ range, onChange }: {
+  range: ReturnType<typeof ingredientPage>;
+  onChange: (page: number) => void;
+}) {
+  const { page, pages, start, end, total } = range;
+  if (pages <= 1) return null;
+  const first = Math.max(2, Math.min(page - 1, pages - 3));
+  const last = Math.min(pages - 1, first + 2);
+  const numbers = [1];
+  for (let n = first; n <= last; n++) numbers.push(n);
+  numbers.push(pages);
+  return <div className="inv-pager" role="navigation" aria-label="Phân trang nguyên liệu">
+    <span aria-live="polite">{start + 1}–{end} / {total} nguyên liệu · Trang {page}/{pages}</span>
+    <button type="button" disabled={page === 1} onClick={() => onChange(page - 1)}>Trước</button>
+    {numbers.map((n, i) => <span key={n}>
+      {i > 0 && n - numbers[i - 1] > 1 && <span aria-hidden="true">… </span>}
+      <button type="button" aria-label={`Trang ${n}`} aria-current={n === page ? "page" : undefined}
+        className={n === page ? "primary" : undefined} onClick={() => onChange(n)}>{n}</button>
+    </span>)}
+    <button type="button" disabled={page === pages} onClick={() => onChange(page + 1)}>Sau</button>
+  </div>;
+}
+
 export function Catalog({ vm }: { vm: Inventory }) {
   const { tab, data, draft, items, owner, run, setDraft, submit } = vm;
   const ingredients = tab === "ingredients";
   const list = ingredients ? items : data!.suppliers;
+  const range = ingredientPage(list.length, vm.page);
+  const visible = ingredients ? list.slice(range.start, range.end) : list;
   const current = list.find(row => row.id === draft.id);
   const item = items.find(row => row.id === draft.id);
   const supplier = data!.suppliers.find(row => row.id === draft.id);
@@ -141,13 +166,14 @@ export function Catalog({ vm }: { vm: Inventory }) {
     </form>}
     <table><thead><tr><th>Tên</th><th>{ingredients ? "Quy đổi" : "Điện thoại"}</th>
       <th>{ingredients ? "Tồn tối thiểu" : "Địa chỉ"}</th><th /></tr></thead>
-      <tbody>{list.map(row => <tr key={row.id}><td>{row.name}</td>
+      <tbody>{visible.map(row => <tr key={row.id}><td>{row.name}</td>
         {"baseUnit" in row ? <><td>1 {row.purchaseUnit} = {row.purchaseFactor} {row.baseUnit}</td><td>{number(row.minStock)}</td></>
           : <><td>{row.phone}</td><td>{row.address}</td></>}
         <td>{owner && !vm.batch && <>
           <button onClick={() => setDraft({ id: row.id, lines: [] })}>Sửa</button>
           <button onClick={() => window.confirm("Xóa " + row.name + "?") && run("/" + tab + "/" + row.id, "DELETE")}>Xóa</button>
         </>}</td></tr>)}</tbody></table>
+    {ingredients && <IngredientPager range={range} onChange={vm.setPage} />}
   </>;
 }
 
@@ -157,6 +183,7 @@ export function Editor({ vm }: { vm: Inventory }) {
   const count = tab === "counts";
   const opening = tab === "opening";
   const receiving = tab === "transfers" && !!draft.id;
+  const original = receiving ? data?.tickets.find(ticket => ticket.id === draft.id) : undefined;
   const sending = tab === "transfers" && !receiving;
   if (count && !draft.id) return <button className="primary" onClick={() => vm.run(vm.root)}>Bắt đầu kiểm kê</button>;
   if (tab === "recipes" && (!draft.id || !vm.owner)) return null;
@@ -175,19 +202,23 @@ export function Editor({ vm }: { vm: Inventory }) {
     {!vm.batch && draft.lines.map((line, i) => {
       const item = sending && items.find(a => a.id === line.ingredientId);
       const available = item ? data!.stocks.rows.find(s => s.ingredientId === item.id)?.quantity ?? 0 : undefined;
+      const sent = original?.lines.find(sentLine => sentLine.ingredientId === line.ingredientId)?.quantity;
       const needsCount = count && (line.bookQty == null || line.bookQty < 0);
       return <div className="inv-line" key={i}>
       <label>Nguyên liệu<select required disabled={count || receiving} value={line.ingredientId}
         onChange={e => edit(i, { ingredientId: e.target.value })}>
         <option value="">Chọn nguyên liệu</option>
-        {items.map(a => <option key={a.id} value={a.id}>{a.name} ({receipt ? a.purchaseUnit : a.baseUnit})</option>)}
+        {items.map(a => <option key={a.id} value={a.id}
+          disabled={draft.lines.some((other, index) => index !== i && other.ingredientId === a.id)}>{a.name} ({receipt ? a.purchaseUnit : a.baseUnit})</option>)}
       </select></label>
       <label>{count ? "Thực đếm · sổ " + number(line.bookQty) : receiving ? "Thực nhận" : sending ? "Số lượng chuyển" : "Số lượng"}
+        {sent != null && <strong>Đã gửi: {number(sent)}</strong>}
+        {sent != null && (line.quantity ?? 0) > sent && <small role="alert">Thực nhận vượt số đã gửi.</small>}
         {item && <strong>Hiện có: {number(available)} {item.baseUnit}</strong>}
         {needsCount && <small className="warn">Cần nhập số đếm thực tế</small>}
         <input {...nonNegative} type="number" required={!count || needsCount}
           placeholder={count && !needsCount ? "Giữ " + number(line.bookQty) : undefined}
-          min={count || receiving ? 0 : .001} max={available == null ? undefined : Math.max(0, available)}
+          min={count || receiving ? 0 : .001} max={receiving ? sent : available == null ? undefined : Math.max(0, available)}
           step=".001" value={line.quantity ?? ""}
           onChange={e => edit(i, { quantity: e.target.value === "" ? undefined : +e.target.value })} /></label>
       {available != null && (available <= 0 || (line.quantity ?? 0) > available) &&
@@ -207,17 +238,22 @@ export function Editor({ vm }: { vm: Inventory }) {
   </form>;
 }
 
+function ticketLabel(items: Inventory["items"], id: string, purchase: boolean) {
+  const item = items.find(entry => entry.id === id);
+  if (!item) return "Nguyên liệu không còn trong danh mục · " + id;
+  return purchase ? item.name + " · " + item.purchaseUnit : item.name + " (" + item.baseUnit + ")";
+}
+
 export function Tickets({ vm }: { vm: Inventory }) {
-  const { data, tab, branch, root, names, locations, run, setDraft } = vm;
+  const { data, tab, branch, root, locations, run, setDraft } = vm;
   return <>{data!.tickets.map(t => <article key={t.id}>
     <div><strong>{statuses[t.status]}</strong> · {date(t.startedAt)}
-      {t.toBranchId && <p>{locations.find(l => l.id === t.branchId)?.name} → {locations.find(l => l.id === t.toBranchId)?.name}</p>}
-      {t.supplierId && <p>{data!.suppliers.find(s => s.id === t.supplierId)?.name}</p>}
+      {t.toBranchId && <p>{locations.find(l => l.id === t.branchId)?.name ?? t.branchId} → {locations.find(l => l.id === t.toBranchId)?.name ?? t.toBranchId}</p>}
+      {t.supplierId && <p>{data!.suppliers.find(s => s.id === t.supplierId)?.name ?? "Nhà cung cấp không còn trong danh mục · " + t.supplierId}</p>}
       <p>{t.reason}</p>
-      {t.lines.map(line => <div key={line.ingredientId}>{tab === "receipts"
-        ? data!.items.find(i => i.id === line.ingredientId)?.name + " · " + data!.items.find(i => i.id === line.ingredientId)?.purchaseUnit
-        : names.get(line.ingredientId)} × {number(line.quantity)}
-        {line.receivedQty != null && " · nhận " + number(line.receivedQty)}
+      {t.lines.map(line => <div key={line.ingredientId}>{ticketLabel(data!.items, line.ingredientId, tab === "receipts")} × {number(line.quantity)}
+        {line.receivedQty != null && t.status === "CANCELLED" && " · hoàn " + number(line.receivedQty)}
+        {line.receivedQty != null && t.status !== "CANCELLED" && " · nhận " + number(line.receivedQty)}
         {tab === "receipts" && " · " + number(line.unitPrice) + " ₫ " + (line.expiryDate || "")}</div>)}
     </div>
     <div>{t.status === "DRAFT" && <>

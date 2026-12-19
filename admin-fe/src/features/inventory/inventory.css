@@ -49,6 +49,9 @@
 .inventory button:hover { border-color: #20684c; }
 .inventory button:disabled { opacity: .6; cursor: default; }
 .inventory nav { gap: 6px; }
+.inventory .inv-pager { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.inventory .inv-pager > span:first-child { margin-right: auto; font-size: 14px; color: #50685e; }
+.inventory .inv-pager button { min-width: 38px; margin: 0; }
 .inventory button:is(.primary, [aria-pressed=true]) { background: #175c45; border-color: #175c45; color: white; }
 .inventory table { width: 100%; border-collapse: collapse; white-space: nowrap; }
 .inventory :is(th,td) { padding: 14px 12px; text-align: left; border-bottom: 1px solid #edf1ee; }

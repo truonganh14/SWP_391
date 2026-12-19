@@ -141,6 +141,59 @@ test("chain report estimates closing value with each branch cost", async () => {
   assert.equal((await roundTrip(ctx))[1].at(-1), 93);
 });
 
+test("BR5-27: stock and ingredients paginate after filtering and clamp the last page", async () => {
+  const items = Array.from({ length: 21 }, (_, i) => ({
+    id: String(i), name: "NL-" + (i + 1), purchaseUnit: "kg", baseUnit: "g", purchaseFactor: 1000, minStock: 10,
+  }));
+  const rows = items.map(item => ({ ingredientId: item.id, quantity: 3, low: true }));
+  const names = new Map(items.map(item => [item.id, item.name]));
+  for (const tab of ["stocks", "ingredients"]) {
+    const show = (page, count) => render(tab, "OWNER", {
+      page, items: items.slice(0, count), rows: rows.slice(0, count), names,
+    });
+    const pages = [1, 2, 3].map(page => show(page, 21));
+    const values = pages.map(html => html.match(/NL-\d+/g));
+    assert.deepEqual(values.map(list => list.length), [10, 10, 1]);
+    assert.deepEqual(values.flat(), items.map(item => item.name));
+    assert.match(pages[1], /aria-label="Trang 2" aria-current="page"/);
+    assert.match(show(3, 20), /Trang 2\/2/);
+    assert.doesNotMatch(show(1, 10), /Phân trang nguyên liệu/);
+    const ctx = exportContext(tab);
+    ctx.data.items = items;
+    ctx.data.stocks.rows = rows;
+    ctx.names = names;
+    assert.equal((await exportTable(ctx, "current")).rows.length, 21);
+  }
+});
+
+test("transfer receiving uses the original ticket limit after editing", () => {
+  const { data } = exportContext("transfers");
+  const ticket = { id: "tr", status: "IN_TRANSIT", branchId: "c", toBranchId: "b",
+    startedAt: "2026-01-01", lines: [{ ingredientId: "a", quantity: 8 }] };
+  data.tickets = [ticket];
+  const draft = { ...ticket, lines: [{ ingredientId: "a", quantity: 9 }] };
+  const html = render("transfers", "OWNER", { data, draft });
+  assert.match(html, /max="8"/);
+  assert.match(html, /Thực nhận vượt số đã gửi/);
+});
+
+test("cancelled transfers identify returned quantities and missing references", () => {
+  const { data } = exportContext("transfers");
+  data.tickets = [{ id: "tr", status: "CANCELLED", branchId: "b", toBranchId: "old-branch",
+    startedAt: "2026-01-01", lines: [{ ingredientId: "old-item", quantity: 8, receivedQty: 8 }] }];
+  const html = render("transfers", "OWNER", { data });
+  assert.match(html, /hoàn 8/);
+  assert.doesNotMatch(html, /nhận 8|undefined/);
+  assert.match(html, /old-branch/);
+  assert.match(html, /old-item/);
+});
+
+test("receipt conversion matches the three-decimal stock limit", () => {
+  assert.equal(excel.validConversion(1.111, 0.5), false);
+  assert.equal(excel.validConversion(1.112, 0.5), true);
+  assert.equal(excel.validConversion(0.1, 0.1), true);
+});
+
 function render(tab, role, overrides = {}) {
   const items = [{ id: "a", name: "Bột", purchaseUnit: "kg", baseUnit: "g", purchaseFactor: 1000, minStock: 10 }];
   const rows = [{ ingredientId: "a", quantity: 5, avgCost: 12, low: true }];

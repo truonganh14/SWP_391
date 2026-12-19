@@ -6,11 +6,15 @@
 import { useEffect, useState } from "react";
 import type { AdminSession } from "@/shared/auth";
 import { BranchPicker, useWorkingBranch } from "./components/BranchPicker";
-import { money, orderService, statusLabels, time } from "./orderService";
+import { money, orderService, statusLabels } from "./orderService";
 import type { HistoryFilter, OrderCard, OrderDetail, TableOption } from "./orderService";
 import "./orders.css";
 
-const today = () => new Date().toLocaleDateString("en-CA"); // yyyy-MM-dd theo gio may
+const timeZone = "Asia/Ho_Chi_Minh";
+const today = () => new Date().toLocaleDateString("sv-SE", { timeZone });
+const time = (iso: string) => new Date(iso).toLocaleTimeString("vi-VN", {
+  timeZone, hour: "2-digit", minute: "2-digit",
+});
 
 export default function OrderHistoryPage({ session }: { session: AdminSession }) {
   const token = session.accessToken;
@@ -24,6 +28,9 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
   const [totalPages, setTotalPages] = useState(1);
   const [tables, setTables] = useState<TableOption[]>([]);
   const [detail, setDetail] = useState<OrderDetail | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [tableError, setTableError] = useState("");
+  const [selectedId, setSelectedId] = useState("");
   const [error, setError] = useState("");
 
   const changeFilter = (next: HistoryFilter) => { setFilter(next); setPage(1); };
@@ -31,8 +38,13 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
   // Danh sach ban cho o loc; doi chi nhanh thi bo loc ban cu.
   useEffect(() => {
     if (!branchId) return;
-    setFilter((current) => current.tableId ? { ...current, tableId: "" } : current);
-    orderService.tables(token, branchId).then(setTables).catch(() => setTables([]));
+    let active = true;
+    setTables([]);
+    setTableError("");
+    orderService.tables(token, branchId)
+      .then(list => { if (active) setTables(list); })
+      .catch(() => { if (active) setTableError("Không tải được danh sách bàn. Vẫn có thể lọc theo tên và thanh toán."); });
+    return () => { active = false; };
   }, [token, branchId]);
 
   // Go ten khach xong 400ms moi tim, tranh goi API moi lan go phim.
@@ -44,21 +56,54 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
 
   // Tai lai moi khi doi chi nhanh, ngay, bo loc hoac trang.
   useEffect(() => {
-    if (!branchId) return;
+    setSelectedId("");
+    setDetail(null);
+    setOrders([]);
+    setTotalPages(1);
+    setError("");
+    setLoading(Boolean(branchId && date));
+    if (!branchId || !date) return;
+    let active = true;
     orderService.history(token, branchId, date, page, { ...filter, guest })
       .then((result) => {
+        if (!active) return;
+        const last = Math.max(1, result.totalPages);
+        if (page > last) {
+          setPage(last);
+          return;
+        }
         setOrders(result.orders);
-        setTotalPages(Math.max(1, result.totalPages));
-        setError("");
+        setTotalPages(last);
+        setLoading(false);
       })
-      .catch((e: Error) => setError(e.message));
+      .catch((e: Error) => {
+        if (!active) return;
+        setError(e.message);
+        setLoading(false);
+      });
+    return () => { active = false; };
   }, [token, branchId, date, page, filter, guest]);
 
-  const openDetail = (orderId: string) => {
-    orderService.detail(token, branchId, orderId)
-      .then(setDetail)
-      .catch((e: Error) => setError(e.message));
-  };
+  useEffect(() => {
+    if (!selectedId) return;
+    let active = true;
+    setError("");
+    orderService.detail(token, branchId, selectedId)
+      .then(result => { if (active) setDetail(result); })
+      .catch((e: Error) => {
+        if (!active) return;
+        setSelectedId("");
+        setError(e.message);
+      });
+    return () => { active = false; };
+  }, [token, branchId, selectedId]);
+
+  function changeBranch(id: string) {
+    setSelectedId("");
+    setDetail(null);
+    changeFilter({ ...filter, tableId: "" });
+    setBranchId(id);
+  }
 
   const hasFilter = Boolean(filter.tableId || filter.paid || guestInput.trim());
 
@@ -70,7 +115,7 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
           <p>Tất cả đơn của chi nhánh trong ngày đã chọn, mới nhất trước. Bấm một dòng để xem chi tiết.</p>
         </div>
         <div className="orders-filters">
-          <BranchPicker branchId={branchId} branches={branches} onChange={setBranchId} />
+          <BranchPicker branchId={branchId} branches={branches} onChange={changeBranch} />
           <label className="order-branch-picker">
             Ngày
             <input type="date" value={date} onChange={(e) => { setDate(e.target.value); setPage(1); }} />
@@ -102,6 +147,8 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
           )}
         </div>
       </header>
+      {tableError && <p className="orders-error" role="alert">{tableError}</p>}
+      {selectedId && !detail && <p role="status">Đang tải chi tiết đơn…</p>}
       {error && <p className="orders-error" role="alert">{error}</p>}
 
       <div className="surface orders-history">
@@ -112,13 +159,15 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
           <tbody>
             {orders.length === 0 && (
               <tr><td colSpan={5} className="orders-empty">
-                {hasFilter ? "Không có đơn khớp bộ lọc." : "Không có đơn trong ngày này."}
+                {!branchId ? "Chưa có chi nhánh để xem." : !date ? "Hãy chọn ngày xem đơn." :
+                  loading ? "Đang tải đơn…" : error ? "Không tải được danh sách đơn." :
+                  hasFilter ? "Không có đơn khớp bộ lọc." : "Không có đơn trong ngày này."}
               </td></tr>
             )}
             {orders.map((order) => (
               <tr key={order.orderId} className="orders-history-row" tabIndex={0}
-                onClick={() => openDetail(order.orderId)}
-                onKeyDown={(e) => { if (e.key === "Enter") openDetail(order.orderId); }}>
+                onClick={() => setSelectedId(order.orderId)}
+                onKeyDown={(e) => { if (e.key === "Enter") setSelectedId(order.orderId); }}>
                 <td>{time(order.createdAt)}</td>
                 <td>{order.tableName}</td>
                 <td>
@@ -137,13 +186,13 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
         </table>
       </div>
 
-      <div className="orders-pager">
+      {!loading && orders.length > 0 && <div className="orders-pager">
         <button type="button" className="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>Trang trước</button>
         <span>Trang {page} / {totalPages}</span>
         <button type="button" className="button" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>Trang sau</button>
-      </div>
+      </div>}
 
-      {detail && <OrderDetailDialog detail={detail} onClose={() => setDetail(null)} />}
+      {detail && <OrderDetailDialog detail={detail} onClose={() => { setDetail(null); setSelectedId(""); }} />}
     </section>
   );
 }

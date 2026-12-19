@@ -3,10 +3,10 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { AdminSession } from "@/shared/auth";
 import {
-  action, base, blank, inventoryParams, inventoryRoute, load, manageable, recipePath, request,
+  action, base, blank, ingredientPage, inventoryParams, inventoryRoute, load, manageable, recipePath, request,
   type Data, type Draft, type Line, type Location, type Movement, type Report, type Tab,
 } from "./inventory";
-import { groupRecipes, unsavedRecipes, type RecipeGroup, readInventory, remainingRows, sheetFor, validateBatch, type Batch } from "./inventoryExcel";
+import { validConversion, groupRecipes, unsavedRecipes, type RecipeGroup, readInventory, remainingRows, sheetFor, validateBatch, type Batch } from "./inventoryExcel";
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Không tải được kho.";
 
@@ -45,6 +45,7 @@ export function useInventory(session: AdminSession) {
   const [report, setReport] = useState<Report>();
   const [history, setHistory] = useState<Movement[]>();
   const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
   const [low, setLow] = useState(false);
 
   useEffect(() => {
@@ -76,6 +77,7 @@ export function useInventory(session: AdminSession) {
         const view = JSON.parse(stored);
         if (typeof view.search === "string") setSearch(view.search);
         setLow(view.low === true);
+        if (Number.isSafeInteger(view.page) && view.page > 0) setPage(view.page);
         frame = requestAnimationFrame(() => main?.scrollTo(0, Number(view.top) || 0));
       }
     } catch { /* Storage can be disabled. The URL still identifies the selected view. */ }
@@ -88,12 +90,12 @@ export function useInventory(session: AdminSession) {
     const main = document.getElementById("main-content");
     const save = () => {
       try {
-        sessionStorage.setItem(key, JSON.stringify({ top: main?.scrollTop, search, low }));
+        sessionStorage.setItem(key, JSON.stringify({ top: main?.scrollTop, search, low, page }));
       } catch { /* Private browsing may disable storage. */ }
     };
     window.addEventListener("pagehide", save);
     return () => window.removeEventListener("pagehide", save);
-  }, [branch, tab, session.profile.id, data, search, low]);
+  }, [branch, tab, session.profile.id, data, search, low, page]);
 
   useEffect(() => {
     if (!branch) return;
@@ -114,6 +116,7 @@ export function useInventory(session: AdminSession) {
     if (value === "all") next.set("scope", "all");
     else next.delete("scope");
     setError("");
+    setNotice("");
     setData(undefined);
     setParams(next, { replace: true, preventScrollReset: true });
   }
@@ -122,10 +125,12 @@ export function useInventory(session: AdminSession) {
     setParams(inventoryParams(params, next, id), { replace: true });
     setData(undefined);
     if (next !== "recipes" || tab !== "recipes" || id === branch) setDraft(blank());
+    setFilter(undefined);
     setReport(undefined);
     setHistory(undefined);
     setNotice("");
     setError("");
+    setPage(1);
     setSearch("");
     setLow(false);
     refresh(version + 1);
@@ -143,7 +148,7 @@ export function useInventory(session: AdminSession) {
       refresh(version + 1);
     } catch (e) {
       setError(message(e));
-      if (!batch) refresh(version + 1);
+      if (!batch && body === undefined) refresh(version + 1);
     } finally {
       setBusy(false);
     }
@@ -167,8 +172,25 @@ export function useInventory(session: AdminSession) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    for (const field of ["name", "baseUnit", "purchaseUnit", "reason"]) {
+      if (form.has(field) && !String(form.get(field)).trim()) {
+        setNotice("");
+        setError("Tên, đơn vị hoặc lý do không được chỉ chứa khoảng trắng.");
+        return;
+      }
+    }
     if (batch && (!validated || validated.sheet !== "lines")) return;
     const current = validated?.sheet === "lines" ? { ...draft, lines: validated.lines } : draft;
+    if (tab === "receipts" && !batch) {
+      for (const line of current.lines) {
+        const item = data?.items.find(row => row.id === line.ingredientId);
+        if (item && line.quantity != null && !validConversion(line.quantity, item.purchaseFactor)) {
+          setNotice("");
+          setError(item.name + ": sau quy đổi phải có tối đa 3 chữ số thập phân.");
+          return;
+        }
+      }
+    }
     if (tab === "recipes") {
       const dish = data?.dishes.find(d => d.id === current.id);
       const change = current.lines.length ? "Thay toàn bộ định lượng" : "Gỡ định lượng";
@@ -290,7 +312,7 @@ export function useInventory(session: AdminSession) {
       }));
       lines.sort((a, b) => Number(b.ingredientId === id) - Number(a.ingredientId === id));
       navigate("counts");
-      setDraft({ ...ticket, lines, reason: "Điều chỉnh tồn sau nhập Excel" });
+      setDraft({ ...ticket, lines, reason: "Kiểm kê từ màn hình tồn kho" });
       setNotice("Nhập số thực tế ở dòng đầu. Các dòng khác điền theo tồn sổ nếu không âm. Kiểm tra trước khi lưu và gửi kiểm kê.");
     } catch (e) {
       setError(message(e));
@@ -316,6 +338,12 @@ export function useInventory(session: AdminSession) {
   }, [data, alerts, session.profile.id]);
   const rows = balances.filter(row => (!low || row.low) &&
     names.get(row.ingredientId)?.toLowerCase().includes(search.trim().toLowerCase()));
+  const total = tab === "stocks" ? rows.length : items.length;
+  const currentPage = ingredientPage(total, page).page;
+  useEffect(() => {
+    if (data && page !== currentPage) setPage(currentPage);
+  }, [data, page, currentPage]);
+
   async function exportFile(mode: ExportMode) {
     if (busy || !data) return;
     setBusy(true);
@@ -335,7 +363,7 @@ export function useInventory(session: AdminSession) {
   }
 
   const root = base(branch) + "/stock-" + tab;
-  return { exportFile, filter, role, owner, locations, branch, allBranches, selectScope, tab, data, draft, setDraft, error, notice, busy, report,
+  return { page, setPage, exportFile, filter, role, owner, locations, branch, allBranches, selectScope, tab, data, draft, setDraft, error, notice, busy, report,
     history, search, setSearch, low, setLow, navigate, run, chooseRecipe, submit, query, upload, edit,
     items, names, balances, alerts, rows, root, version, batch, setBatch, saveBatch, saveRecipes, groups, batchError, targets: validated?.sheet === "lines" ? undefined : validated?.targets, openAdjustment };
 }

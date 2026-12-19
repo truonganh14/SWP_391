@@ -1,24 +1,26 @@
 import type { AdminSession } from "@/shared/auth";
-import { date, labels, manageable, movementLabels, number, tabs } from "./inventory";
+import { ingredientPage, date, labels, manageable, movementLabels, number, tabs } from "./inventory";
 import { useInventory, type Inventory } from "./useInventory";
-import { Catalog, Editor, ExcelTools, Tickets } from "./InventoryForms";
+import { IngredientPager, Catalog, Editor, ExcelTools, Tickets } from "./InventoryForms";
 import "./inventory.css";
 
 function StockTable({ vm }: { vm: Inventory }) {
+  const range = ingredientPage(vm.rows.length, vm.page);
   return <>
     <form onSubmit={e => e.preventDefault()}>
-      <label>Tìm nguyên liệu<input type="search" placeholder="Tên nguyên liệu" value={vm.search} onChange={e => vm.setSearch(e.target.value)} /></label>
-      <label><span><input type="checkbox" checked={vm.low} onChange={e => vm.setLow(e.target.checked)} /> Chỉ hiện tồn thấp</span></label>
+      <label>Tìm nguyên liệu<input type="search" placeholder="Tên nguyên liệu" value={vm.search} onChange={e => { vm.setSearch(e.target.value); vm.setPage(1); }} /></label>
+      <label><span><input type="checkbox" checked={vm.low} onChange={e => { vm.setLow(e.target.checked); vm.setPage(1); }} /> Chỉ hiện tồn thấp</span></label>
     </form>
     <table><thead><tr><th>Nguyên liệu</th><th>Tồn thực tế</th><th>Tối thiểu</th>
       {manageable(vm.role) && <th>Giá vốn / đơn vị</th>}<th>Trạng thái</th>{manageable(vm.role) && <th>Điều chỉnh</th>}</tr></thead>
-      <tbody>{vm.rows.map(row => <tr key={row.ingredientId}><td>{vm.names.get(row.ingredientId)}</td>
+      <tbody>{vm.rows.slice(range.start, range.end).map(row => <tr key={row.ingredientId}><td>{vm.names.get(row.ingredientId)}</td>
         <td>{number(row.quantity)}</td><td>{number(vm.items.find(i => i.id === row.ingredientId)?.minStock)}</td>
         {manageable(vm.role) && <td>{number(row.avgCost)} ₫</td>}
         <td><strong className={row.low ? "warn" : ""}>{row.quantity < 0 ? "Âm kho" : row.low ? "Tồn thấp" : "Đủ hàng"}</strong></td>
         {manageable(vm.role) && <td><button type="button" onClick={() => vm.openAdjustment(row.ingredientId)}>Tạo phiếu kiểm kê</button></td>}
       </tr>)}</tbody>
     </table>
+    <IngredientPager range={range} onChange={vm.setPage} />
     {!vm.rows.length && <p>Không có nguyên liệu phù hợp.{vm.owner && " Mở Nguyên liệu để thêm mới."}</p>}
   </>;
 }
@@ -74,14 +76,14 @@ function Availability({ vm }: { vm: Inventory }) {
 function Dishes({ vm }: { vm: Inventory }) {
   return <>
     <section className="inv-recipes">
-    <div className="inv-scope"><h3>Định lượng món ăn</h3>
-    <strong>Áp dụng cho tất cả chi nhánh</strong></div>
-    {vm.owner && <p>Chọn một món để sửa riêng hoặc nhập Excel nhiều món. Lưu sẽ thay toàn bộ công thức của từng món trong tệp.</p>}
-    {vm.owner && <label>Món cần định lượng<select disabled={!!vm.batch} value={vm.draft.id || ""} onChange={e => vm.chooseRecipe(e.target.value)}>
-      <option value="">Nhập Excel nhiều món</option>{vm.data!.dishes.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-    </select></label>}
-    {vm.owner && !vm.draft.id && <ExcelTools vm={vm} />}
-    <Editor vm={vm} />
+      <div className="inv-scope"><h3>Định lượng món ăn</h3>
+        <strong>Áp dụng cho tất cả chi nhánh</strong></div>
+      {vm.owner && <p>Chọn một món để sửa riêng hoặc nhập Excel nhiều món. Lưu sẽ thay toàn bộ công thức của từng món trong tệp.</p>}
+      {vm.owner && <label>Món cần định lượng<select disabled={!!vm.batch} value={vm.draft.id || ""} onChange={e => vm.chooseRecipe(e.target.value)}>
+        <option value="">Nhập Excel nhiều món</option>{vm.data!.dishes.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
+      </select></label>}
+      {vm.owner && !vm.draft.id && <ExcelTools vm={vm} />}
+      <Editor vm={vm} />
     </section>
     <header>
       <div><h3>{vm.allBranches ? "Khả năng phục vụ theo chi nhánh" : "Giá vốn chi nhánh"}</h3>
@@ -139,9 +141,9 @@ export default function InventoryPage({ session }: { session: AdminSession }) {
       <div className="inv-title"><h2>{labels[tab]}</h2><ExportTools vm={vm} /></div>
       {tab === "stocks" ? <StockTable vm={vm} /> :
         tab === "ingredients" || tab === "suppliers" ? <Catalog vm={vm} /> :
-        tab === "recipes" ? <Dishes vm={vm} /> :
-        tab === "history" || tab === "report" ? <Reports vm={vm} /> :
-        <><Editor vm={vm} />{!vm.batch && <Tickets vm={vm} />}</>}
+          tab === "recipes" ? <Dishes vm={vm} /> :
+            tab === "history" || tab === "report" ? <Reports vm={vm} /> :
+              <><Editor vm={vm} />{!vm.batch && <Tickets vm={vm} />}</>}
     </fieldset>}
   </section>;
 }

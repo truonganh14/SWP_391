@@ -171,7 +171,11 @@ Quy ước triển khai theo [ADR-006](../../rfcs/ADR-006-inventory.md)
 - **BR5-25 [U]:** THE giá vốn món SHALL bằng Σ (định lượng × `avgCost`) làm tròn VND; lãi gộp = giá hiệu lực của món (BR3-1) − giá vốn.
 - **BR5-26 [X]:** IF khoảng ngày sai định dạng hoặc ngày bắt đầu sau ngày kết thúc, THEN THE hệ thống SHALL trả 400.
 
-### 5.6 Mã lỗi mới
+### 5.6 Phân trang trên giao diện
+
+- **BR5-27 [U]:** Bảng Tồn kho và Nguyên liệu hiển thị 10 nguyên liệu mỗi trang, trang cuối có thể ít hơn. Phân trang sau khi lọc, hiển thị trang hiện tại và tổng số trang, có nút số trang trực tiếp, Trước và Sau. Phạm vi xuất Excel và số cảnh báo không phụ thuộc trang đang xem.
+
+### 5.7 Mã lỗi mới
 
 > Bản 0.1.0 đề xuất 409 cho các lỗi xung đột trạng thái; code đang trả 400. Bảng dưới ghi theo code. Muốn đổi thành 409 cho khớp quy ước ở system-arch mục 6.2 thì làm task T509.
 
@@ -204,6 +208,8 @@ Quy ước triển khai theo [ADR-006](../../rfcs/ADR-006-inventory.md)
 - **AC5-7** (BR5-25): **Given** món giá 65.000đ, giá vốn nguyên liệu 24.000đ, **When** xem báo cáo giá vốn, **Then** lãi gộp 41.000đ.
 - **AC5-8** (BR5-1): **Given** hai OWNER của hai nhà hàng, **When** OWNER A đọc tồn chi nhánh của B, **Then** nhận 404.
 
+- **AC5-9** (BR5-27): **Given** 21 nguyên liệu, **When** chọn trực tiếp số trang hoặc dùng Trước và Sau để mở ba trang ở mỗi bảng, **Then** thấy 10, 10 và 1 dòng, không trùng hoặc mất dòng. Đổi bộ lọc tồn kho hoặc chi nhánh về trang 1. Xóa dòng cuối cùng của trang 3 thì hiển thị trang 2. Xuất Excel vẫn lấy toàn bộ kết quả phù hợp.
+
 ## 8. Truy vết
 
 Test backend ở `src/test/java/com/dineaura/inventory/InventoryIntegrationTest.java` (bảng dưới chỉ ghi tên test) và `order/CookingServiceTest`. Test giao diện và quyền thao tác ở `admin-fe/tests/inventory.test.mjs`, `inventoryViews.test.mjs`. Xem [kịch bản nghiệm thu](../../../docs/WF6-kho.md).
@@ -221,8 +227,9 @@ Test backend ở `src/test/java/com/dineaura/inventory/InventoryIntegrationTest.
 | BR5-16, BR5-17, BR5-23 | `lowStockAlertsOncePerDropAndEveryWriteIsAudited` (AC5-5) |
 | BR5-18 | **CHƯA CÓ TEST** (T513) |
 | BR5-19, BR5-20 | `countWithinFivePercentIsConfirmedWithoutApproval`, `countingPreservesConcurrentSalesAndNeedsApproval` (AC5-6) |
-| BR5-21, BR5-22 | `transferDoesNotDeductShortageTwice`, `cancelledTransferReturnsEverythingAndForeignTargetIsNotFound` |
+| BR5-21, BR5-22 | `transferChecksCurrentBalanceAndAllowsExactlyWhatRemains`, `transferDoesNotDeductShortageTwice`, `cancelledTransferReturnsEverythingAndForeignTargetIsNotFound` |
 | BR5-24 → BR5-26 | `ownerCanRecordOpeningAndReadStockThroughHttp` (tồn cuối, giá vốn, lãi gộp, khoảng ngày đảo); múi giờ chờ T511 |
+| BR5-27 | `inventoryViews.test.mjs` (AC5-9) |
 
 ### Kiểm thử nhập Excel trên admin-fe
 

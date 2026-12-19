@@ -31,6 +31,7 @@ function PaymentScreen({ view, token, branch, owner }) {
   if (view === "branchBank" && branch) return h(DefaultBankSettings, { key: branch, token, branch });
   if (view === "revenue" && (owner || branch)) return h(Revenue, { key: branch, token, branch });
   if (!owner && branch) return h(StaffCheckout, { key: branch, token, branch });
+  if (view === "branchBank") return h("p", null, "Chọn chi nhánh để cấu hình tài khoản nhận tiền và Casso.");
   return h("p", null, "Chọn chi nhánh để xem bàn.");
 }
 
@@ -49,11 +50,13 @@ export default function PaymentsPage({ session }) {
     label: "Chi nhánh", value: branch, onChange: setBranch, options: branches,
     empty: owner ? branchLabels[view] ?? branchLabels.checkout : undefined, disabled: busy,
   });
-  const feedback = h(ErrorMessage, { message: error });
+  const feedback = error && view !== "bank" && h("div", null,
+    h(ErrorMessage, { message: error }),
+    h(Button, { onClick: startLoading.bind(null, run, token, owner, setBranches, setBranch) }, "Tải lại chi nhánh"));
   const screen = (view === "bank" || (!busy && !error)) && h(PaymentScreen, { view, token, branch, owner });
   const heading = h("header", { className: "wf5-header" },
     h("h1", null, owner ? "Cấu hình thanh toán" : "Thanh toán"), branchSelect);
-  const loading = busy && h("p", { role: "status" }, "Đang tải chi nhánh…");
+  const loading = busy && view !== "bank" && h("p", { role: "status" }, "Đang tải chi nhánh…");
   return h("section", { className: "surface wf5-payments" },
     heading, navigation, loading, feedback, screen);
 }

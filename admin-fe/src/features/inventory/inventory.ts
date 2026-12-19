@@ -47,6 +47,15 @@ export function tabs(role?: string) {
   return result;
 }
 
+export const ingredientPageSize = 10;
+
+export function ingredientPage(total: number, requested = 1) {
+  const pages = Math.max(1, Math.ceil(total / ingredientPageSize));
+  const page = Math.min(pages, Math.max(1, requested));
+  const start = (page - 1) * ingredientPageSize;
+  return { page, pages, start, end: Math.min(start + ingredientPageSize, total), total };
+}
+
 export function inventoryRoute(params: URLSearchParams, role: string, assigned: string, locations: Location[]) {
   const tab = tabs(role).find(t => t === params.get("tab")) ?? "stocks";
   if (!manageable(role)) return { tab, branch: assigned };
