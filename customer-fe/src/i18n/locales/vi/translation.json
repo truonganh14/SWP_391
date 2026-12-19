@@ -33,6 +33,7 @@
     "searchPlaceholder": "Tìm món..."
   },
   "cart": {
+    "viewCart": "Xem giỏ hàng",
     "addToOrder": "Thêm vào đơn",
     "addItemToOrder": "Thêm {{name}} vào đơn",
     "addedToOrder": "Đã thêm {{name}} vào đơn!",

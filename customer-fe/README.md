@@ -31,44 +31,48 @@ Copy `.env.example` thành `.env`:
 
 ## Cấu trúc thư mục
 
-Chia theo **tính năng** (feature-based): code của một màn nằm chung một thư mục trong `src/features/`; thư mục ở gốc `src/` chỉ chứa thứ dùng chung toàn app.
+Chia theo **việc khách làm**. Mỗi thư mục trong `features/` có đủ giao diện, hook và file gọi API của việc đó.
 
 ```text
 src/
-├─ main.tsx                 Khởi động: SocketProvider, BrowserRouter, Toaster, i18n
-├─ routes/index.tsx         Khai báo route (đường dẫn lấy từ constants/url.ts)
+├─ main.tsx                 Khởi động app
+├─ App.tsx                  Khai báo trang nào ứng với đường dẫn nào
 ├─ features/
-│  ├─ home/                 Tính năng chính: thực đơn, giỏ, đơn, thanh toán, gọi nhân viên
-│  │  ├─ index.tsx          Trang Home
-│  │  ├─ components/        Mỗi component một thư mục: MenuItemCard,
-│  │  │                     BillDialog, CallStaffButton, GuestAuthScreen
-│  │  ├─ hooks/             useCart, useCustomerOrders, usePlaceOrder, useCustomerGuestAuth…
-│  │  ├─ services/          Gọi API theo nghiệp vụ: order, cart, bill, payment, menu,
-│  │  │                     customer-auth, customer-socket…
-│  │  ├─ context/           HomeFeatureContext: trạng thái dùng chung giữa các trang khách
-│  │  ├─ layouts/           HomeShell
-│  │  └─ types/ utils/ constants/
-│  ├─ cart/                 Trang /cart: giỏ chung, nút Đặt món
-│  ├─ orders/               Trang /orders: OrderCard, OrderItemRow, EditOrderDialog, CheckoutDialog
-│  └─ menu-detail/          Trang chi tiết món
-├─ components/              Dùng chung toàn app: Header, BottomNav, LanguageToggle
-├─ services/                Hạ tầng: api.ts (Axios, gắn guestToken), socket.ts
-├─ contexts/  hooks/        SocketContext, useSocket
-├─ constants/               env.ts, url.ts, tab.ts
-├─ i18n/                    config.ts, locales/vi, locales/en
-├─ styles/                  index.css (Tailwind)
-└─ types/                   Kiểu dùng chung
+│  ├─ guest/                Quét QR, nhập tên, vào phiên bàn
+│  ├─ menu/                 Trang thực đơn, trang chi tiết món
+│  ├─ cart/                 Trang giỏ hàng chung, đặt món
+│  ├─ orders/               Trang đơn hàng: theo dõi, sửa, đã nhận, báo món sai
+│  ├─ payment/              Xem hoá đơn, thanh toán tiền mặt / QR
+│  └─ call-staff/           Nút gọi nhân viên
+├─ shared/                  Dùng chung: khung trang (HomeShell, Header, BottomNav),
+│                           api.ts, socket.ts, kho chung (HomeFeatureContext, useHomeFeature),
+│                           constants.ts, types.ts, utils.ts
+├─ i18n/                    Câu chữ tiếng Việt, tiếng Anh
+└─ styles/                  index.css (Tailwind)
 ```
 
-Import trong `src/` dùng alias `@/` (ví dụ `@/features/home/services/order.service`).
+**Đọc tên file là biết loại:**
 
-**Muốn sửa gì thì mở đâu:**
-
-| Việc | Mở |
+| Tên file | Là gì |
 |---|---|
-| Đặt món, sửa / huỷ món của khách | `features/home/hooks/usePlaceOrder.ts`, `features/home/services/order.service.ts`, `features/orders/` |
-| Giỏ hàng chung của bàn | `features/home/hooks/useCart.ts`, `features/home/services/cart.service.ts` |
-| Thanh toán, hoá đơn | `features/home/components/BillDialog/`, `features/home/services/payment.service.ts`, `bill.service.ts` |
-| Khách nhập tên vào bàn | `features/home/components/GuestAuthScreen/`, `features/home/hooks/useCustomerGuestAuth.ts` |
-| Nhận sự kiện realtime | `features/home/services/customer-socket.service.ts`, `contexts/SocketContext.tsx` |
-| Thêm câu dịch | `i18n/locales/vi`, `i18n/locales/en` |
+| `...Page.tsx` | Một trang |
+| `...Dialog.tsx`, `...Card.tsx`, `...Button.tsx`, `...Row.tsx` | Một mảnh giao diện |
+| `use....ts` | Hook: xử lý khi bấm nút |
+| `....service.ts` | Gọi API xuống backend |
+
+Thứ tự chạy khi bấm nút: **giao diện → `use...` → `...service` → backend**.
+
+**Nút nào mở file nào:**
+
+| Nút | Giao diện | Hook | Gọi API |
+|---|---|---|---|
+| Nhập tên vào bàn | `guest/GuestAuthScreen` | `guest/useCustomerGuestAuth` | `guest/customer-auth.service` |
+| **+** thêm món | `menu/MenuItemCard` | `cart/useCart` | `cart/cart.service` |
+| Đặt món | `cart/CartPage` | `cart/usePlaceOrder` | `orders/order.service` |
+| Sửa đơn, xoá món | `orders/EditOrderDialog` | `orders/useOrderEdit` | `orders/order.service` |
+| Đã nhận | `orders/OrderItemRow` | (gọi thẳng service) | `orders/order.service` |
+| Báo món sai, gọi nhân viên | `orders/OrderItemRow`, `call-staff/CallStaffButton` | `call-staff/useCallStaffRequest` | `call-staff/call-staff.service` |
+| Hoá đơn | `payment/BillDialog` | (gọi thẳng service) | `payment/bill.service` |
+| Thanh toán | `payment/CheckoutDialog` | `payment/useOrderPayment` | `payment/payment.service` |
+
+Import: cùng thư mục dùng `./`, khác thư mục dùng `@/` (ví dụ `@/shared/api`).

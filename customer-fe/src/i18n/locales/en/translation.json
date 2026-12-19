@@ -33,6 +33,7 @@
     "searchPlaceholder": "Search dishes..."
   },
   "cart": {
+    "viewCart": "View cart",
     "addToOrder": "Add to Order",
     "addItemToOrder": "Add {{name}} to order",
     "addedToOrder": "Added {{name}} to order!",

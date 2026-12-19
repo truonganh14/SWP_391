@@ -3,17 +3,16 @@ import { createRoot } from "react-dom/client";
 import { Toaster } from "react-hot-toast";
 import { BrowserRouter } from "react-router-dom";
 
-import Routers from "@/routes";
-import { SocketProvider } from "@/contexts/SocketContext";
-
+import { SocketProvider } from "@/shared/SocketContext";
 import "@/styles/index.css";
 import "@/i18n/config";
+import App from "./App";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <SocketProvider>
       <BrowserRouter>
-        <Routers />
+        <App />
         <Toaster />
       </BrowserRouter>
     </SocketProvider>

@@ -1,10 +1,9 @@
 import i18n from "i18next";
-import {initReactI18next} from "react-i18next";
+import { initReactI18next } from "react-i18next";
 import LanguageDetector from "i18next-browser-languagedetector";
 
 import en from "@/i18n/locales/en/translation.json";
 import vi from "@/i18n/locales/vi/translation.json";
-import ENV from "@/constants/env";
 
 export const resources = {
   en: {
@@ -27,7 +26,7 @@ i18n
       order: ["localStorage", "navigator", "htmlTag"],
       caches: ["localStorage"],
     },
-    debug: import.meta.env.VITE_APP_ENV === ENV.DEVELOPMENT,
+    debug: import.meta.env.VITE_APP_ENV === "development",
     interpolation: {
       escapeValue: false,
     },
