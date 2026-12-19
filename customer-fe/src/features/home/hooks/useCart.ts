@@ -11,12 +11,10 @@ import {
   getCartErrorCode,
   getSharedCart,
   setSharedCartQuantity,
-  toSharedCart,
   type SharedCart,
   type SharedCartLine,
 } from "../services/cart.service";
-import { logCustomerSocket } from "../services/customer-socket.service";
-import type { ActiveOrderGuest, CartItem, MenuItem } from "../types/menu.type";
+import type { CartItem, MenuItem } from "../types/menu.type";
 
 interface UseCartParams {
   tableId: string;
@@ -27,7 +25,6 @@ interface UseCartParams {
   onTable: (tableId: string) => void;
 }
 
-const ACTIVE_ORDER_GUEST_TTL = 2 * 60 * 1000;
 const MAX_QUANTITY = 99;
 
 const toastStyle = {
@@ -39,12 +36,12 @@ const toastStyle = {
   fontWeight: "700",
 };
 
-const setLineQuantity = (lines: SharedCartLine[], menuItemId: string, quantity: number, addedBy?: string) => {
+const setLineQuantity = (lines: SharedCartLine[], menuItemId: string, quantity: number) => {
   if (quantity <= 0) return lines.filter((line) => line.menuItemId !== menuItemId);
   if (lines.some((line) => line.menuItemId === menuItemId)) {
     return lines.map((line) => (line.menuItemId === menuItemId ? { ...line, quantity } : line));
   }
-  return [...lines, { menuItemId, quantity, addedBy }];
+  return [...lines, { menuItemId, quantity }];
 };
 
 const totalQuantity = (lines: SharedCartLine[]) => lines.reduce((sum, line) => sum + line.quantity, 0);
@@ -65,7 +62,6 @@ export const useCart = ({
   const { t } = useTranslation();
   const { isConnected } = useSocketContext();
   const [lines, setLines] = useState<SharedCartLine[]>([]);
-  const [activeOrderGuests, setActiveOrderGuests] = useState<ActiveOrderGuest[]>([]);
   const linesRef = useRef(lines);
   const onTableRef = useRef(onTable);
   useEffect(() => {
@@ -80,40 +76,12 @@ export const useCart = ({
     setLines(next);
   }, []);
 
-  useEffect(() => {
-    const intervalId = window.setInterval(() => {
-      const now = Date.now();
-      setActiveOrderGuests((current) => current.filter((guest) => (
-        now - new Date(guest.lastActiveAt).getTime() < ACTIVE_ORDER_GUEST_TTL
-      )));
-    }, 15000);
-
-    return () => window.clearInterval(intervalId);
-  }, []);
-
-  const markGuestOrdering = useCallback((name: string | undefined) => {
-    if (!name || name === actorId) return;
-
-    const lastActiveAt = new Date().toISOString();
-    const now = Date.now();
-    const lastToastAt = orderingToastRef.current[name] ?? 0;
-
-    if (now - lastToastAt > 20000) {
-      orderingToastRef.current[name] = now;
-      toast(t("orders.guestOrderingToast", { name }), { style: toastStyle });
-    }
-
-    setActiveOrderGuests((current) => {
-      const existing = current.find((guest) => guest.name === name);
-      if (existing) {
-        return current.map((guest) => (
-          guest.name === name ? { ...guest, lastActiveAt } : guest
-        ));
-      }
-
-      return [...current, { name, lastActiveAt }];
-    });
-  }, [actorId, t]);
+  /** Bao "An dang chon mon", moi nguoi toi da 1 lan trong 20 giay. */
+  const notifyGuestOrdering = (name: string) => {
+    if (Date.now() - (orderingToastRef.current[name] ?? 0) <= 20000) return;
+    orderingToastRef.current[name] = Date.now();
+    toast(t("orders.guestOrderingToast", { name }), { style: toastStyle });
+  };
 
   /** Nhan ban gio tu server (response hoac socket); bo qua ban cu hon ban dang co. */
   const applyServerCart = useCallback((next: SharedCart) => {
@@ -178,13 +146,11 @@ export const useCart = ({
     void syncCart();
   }, [enabled, isConnected, syncCart, tableId, updateLines]);
 
-  useSocketListener<unknown>(CART_UPDATED_EVENT, (payload) => {
+  useSocketListener<SharedCart>(CART_UPDATED_EVENT, (next) => {
     if (!enabled) return;
-    const next = toSharedCart(payload);
-    logCustomerSocket("cart:updated", next);
     // Chi bao "dang chon mon" khi khach khac them mon (khong phai khi dat mon / xoa).
     if (next.updatedBy && next.updatedBy !== actorId && totalQuantity(next.items) > totalQuantity(linesRef.current)) {
-      markGuestOrdering(next.updatedBy);
+      notifyGuestOrdering(next.updatedBy);
     }
     applyServerCart(next);
   });
@@ -210,25 +176,13 @@ export const useCart = ({
     if (current >= MAX_QUANTITY) return;
 
     void runMutation(
-      setLineQuantity(linesRef.current, item.id, current + 1, actorId),
+      setLineQuantity(linesRef.current, item.id, current + 1),
       () => addSharedCartItem(item.id, 1),
     ).then((ok) => {
       if (!ok) return;
-      toast.success(t("cart.addedToOrder", { name: item.name }), {
-        style: {
-          background: "var(--primary)",
-          color: "var(--primary-foreground)",
-          borderRadius: "12px",
-          fontSize: "13px",
-          fontWeight: "600",
-        },
-        iconTheme: {
-          primary: "var(--primary-foreground)",
-          secondary: "var(--primary)",
-        },
-      });
+      toast.success(t("cart.addedToOrder", { name: item.name }), { style: toastStyle });
     });
-  }, [actorId, runMutation, t]);
+  }, [runMutation, t]);
 
   const updateQuantity = useCallback((itemId: string, change: number) => {
     const current = linesRef.current.find((line) => line.menuItemId === itemId)?.quantity ?? 0;
@@ -236,10 +190,10 @@ export const useCart = ({
     if (next === current) return;
 
     void runMutation(
-      setLineQuantity(linesRef.current, itemId, next, actorId),
+      setLineQuantity(linesRef.current, itemId, next),
       () => setSharedCartQuantity(itemId, next),
     );
-  }, [actorId, runMutation]);
+  }, [runMutation]);
 
   /** Huy ca gio chung cua ban (nut "Huy don" trong gio). */
   const clearCart = useCallback(() => {
@@ -258,7 +212,6 @@ export const useCart = ({
   return {
     cart,
     ...totals,
-    activeOrderGuests,
     addToCart,
     updateQuantity,
     clearCart,

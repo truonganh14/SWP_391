@@ -30,14 +30,9 @@ export const canEditCustomerOrder = (order: CustomerOrder) => (
 );
 
 /** Tong tien cac don chua thanh toan (backend da tinh san, bo qua mon huy). */
-export const getOrdersMoneySummary = (orders: CustomerOrder[]) => {
-  const unpaid = orders.filter((order) => !order.isPaid);
-  return {
-    subtotal: unpaid.reduce((sum, order) => sum + order.subtotal, 0),
-    taxAmount: unpaid.reduce((sum, order) => sum + order.taxAmount, 0),
-    total: unpaid.reduce((sum, order) => sum + order.total, 0),
-  };
-};
+export const getOrdersTotal = (orders: CustomerOrder[]) => (
+  orders.reduce((sum, order) => (order.isPaid ? sum : sum + order.total), 0)
+);
 
 /** Chi cho thanh toan khi moi mon (tru mon huy) da nau xong hoac da mang ra. */
 export const canCheckoutOrders = (orders: CustomerOrder[]) => {

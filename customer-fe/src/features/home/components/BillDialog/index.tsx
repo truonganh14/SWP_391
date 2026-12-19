@@ -3,7 +3,6 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 
-import { getOrderStatusLabel } from "@/i18n/menuLabels";
 import { getCustomerBill, type CustomerBill, type CustomerBillLine } from "../../services/bill.service";
 import type { CustomerRestaurantBranch } from "../../services/restaurant.service";
 import { formatCurrency } from "../../utils/order.utils";
@@ -155,7 +154,7 @@ function BillSection({ title, lines, emptyText, muted = false }: {
               <div className="min-w-0">
                 <p className="truncate text-sm font-extrabold text-stone-950">{line.quantity} × {line.name}</p>
                 <p className="mt-0.5 text-[11px] font-semibold text-stone-500">
-                  {formatCurrency(line.price)} • {getOrderStatusLabel(t, line.status)}
+                  {formatCurrency(line.price)} • {t("orders.status." + line.status)}
                   {line.createdBy ? " • " + line.createdBy : ""}
                 </p>
                 {line.note && <p className="mt-0.5 truncate text-[11px] italic text-stone-500">{line.note}</p>}

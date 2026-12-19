@@ -1,86 +1,36 @@
 import { apiClient } from "@/services/api";
 
-export interface CustomerBankAccount {
-  bankName: string;
-  accountName: string;
-  accountNumber: string;
-}
-
 export interface CustomerRestaurantBranch {
   restaurantName: string;
   logoUrl: string;
   branchName: string;
   address: string;
-  bankAccount: CustomerBankAccount;
+  bankAccount: { bankName: string; accountName: string; accountNumber: string };
 }
 
-type UnknownRecord = Record<string, unknown>;
+interface ApiRestaurantBranch {
+  restaurant: {
+    name?: string | null;
+    logoLink?: string | null;
+    defaultBankAccount?: { bankName?: string | null; accountName?: string | null; accountNumber?: string | null } | null;
+  };
+  currentBranch: { name?: string | null; address?: string | null };
+}
 
-const asRecord = (value: unknown): UnknownRecord => (
-  typeof value === "object" && value !== null ? value as UnknownRecord : {}
-);
-
-const toText = (...values: unknown[]) => {
-  for (const value of values) {
-    if (typeof value === "string" && value.trim()) return value.trim();
-    if (typeof value === "number") return String(value);
-  }
-  return "";
-};
-
-const unwrapData = (payload: unknown) => {
-  let current = asRecord(payload);
-
-  for (let index = 0; index < 2; index += 1) {
-    const nested = asRecord(current.data);
-    if (Object.keys(nested).length === 0) break;
-    current = nested;
-  }
-
-  return current;
-};
-
-const normalizeRestaurantBranch = (payload: unknown): CustomerRestaurantBranch => {
-  const data = unwrapData(payload);
-  const restaurant = asRecord(data.restaurant ?? data.currentRestaurant ?? data.restaurantId);
-  const branch = asRecord(data.branch ?? data.currentBranch ?? data.branchId);
-  const restaurantBank = asRecord(
-    restaurant.defaultBankAccount ?? restaurant.bankAccount ?? data.defaultBankAccount,
-  );
-  const branchBank = asRecord(branch.defaultBankAccount ?? branch.bankAccount);
-
+/** GET /customer/restaurants/{restaurantId}/{branchId} - ten, logo, chi nhanh, ngan hang. */
+export const getCustomerRestaurantBranch = async (restaurantId: string, branchId: string): Promise<CustomerRestaurantBranch> => {
+  const response = await apiClient.get<{ data: ApiRestaurantBranch }>(`/customer/restaurants/${restaurantId}/${branchId}`);
+  const { restaurant, currentBranch } = response.data.data;
+  const bank = restaurant.defaultBankAccount;
   return {
-    restaurantName: toText(
-      restaurant.name,
-      restaurant.restaurantName,
-      data.restaurantName,
-      data.name,
-    ),
-    logoUrl: toText(
-      restaurant.logoLink,
-      restaurant.logoUrl,
-      restaurant.logo,
-      data.logoLink,
-      data.logoUrl,
-      data.logo,
-    ),
-    branchName: toText(branch.name, branch.branchName, data.branchName),
-    address: toText(branch.address, branch.location, data.branchAddress, restaurant.address, data.address),
+    restaurantName: restaurant.name ?? "",
+    logoUrl: restaurant.logoLink ?? "",
+    branchName: currentBranch.name ?? "",
+    address: currentBranch.address ?? "",
     bankAccount: {
-      bankName: toText(branchBank.bankName, branchBank.bankCode, restaurantBank.bankName, restaurantBank.bankCode),
-      accountName: toText(branchBank.accountName, branchBank.beneficiaryName, restaurantBank.accountName, restaurantBank.beneficiaryName),
-      accountNumber: toText(branchBank.accountNumber, branchBank.accountNo, restaurantBank.accountNumber, restaurantBank.accountNo),
+      bankName: bank?.bankName ?? "",
+      accountName: bank?.accountName ?? "",
+      accountNumber: bank?.accountNumber ?? "",
     },
   };
-};
-
-export const getCustomerRestaurantBranch = async (
-  restaurantId: string,
-  branchId: string,
-): Promise<CustomerRestaurantBranch> => {
-  const response = await apiClient.get<unknown>(
-    `/customer/restaurants/${restaurantId}/${branchId}`,
-  );
-
-  return normalizeRestaurantBranch(response.data);
 };

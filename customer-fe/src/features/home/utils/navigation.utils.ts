@@ -1,10 +1,11 @@
-import URL from "@/constants/url";
-import { TABS } from "@/constants/tab";
-import type { HomeTab } from "../types/menu.type";
+import type { CustomerSession } from "../context/home-feature.context";
 
-export const getPathByHomeTab = (tab: HomeTab) => {
-  if (tab === TABS.ORDER) return URL.Orders;
-  if (tab === TABS.CART) return URL.Cart;
-
-  return URL.Home;
+/** Giu du nha hang, chi nhanh, phong, ban tren URL khi chuyen trang (F5 khong mat ban). */
+export const getSessionSearch = (session: CustomerSession, currentSearch: string) => {
+  const search = new URLSearchParams(currentSearch);
+  search.set("restaurantId", session.restaurantId);
+  search.set("branchId", session.branchId);
+  search.set("roomId", session.roomId);
+  search.set("tableId", session.tableId);
+  return "?" + search.toString();
 };

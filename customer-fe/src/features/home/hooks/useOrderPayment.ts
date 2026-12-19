@@ -5,22 +5,15 @@ import { useTranslation } from "react-i18next";
 import { useSocketListener } from "@/hooks/useSocket";
 import { CUSTOMER_SOCKET_EVENTS, getSocketPaymentResult, isPayloadForTable, type CustomerPaymentSocketPayload } from "../services/customer-socket.service";
 import { createCustomerOnlinePayment, createVietQrPaymentQr, pollCustomerPayment, type VietQrPaymentQr } from "../services/payment.service";
-import type { CustomerRestaurantBranch } from "../services/restaurant.service";
-import type { CustomerOrder } from "../types/menu.type";
-import { getOrdersMoneySummary } from "../utils/order.utils";
+import { useHomeFeature } from "../context/home-feature.context";
+import { getOrdersTotal } from "../utils/order.utils";
 import { useCallStaffRequest } from "./useCallStaffRequest";
-
-interface UseOrderPaymentParams {
-  table: { restaurantId: string; branchId: string; tableId: string };
-  orders: CustomerOrder[];
-  restaurant: CustomerRestaurantBranch;
-  actorName: string;
-}
 
 export type OrderPayment = ReturnType<typeof useOrderPayment>;
 
 /** Thanh toan cua khach (WF3): goi nhan vien thu tien mat, tao QR chuyen khoan va theo doi ket qua. */
-export function useOrderPayment({ table, orders, restaurant, actorName }: UseOrderPaymentParams) {
+export function useOrderPayment() {
+  const { session: table, orders: { orders }, restaurant: { data: restaurant }, guest } = useHomeFeature();
   const { t } = useTranslation();
   const requestStaff = useCallStaffRequest();
   const [payingMethod, setPayingMethod] = useState<"online" | "cash" | null>(null);
@@ -54,7 +47,7 @@ export function useOrderPayment({ table, orders, restaurant, actorName }: UseOrd
     setPaymentPaidMessage(message);
     setPaymentSucceeded(result.isSuccess);
     if (result.isSuccess) {
-      setPaymentPaidAmount(result.amount || getOrdersMoneySummary(orders).total);
+      setPaymentPaidAmount(result.amount || getOrdersTotal(orders));
     }
 
     if (result.isSuccess) {
@@ -69,7 +62,7 @@ export function useOrderPayment({ table, orders, restaurant, actorName }: UseOrd
     if (payingMethod) return false;
 
     setPayingMethod("cash");
-    const outcome = await requestStaff("CASH_PAYMENT", actorName);
+    const outcome = await requestStaff("CASH_PAYMENT", guest.session?.name);
     setPayingMethod(null);
     if (outcome.status !== "sent") return false;
     toast.success(t("orders.cashPaymentRequested"));
@@ -95,7 +88,7 @@ export function useOrderPayment({ table, orders, restaurant, actorName }: UseOrd
         setPaymentPaidAmount(paymentInfo.amount);
         return true;
       }
-      const totalDue = getOrdersMoneySummary(orders).total;
+      const totalDue = getOrdersTotal(orders);
       const qr = await createVietQrPaymentQr({
         ...paymentInfo,
         accountNo: paymentInfo.accountNo || restaurant.bankAccount.accountNumber,
