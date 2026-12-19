@@ -1,154 +1,75 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 
-import { useSocketListener } from "@/hooks/useSocket";
 import { useSocketContext } from "@/contexts/socket-ctx";
+import { useSocketListener } from "@/hooks/useSocket";
 import { CUSTOMER_SOCKET_EVENTS } from "../services/customer-socket.service";
 import { getMenu } from "../services/menu.service";
-import type { MenuFilters, MenuItem } from "../types/menu.type";
-import { getFilteredMenuItems, getMenuCategories, sortMenuItems } from "../utils/menu.utils";
+import type { MenuItem } from "../types/menu.type";
 
-export const DEFAULT_MENU_FILTERS: MenuFilters = {
-  search: "",
-  categoryId: "",
-  isVegetarian: null,
-  minPrice: "",
-  maxPrice: "",
-};
+/** Bo dau tieng Viet de go "pho" van ra "Phở". */
+const normalize = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").replace(/[đĐ]/g, "d").toLowerCase();
 
-const sanitizePrice = (value: string) => value.replace(/[^0-9]/g, "");
-const EMPTY_MENU_ITEMS: MenuItem[] = [];
-
-type MenuSoldOutSocketPayload = {
-  branchId?: string;
-  defaultMenuItemId?: string;
-  hidden?: boolean;
-};
-
-export const useMenuCatalog = (restaurantId: string, branchId: string, enabled = true) => {
-  const [items, setItems] = useState<MenuItem[]>([]);
-  const [filteredItems, setFilteredItems] = useState<MenuItem[]>([]);
+/** Thuc don cua chi nhanh: tai, tu tai lai khi co mon het / hien lai, tim theo ten va loc theo danh muc. */
+export const useMenuCatalog = (restaurantId: string, branchId: string, enabled: boolean) => {
   const { isConnected } = useSocketContext();
-  const scope = enabled ? restaurantId + "/" + branchId : "";
-  const [catalogScope, setCatalogScope] = useState(scope);
-  const [loading, setLoading] = useState(enabled);
-  const [filterLoading, setFilterLoading] = useState(false);
-  const [filters, setFilters] = useState<MenuFilters>(DEFAULT_MENU_FILTERS);
+  const scope = restaurantId + "/" + branchId;
+  const [loaded, setLoaded] = useState<{ scope: string; items: MenuItem[] } | null>(null);
   const [revision, setRevision] = useState(0);
+  const [search, setSearch] = useState("");
+  const [category, setSelectedCategory] = useState("");
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
-  if (catalogScope !== scope) {
-    setCatalogScope(scope);
-    setItems([]);
-    setFilteredItems([]);
-    setLoading(enabled);
-    setFilterLoading(false);
-    setFilters(DEFAULT_MENU_FILTERS);
-  }
-
   useEffect(() => {
     if (!enabled) return;
-
     let mounted = true;
+    getMenu(restaurantId, branchId)
+      .then((items) => { if (mounted) setLoaded({ scope, items }); })
+      .catch((error) => {
+        console.warn("Failed to load menu", error);
+        // Loi mang khi tai lai: giu thuc don dang co.
+        if (mounted) setLoaded((current) => (current?.scope === scope ? current : { scope, items: [] }));
+      });
+    return () => { mounted = false; };
+  }, [restaurantId, branchId, scope, enabled, revision]);
 
-    const fetchMenu = async () => {
-      const data = sortMenuItems(await getMenu(restaurantId, branchId));
-      if (mounted) {
-        setItems(data);
-        setLoading(false);
-      }
-    };
-
-    void fetchMenu();
-
-    return () => {
-      mounted = false;
-    };
-  }, [restaurantId, branchId, enabled, revision]);
-
-  // AC3-2 / BR3-6 / BR6-2: KDS or Manager marks sold-out/hidden -> reload customer menu via REST without F5.
-  useSocketListener<MenuSoldOutSocketPayload>(CUSTOMER_SOCKET_EVENTS.menuItemSoldOut, (payload) => {
-    if (!enabled) return;
-    if (payload?.branchId && payload.branchId !== branchId) return;
-    if (payload?.hidden && payload.defaultMenuItemId) {
-      const keepVisible = (item: MenuItem) => item.id !== payload.defaultMenuItemId;
-      setItems((current) => current.filter(keepVisible));
-      setFilteredItems((current) => current.filter(keepVisible));
-    }
-    refresh();
+  // AC3-2 / BR3-6 / BR6-2: mon het hoac bi an -> tai lai thuc don, khong can F5.
+  useSocketListener<{ branchId?: string }>(CUSTOMER_SOCKET_EVENTS.menuItemSoldOut, (payload) => {
+    if (!payload?.branchId || payload.branchId === branchId) refresh();
   });
-
   useSocketListener("connect", refresh);
 
-  useEffect(() => {
-    if (!enabled || isConnected) return;
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible" && navigator.onLine) refresh();
-    }, 15000);
-    return () => window.clearInterval(timer);
-  }, [enabled, isConnected, refresh]);
-
+  // Mat socket thi 15 giay tai lai 1 lan; quay lai trang cung tai lai.
   useEffect(() => {
     if (!enabled) return;
     window.addEventListener("focus", refresh);
-    return () => window.removeEventListener("focus", refresh);
-  }, [enabled, refresh]);
-
-  useEffect(() => {
-    if (!enabled || loading || filters === DEFAULT_MENU_FILTERS) return;
-    let mounted = true;
-    const requestTimer = window.setTimeout(() => {
-      setFilterLoading(true);
-      getMenu(restaurantId, branchId, filters)
-        .then((data) => {
-          if (mounted) setFilteredItems(sortMenuItems(data));
-        })
-        .finally(() => {
-          if (mounted) setFilterLoading(false);
-        });
-    }, 320);
-
+    const timer = isConnected ? undefined : window.setInterval(() => {
+      if (document.visibilityState === "visible" && navigator.onLine) refresh();
+    }, 15000);
     return () => {
-      mounted = false;
-      window.clearTimeout(requestTimer);
+      window.removeEventListener("focus", refresh);
+      window.clearInterval(timer);
     };
-  }, [branchId, enabled, filters, loading, restaurantId, revision]);
+  }, [enabled, isConnected, refresh]);
 
-  const activeItems = enabled ? items : EMPTY_MENU_ITEMS;
-  const activeFilteredItems = filters === DEFAULT_MENU_FILTERS ? activeItems : filteredItems;
-  const categories = useMemo(() => getMenuCategories(activeItems), [activeItems]);
-  const selectedCategory = enabled ? filters.categoryId || "All" : "All";
-
-  const setSearch = (search: string) => {
-    setFilters((current) => ({ ...current, search }));
-  };
-
-  const setSelectedCategory = (categoryId: string) => {
-    setFilters((current) => ({ ...current, categoryId: categoryId === "All" ? "" : categoryId }));
-  };
-
-  const setVegetarianFilter = (isVegetarian: boolean | null) => {
-    setFilters((current) => ({ ...current, isVegetarian }));
-  };
-
-  const setPriceFilter = (field: "minPrice" | "maxPrice", value: string) => {
-    setFilters((current) => ({ ...current, [field]: sanitizePrice(value) }));
-  };
-
-  const resetFilters = () => setFilters(DEFAULT_MENU_FILTERS);
+  const ready = enabled && loaded?.scope === scope;
+  const items = useMemo(() => (ready && loaded ? loaded.items : []), [ready, loaded]);
+  const categories = useMemo(() => [
+    { id: "", label: "" }, // "Tat ca"
+    ...new Map(items.filter((item) => item.categoryId).map((item) => [item.categoryId, { id: item.categoryId, label: item.category }])).values(),
+  ], [items]);
+  // Danh muc dang chon vua het mon thi quay ve "Tat ca".
+  const selectedCategory = categories.some((c) => c.id === category) ? category : "";
 
   return {
-    refresh,
-    items: activeItems,
-    loading: enabled ? loading : false,
-    filterLoading: enabled && filters !== DEFAULT_MENU_FILTERS && filterLoading,
+    items,
+    loading: enabled && !ready,
     categories,
     selectedCategory,
-    filteredItems: enabled ? getFilteredMenuItems(activeFilteredItems, "All") : [],
-    filters,
-    setSearch,
     setSelectedCategory,
-    setVegetarianFilter,
-    setPriceFilter,
-    resetFilters,
+    search,
+    setSearch,
+    filteredItems: items.filter((item) => (!selectedCategory || item.categoryId === selectedCategory)
+      && normalize(item.name).includes(normalize(search.trim()))),
+    refresh,
   };
 };

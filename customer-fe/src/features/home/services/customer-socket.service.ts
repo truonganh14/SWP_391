@@ -1,5 +1,4 @@
 // Ten su kien socket khach can nghe (giong SocketEvents.java o backend) va vai ham doc payload.
-import type { CustomerAuthSession } from "./customer-auth.service";
 
 export const CUSTOMER_SOCKET_EVENTS = {
   orderCreate: "order:create",
@@ -50,10 +49,6 @@ export const getSocketPaymentResult = (payload: CustomerPaymentSocketPayload) =>
 /** Su kien khong co tableId thi coi nhu cua ban minh. */
 export const isPayloadForTable = (payload: { tableId?: string }, tableId: string) => (
   !payload.tableId || payload.tableId === tableId
-);
-
-export const getCustomerActorId = (session: CustomerAuthSession | null) => (
-  session?.name || session?.sessionId || session?.guestId || undefined
 );
 
 export const logCustomerSocket = (message: string, data?: unknown) => {

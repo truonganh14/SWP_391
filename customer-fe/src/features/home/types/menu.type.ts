@@ -5,39 +5,18 @@ export interface MenuItem {
   name: string;
   description: string;
   price: number;
+  taxRate: number;
   image: string;
-  category: string;
-  categoryId?: string;
-  isVegetarian?: boolean;
-  tags: string[];
   ingredients: string[];
-  taxRate?: number;
-  order?: number;
-  /** Hết hàng hôm nay — vẫn hiện trên menu, không cho đặt. */
-  isSoldOut?: boolean;
-}
-
-export interface MenuCategory {
-  id: string;
-  label: string;
-}
-
-export interface MenuFilters {
-  search: string;
+  category: string;
   categoryId: string;
-  isVegetarian: boolean | null;
-  minPrice: string;
-  maxPrice: string;
+  /** Het hang hom nay: van hien tren thuc don, khong cho dat. */
+  isSoldOut: boolean;
 }
 
 export interface CartItem {
   item: MenuItem;
   quantity: number;
-}
-
-export interface ActiveOrderGuest {
-  name: string;
-  lastActiveAt: string;
 }
 
 /** Trang thai mon: pending -> confirmed -> cooking -> ready -> served, hoac cancelled. */

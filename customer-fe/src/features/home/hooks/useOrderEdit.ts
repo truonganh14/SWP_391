@@ -2,18 +2,13 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 
+import { useHomeFeature } from "../context/home-feature.context";
 import { deleteCustomerOrderItem, updateCustomerOrder, type UpdateOrderPayload } from "../services/order.service";
 
-interface UseOrderEditParams {
-  loadOrders: () => Promise<unknown>;
-  refreshMenu: () => void;
-}
-
-export type OrderEdit = ReturnType<typeof useOrderEdit>;
-
 /** Sua don (WF4): nut "Luu" va nut thung rac trong EditOrderDialog. */
-export function useOrderEdit({ loadOrders, refreshMenu }: UseOrderEditParams) {
+export function useOrderEdit() {
   const { t } = useTranslation();
+  const { menu, orders } = useHomeFeature();
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [deletingOrderItemId, setDeletingOrderItemId] = useState<string | null>(null);
 
@@ -28,8 +23,8 @@ export function useOrderEdit({ loadOrders, refreshMenu }: UseOrderEditParams) {
     setBusy(busyId);
     try {
       await action();
-      refreshMenu();
-      await loadOrders();
+      menu.refresh();
+      await orders.loadOrders();
       toast.success(t(successKey));
       return true;
     } catch (error) {

@@ -40,18 +40,18 @@ src/
 ├─ features/
 │  ├─ home/                 Tính năng chính: thực đơn, giỏ, đơn, thanh toán, gọi nhân viên
 │  │  ├─ index.tsx          Trang Home
-│  │  ├─ components/        Mỗi component một thư mục: MenuView, CartView, OrdersView,
-│  │  │                     BillDialog, CallStaffButton, GuestAuthScreen, MenuItemCard…
+│  │  ├─ components/        Mỗi component một thư mục: MenuItemCard,
+│  │  │                     BillDialog, CallStaffButton, GuestAuthScreen
 │  │  ├─ hooks/             useCart, useCustomerOrders, usePlaceOrder, useCustomerGuestAuth…
 │  │  ├─ services/          Gọi API theo nghiệp vụ: order, cart, bill, payment, menu,
 │  │  │                     customer-auth, customer-socket…
 │  │  ├─ context/           HomeFeatureContext: trạng thái dùng chung giữa các trang khách
 │  │  ├─ layouts/           HomeShell
 │  │  └─ types/ utils/ constants/
-│  ├─ cart/                 Trang /cart (dùng lại component của home)
-│  ├─ orders/               Trang /orders
+│  ├─ cart/                 Trang /cart: giỏ chung, nút Đặt món
+│  ├─ orders/               Trang /orders: OrderCard, OrderItemRow, EditOrderDialog, CheckoutDialog
 │  └─ menu-detail/          Trang chi tiết món
-├─ components/              Dùng chung toàn app: Header, BottomNav
+├─ components/              Dùng chung toàn app: Header, BottomNav, LanguageToggle
 ├─ services/                Hạ tầng: api.ts (Axios, gắn guestToken), socket.ts
 ├─ contexts/  hooks/        SocketContext, useSocket
 ├─ constants/               env.ts, url.ts, tab.ts
@@ -66,7 +66,7 @@ Import trong `src/` dùng alias `@/` (ví dụ `@/features/home/services/order.s
 
 | Việc | Mở |
 |---|---|
-| Đặt món, sửa / huỷ món của khách | `features/home/hooks/usePlaceOrder.ts`, `features/home/services/order.service.ts`, `features/home/components/OrdersView/` |
+| Đặt món, sửa / huỷ món của khách | `features/home/hooks/usePlaceOrder.ts`, `features/home/services/order.service.ts`, `features/orders/` |
 | Giỏ hàng chung của bàn | `features/home/hooks/useCart.ts`, `features/home/services/cart.service.ts` |
 | Thanh toán, hoá đơn | `features/home/components/BillDialog/`, `features/home/services/payment.service.ts`, `bill.service.ts` |
 | Khách nhập tên vào bàn | `features/home/components/GuestAuthScreen/`, `features/home/hooks/useCustomerGuestAuth.ts` |

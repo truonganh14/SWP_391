@@ -1,6 +1,8 @@
+import { isAxiosError } from "axios";
+
 import { apiClient } from "@/services/api";
 
-export const CUSTOMER_AUTH_STORAGE_KEY = "dineaura.customerAuth";
+const CUSTOMER_AUTH_STORAGE_KEY = "dineaura.customerAuth";
 
 export interface CustomerAuthSession {
   name: string;
@@ -8,110 +10,13 @@ export interface CustomerAuthSession {
   restaurantId: string;
   branchId: string;
   tableId: string;
-  guestId?: string;
-  sessionId?: string;
-  createdAt: string;
+  sessionId: string;
 }
-
-interface CreateCustomerGuestPayload {
-  name: string;
-}
-
-type ApiRecord = Record<string, unknown>;
-
-const isRecord = (value: unknown): value is ApiRecord => (
-  typeof value === "object" && value !== null
-);
-
-const toText = (...values: unknown[]) => {
-  for (const value of values) {
-    if (typeof value === "string" && value.trim()) return value.trim();
-    if (typeof value === "number") return String(value);
-  }
-  return "";
-};
-
-const nestedRecord = (record: ApiRecord, key: string) => {
-  const value = record[key];
-  return isRecord(value) ? value : undefined;
-};
-
-const extractToken = (payload: unknown) => {
-  if (!isRecord(payload)) return "";
-
-  const data = nestedRecord(payload, "data");
-  const guest = nestedRecord(payload, "guest") ?? nestedRecord(data ?? {}, "guest") ?? nestedRecord(data ?? {}, "customer");
-
-  return toText(
-    payload.accessToken,
-    payload.token,
-    payload.customerToken,
-    payload.guestToken,
-    payload.access_token,
-    data?.accessToken,
-    data?.token,
-    data?.customerToken,
-    data?.guestToken,
-    data?.access_token,
-    guest?.accessToken,
-    guest?.token,
-    guest?.guestToken,
-  );
-};
-
-const extractGuestId = (payload: unknown) => {
-  if (!isRecord(payload)) return "";
-
-  const data = nestedRecord(payload, "data");
-  const guest = nestedRecord(payload, "guest") ?? nestedRecord(data ?? {}, "guest") ?? nestedRecord(data ?? {}, "customer");
-
-  return toText(
-    payload.guestId,
-    payload.customerId,
-    data?.guestId,
-    data?.customerId,
-    guest?.id,
-    guest?._id,
-  );
-};
-
-const extractSessionId = (payload: unknown) => {
-  if (!isRecord(payload)) return "";
-
-  const data = nestedRecord(payload, "data");
-  const session = nestedRecord(payload, "session") ?? nestedRecord(data ?? {}, "session");
-  const guest = nestedRecord(payload, "guest") ?? nestedRecord(data ?? {}, "guest") ?? nestedRecord(data ?? {}, "customer");
-
-  return toText(
-    payload.sessionId,
-    payload.guestSessionId,
-    data?.sessionId,
-    data?.guestSessionId,
-    session?.id,
-    session?._id,
-    guest?.sessionId,
-    guest?.guestSessionId,
-  );
-};
 
 export const readCustomerAuthSession = (): CustomerAuthSession | null => {
   try {
-    const raw = localStorage.getItem(CUSTOMER_AUTH_STORAGE_KEY);
-    if (!raw) return null;
-
-    const parsed = JSON.parse(raw) as Partial<CustomerAuthSession>;
-    if (!parsed.accessToken || !parsed.restaurantId || !parsed.branchId || !parsed.tableId) return null;
-
-    return {
-      name: parsed.name || "Guest",
-      accessToken: parsed.accessToken,
-      restaurantId: parsed.restaurantId,
-      branchId: parsed.branchId,
-      tableId: parsed.tableId,
-      guestId: parsed.guestId,
-      sessionId: parsed.sessionId,
-      createdAt: parsed.createdAt || new Date().toISOString(),
-    };
+    const session = JSON.parse(localStorage.getItem(CUSTOMER_AUTH_STORAGE_KEY) || "null") as CustomerAuthSession | null;
+    return session?.accessToken ? session : null;
   } catch {
     return null;
   }
@@ -125,44 +30,19 @@ export const clearCustomerAuthSession = () => {
   localStorage.removeItem(CUSTOMER_AUTH_STORAGE_KEY);
 };
 
-export const isCustomerAuthForTable = (
-  auth: CustomerAuthSession | null,
-  restaurantId: string,
-  branchId: string,
-  tableId: string,
-) => Boolean(
-  auth?.accessToken &&
-  auth.restaurantId === restaurantId &&
-  auth.branchId === branchId &&
-  auth.tableId === tableId,
-);
-
+/** POST /customer/auth/{restaurantId}/{branchId}/{tableId} - nhap ten de vao phien ban, nhan guest token. */
 export const createCustomerGuest = async (
   restaurantId: string,
   branchId: string,
   tableId: string,
-  payload: CreateCustomerGuestPayload,
+  name: string,
 ): Promise<CustomerAuthSession> => {
-  const response = await apiClient.post<unknown>(
-    "/customer/auth/" + restaurantId + "/" + branchId + "/" + tableId,
-    payload,
+  const response = await apiClient.post<{ data: { guestToken: string; session: { id: string } } }>(
+    `/customer/auth/${restaurantId}/${branchId}/${tableId}`,
+    { name },
   );
-  const accessToken = extractToken(response.data);
-
-  if (!accessToken) {
-    throw new Error("Customer auth response did not include an access token");
-  }
-
-  return {
-    name: payload.name,
-    accessToken,
-    restaurantId,
-    branchId,
-    tableId,
-    guestId: extractGuestId(response.data) || undefined,
-    sessionId: extractSessionId(response.data) || undefined,
-    createdAt: new Date().toISOString(),
-  };
+  const { guestToken, session } = response.data.data;
+  return { name, accessToken: guestToken, restaurantId, branchId, tableId, sessionId: session.id };
 };
 
 /** Loai yeu cau goi nhan vien (UC-C04), khop enum CallStaffType o backend. */
@@ -170,39 +50,17 @@ export type CallStaffRequestType = "WET_TISSUES" | "REFILL_WATER" | "GENERAL_ASS
 
 export const CALL_STAFF_REQUEST_TYPES: CallStaffRequestType[] = ["WET_TISSUES", "REFILL_WATER", "GENERAL_ASSISTANCE"];
 
-/** Thoi gian cho mac dinh giua 2 lan goi (backend tra cooldownSeconds, mac dinh 60s). */
-export const CALL_STAFF_DEFAULT_COOLDOWN = 60;
-
-export interface CallStaffResult {
-  tableName: string;
-  cooldownSeconds: number;
-}
-
-export const callStaff = async (
-  requestType: CallStaffRequestType = "GENERAL_ASSISTANCE",
-  note?: string,
-): Promise<CallStaffResult> => {
-  const response = await apiClient.post<unknown>("/customer/call-staff", {
+/** POST /customer/call-staff - goi nhan vien; tra ten ban va so giay phai cho toi lan goi sau. */
+export const callStaff = async (requestType: CallStaffRequestType, note?: string) => {
+  const response = await apiClient.post<{ data: { tableName: string; cooldownSeconds: number } }>("/customer/call-staff", {
     requestType,
     note: note?.trim() || undefined,
   });
-  const data = isRecord(response.data) ? nestedRecord(response.data, "data") ?? {} : {};
-  const cooldown = Number(data.cooldownSeconds);
-  return {
-    tableName: toText(data.tableName),
-    cooldownSeconds: Number.isFinite(cooldown) && cooldown > 0 ? cooldown : CALL_STAFF_DEFAULT_COOLDOWN,
-  };
+  return response.data.data;
 };
 
-/**
- * Neu loi la 429 (goi qua nhanh) thi tra ve so giay con phai cho, nguoc lai tra null.
- * Backend tra message dang "... Please wait 42 seconds ...".
- */
+/** Loi 429 (goi qua nhanh): tra so giay con phai cho, lay tu cau "... wait 42 seconds ..."; loi khac tra null. */
 export const getCallStaffRetryAfter = (error: unknown): number | null => {
-  if (!isRecord(error)) return null;
-  const response = isRecord(error.response) ? error.response : undefined;
-  if (Number(response?.status) !== 429) return null;
-  const body = isRecord(response?.data) ? response.data : {};
-  const match = /(\d+)\s*second/i.exec(toText(body.message));
-  return match ? Number(match[1]) : CALL_STAFF_DEFAULT_COOLDOWN;
+  if (!isAxiosError(error) || error.response?.status !== 429) return null;
+  return Number(/(\d+)\s*second/i.exec(error.response.data?.message ?? "")?.[1] ?? 60);
 };

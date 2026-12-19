@@ -11,7 +11,8 @@ import { useCustomerGuestAuth } from "../hooks/useCustomerGuestAuth";
 import { useCustomerOrders } from "../hooks/useCustomerOrders";
 import { useMenuCatalog } from "../hooks/useMenuCatalog";
 import { useRestaurantBranch } from "../hooks/useRestaurantBranch";
-import { CUSTOMER_SOCKET_EVENTS, getCustomerActorId, type SessionMovedPayload } from "../services/customer-socket.service";
+import { CUSTOMER_SOCKET_EVENTS, type SessionMovedPayload } from "../services/customer-socket.service";
+import { getSessionSearch } from "../utils/navigation.utils";
 import {
   HomeFeatureContext,
   type CustomerSession,
@@ -76,7 +77,7 @@ export function HomeFeatureProvider({ children }: { children: ReactNode }) {
   const restaurant = useRestaurantBranch(session.restaurantId, session.branchId, hasGuestAuth);
   const cart = useCart({
     tableId: session.tableId,
-    actorId: getCustomerActorId(guest.session),
+    actorId: guest.session?.name,
     enabled: hasGuestAuth,
     menuItems: menu.items,
     onTable: followTable,
@@ -85,14 +86,8 @@ export function HomeFeatureProvider({ children }: { children: ReactNode }) {
   const handleOrderCreated = useCallback(() => {
     // Server da tru cac mon vua dat khoi gio chung; mon khach khac vua them van giu lai.
     void syncCart();
-    // Giu du restaurantId/branchId tren URL (giong useHomeNavigation), neu khong trang Don hang mat ban.
-    const search = new URLSearchParams(location.search);
-    search.set("restaurantId", session.restaurantId);
-    search.set("branchId", session.branchId);
-    search.set("roomId", session.roomId);
-    search.set("tableId", session.tableId);
-    navigate({ pathname: URL.Orders, search: "?" + search.toString() });
-  }, [location.search, navigate, syncCart, session.restaurantId, session.branchId, session.roomId, session.tableId]);
+    navigate({ pathname: URL.Orders, search: getSessionSearch(session, location.search) });
+  }, [location.search, navigate, syncCart, session]);
   const orders = useCustomerOrders(session.tableId, hasGuestAuth, {
     onOrderCreated: handleOrderCreated,
   });

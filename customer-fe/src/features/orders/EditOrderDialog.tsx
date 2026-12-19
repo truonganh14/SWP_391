@@ -4,31 +4,22 @@ import { Loader2, Minus, Save, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { getOrderStatusLabel } from "@/i18n/menuLabels";
-import type { UpdateOrderPayload } from "../../services/order.service";
-import type { CustomerOrder } from "../../types/menu.type";
-import { getStatusClasses, isEditableItemStatus } from "../../utils/order.utils";
+import { useHomeFeature } from "@/features/home/context/home-feature.context";
+import { useOrderEdit } from "@/features/home/hooks/useOrderEdit";
+import type { CustomerOrder } from "@/features/home/types/menu.type";
+import { getStatusClasses, isEditableItemStatus } from "@/features/home/utils/order.utils";
 
 interface EditOrderDialogProps {
   order: CustomerOrder;
-  saving: boolean;
-  deletingOrderItemId: string | null;
-  updatedBy: string;
   onClose: () => void;
-  onSave: (payload: UpdateOrderPayload) => Promise<void>;
-  onDeleteItem: (orderId: string, orderItemId: string, updatedBy: string) => Promise<boolean>;
 }
 
-export default function EditOrderDialog({
-  order,
-  saving,
-  deletingOrderItemId,
-  updatedBy,
-  onClose,
-  onSave,
-  onDeleteItem,
-}: EditOrderDialogProps) {
+export default function EditOrderDialog({ order, onClose }: EditOrderDialogProps) {
   const { t } = useTranslation();
+  const { guest } = useHomeFeature();
+  const { updatingOrderId, deletingOrderItemId, updateOrder, deleteOrderItem } = useOrderEdit();
+  const saving = updatingOrderId === order.id;
+  const updatedBy = guest.session?.name || "Guest";
   // Ban nhap: chi nhung mon chua nau (pending / confirmed).
   const [items, setItems] = useState(() => order.orderItems
     .filter((item) => isEditableItemStatus(item.status))
@@ -39,13 +30,13 @@ export default function EditOrderDialog({
   };
 
   const deleteItem = async (id: string) => {
-    if (!(await onDeleteItem(order.id, id, updatedBy))) return;
+    if (!(await deleteOrderItem(order.id, id, updatedBy))) return;
     if (items.length <= 1) onClose();
     else setItems((current) => current.filter((item) => item.id !== id));
   };
 
   // Chi gui mon co thay doi; so luong chi gui khi da giam (backend tu choi neu khong giam).
-  const save = () => {
+  const save = async () => {
     const changed = items
       .map((item) => {
         const original = order.orderItems.find((o) => o.id === item.id);
@@ -58,19 +49,14 @@ export default function EditOrderDialog({
       })
       .filter((item) => item.quantity !== undefined || item.note !== undefined);
     if (changed.length === 0) return onClose();
-    return onSave({ orderItems: changed });
+    if (await updateOrder(order.id, { orderItems: changed })) onClose();
   };
 
   return (
     <div className="fixed inset-0 z-80 flex items-end justify-center bg-stone-950/45 p-3 backdrop-blur-sm sm:items-center">
       <section role="dialog" aria-modal="true" aria-labelledby="edit-order-title" className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-[18px] bg-white p-5 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
-          <div>
-            <p className="text-[10px] font-extrabold uppercase tracking-[0.16em] text-primary/70">{t("orders.pendingOrder")}</p>
-            <h2 id="edit-order-title" className="mt-1 text-xl font-extrabold text-stone-950">
-              {t("orders.editOrderTitle", { id: order.id.slice(-6).toUpperCase() })}
-            </h2>
-          </div>
+          <h2 id="edit-order-title" className="text-xl font-extrabold text-stone-950">{t("orders.editOrder")}</h2>
           <button type="button" onClick={onClose} disabled={saving} className="flex h-9 w-9 items-center justify-center rounded-full bg-app-soft text-stone-600" aria-label={t("orders.closeEditOrder")}>
             <X className="h-4 w-4" />
           </button>
@@ -94,7 +80,7 @@ export default function EditOrderDialog({
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     <span className={"rounded-full px-2 py-1 text-[10px] font-extrabold uppercase ring-1 " + getStatusClasses(item.status)}>
-                      {getOrderStatusLabel(t, item.status)}
+                      {t("orders.status." + item.status)}
                     </span>
                     {/* Nut xoa mon -> PUT /customer/orders/{orderId} so luong 0 (huy mem) */}
                     <button
