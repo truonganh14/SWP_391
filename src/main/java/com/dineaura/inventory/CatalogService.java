@@ -31,6 +31,18 @@ class CatalogService {
         return db.find(active(), Ingredient.class);
     }
 
+    record ArchivedIngredient(String id, String name, String baseUnit, String purchaseUnit) {}
+
+    List<ArchivedIngredient> archivedIngredients() {
+        Query archived = query(where("restaurantId").is(tenant.getCurrentRestaurantId()).and("isDeleted").is(true));
+        archived.fields().include("name", "baseUnit", "purchaseUnit");
+        List<ArchivedIngredient> result = new ArrayList<>();
+        for (Ingredient item : db.find(archived, Ingredient.class)) {
+            result.add(new ArchivedIngredient(item.id, item.name, item.baseUnit, item.purchaseUnit));
+        }
+        return result;
+    }
+
     Ingredient ingredient(String id) {
         return required(db.findOne(active().addCriteria(where("id").is(id)), Ingredient.class));
     }

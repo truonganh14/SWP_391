@@ -1,7 +1,9 @@
-import { ingredientPage, blank, date, number, statuses } from "./inventory";
+import { InventoryPicker, searchKey } from "./InventoryPicker";
+import { useState } from "react";
+import { type Ticket, ticketName, manageable, ingredientPageSize, ingredientPage, blank, date, number, statuses } from "./inventory";
 import type { Inventory } from "./useInventory";
 import { columns, editCell, hints, sheetFor } from "./inventoryExcel";
-import type { ClipboardEvent, DragEvent, KeyboardEvent } from "react";
+import type { InvalidEvent, ClipboardEvent, DragEvent, KeyboardEvent } from "react";
 
 const nonNegative = {
   onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
@@ -35,9 +37,13 @@ function CatalogAction({ item }: { item?: import("./inventory").Ingredient | imp
 }
 
 function EditablePreview({ vm }: { vm: Inventory }) {
+  const [page, setPage] = useState(1);
   const { batch, batchError, setBatch } = vm;
   if (!batch) return null;
+  const range = ingredientPage(batch.rows.length, page);
   const headers = columns[batch.sheet];
+  const preview = batch.rows.slice(range.start, range.end);
+  const pageNames = new Set(preview.map(row => row[0].trim().normalize().toLowerCase()));
   const multi = batch.sheet === "menuRecipes";
   const catalog = batch.sheet === "ingredients" || batch.sheet === "suppliers";
   const invalidRow = Number(batchError?.match(/^Dòng (\d+)/)?.[1]);
@@ -48,7 +54,9 @@ function EditablePreview({ vm }: { vm: Inventory }) {
       onChange={e => setBatch({ ...batch, overwrite: e.currentTarget.checked })} />
       Ghi đè các dòng trùng tên trong danh mục</label>}
     {catalog && batch.overwrite && <p>Thay toàn bộ trường trong mẫu, kể cả ô trống. Tên mới sẽ được thêm.</p>}
-    {batchError && <p role="alert">{batchError}</p>}
+    {batchError && <p role="alert">{batchError}
+      {invalidRow >= 2 && <button type="button" onClick={() => setPage(Math.ceil((invalidRow - 1) / ingredientPageSize))}>Đến dòng lỗi</button>}
+    </p>}
     {multi && <datalist id="inv-dishes">{vm.data!.dishes.map(d => <option key={d.id} value={d.name} />)}</datalist>}
     {!catalog && <datalist id="inv-ingredient-names">
       {vm.items.map(item => <option key={item.id} value={item.name} />)}
@@ -56,7 +64,9 @@ function EditablePreview({ vm }: { vm: Inventory }) {
     <div className="inv-preview">
       <table>
         <thead><tr><th>Dòng</th>{catalog && batch.overwrite && <th>Thao tác</th>}{headers.map(label => <th key={label}>{label}</th>)}{multi && <th>Đơn vị gốc</th>}<th /></tr></thead>
-        <tbody>{batch.rows.map((row, i) => <tr key={i} className={invalidRow === i + 2 ? "inv-invalid" : ""}>
+        <tbody>{preview.map((row, offset) => {
+          const i = range.start + offset;
+          return <tr key={i} className={invalidRow === i + 2 ? "inv-invalid" : ""}>
           <td>{i + 2}</td>
           {catalog && batch.overwrite && <td>{vm.targets ? <CatalogAction item={vm.targets[i]} /> : "Chờ kiểm tra"}</td>}
           {row.map((value, j) => <td key={j}>
@@ -73,14 +83,18 @@ function EditablePreview({ vm }: { vm: Inventory }) {
           {multi && <td>{vm.items.find(item => item.name.trim().normalize().toLowerCase() === row[1].trim().normalize().toLowerCase())?.baseUnit ?? "—"}</td>}
           <td><button type="button" disabled={batch.rows.length === 1}
             onClick={() => setBatch({ ...batch, rows: batch.rows.filter((_, index) => index !== i) })}>Bỏ dòng</button></td>
-        </tr>)}</tbody>
+        </tr>; })}</tbody>
       </table>
     </div>
+    <IngredientPager range={range} onChange={setPage} label="dòng Excel" />
     <div className="inv-excel-actions">
       <button type="button" disabled={batch.rows.length >= 500}
-        onClick={() => setBatch({ ...batch, rows: [...batch.rows, headers.map(() => "")] })}>+ Thêm dòng</button>
+        onClick={() => {
+          setBatch({ ...batch, rows: [...batch.rows, headers.map(() => "")] });
+          setPage(Math.ceil((batch.rows.length + 1) / ingredientPageSize));
+        }}>+ Thêm dòng</button>
       {multi && !batchError && <>
-        <div className="inv-recipe-tags">{vm.groups.map(g => <span key={g.id} className={g.existing ? "replace" : ""}>
+        <div className="inv-recipe-tags">{vm.groups.filter(g => pageNames.has(g.name.trim().normalize().toLowerCase())).map(g => <span key={g.id} className={g.existing ? "replace" : ""}>
           {g.name} · {g.existing ? "Ghi đè" : "Mới"} · {g.lines.length} nguyên liệu
         </span>)}</div>
         <button type="button" className="primary" disabled={!vm.groups.length || vm.busy} onClick={vm.saveRecipes}>
@@ -112,11 +126,12 @@ export function ExcelTools({ vm }: { vm: Inventory }) {
       <small>.xlsx · Tối đa 5 MB và 500 dòng</small>
     </div>
     <p>{hints[sheet]} {!vm.batch && "Thay các dòng mẫu bằng dữ liệu của bạn trước khi nhập."}</p>
-    <EditablePreview vm={vm} />
+    {vm.batch && <EditablePreview vm={vm} />}
   </div>;
 }
 
-export function IngredientPager({ range, onChange }: {
+export function IngredientPager({ range, onChange, label = "nguyên liệu" }: {
+  label?: string;
   range: ReturnType<typeof ingredientPage>;
   onChange: (page: number) => void;
 }) {
@@ -127,8 +142,8 @@ export function IngredientPager({ range, onChange }: {
   const numbers = [1];
   for (let n = first; n <= last; n++) numbers.push(n);
   numbers.push(pages);
-  return <div className="inv-pager" role="navigation" aria-label="Phân trang nguyên liệu">
-    <span aria-live="polite">{start + 1}–{end} / {total} nguyên liệu · Trang {page}/{pages}</span>
+  return <div className="inv-pager" role="navigation" aria-label={`Phân trang ${label}`}>
+    <span aria-live="polite">{start + 1}–{end} / {total} {label} · Trang {page}/{pages}</span>
     <button type="button" disabled={page === 1} onClick={() => onChange(page - 1)}>Trước</button>
     {numbers.map((n, i) => <span key={n}>
       {i > 0 && n - numbers[i - 1] > 1 && <span aria-hidden="true">… </span>}
@@ -144,7 +159,7 @@ export function Catalog({ vm }: { vm: Inventory }) {
   const ingredients = tab === "ingredients";
   const list = ingredients ? items : data!.suppliers;
   const range = ingredientPage(list.length, vm.page);
-  const visible = ingredients ? list.slice(range.start, range.end) : list;
+  const visible = list.slice(range.start, range.end);
   const current = list.find(row => row.id === draft.id);
   const item = items.find(row => row.id === draft.id);
   const supplier = data!.suppliers.find(row => row.id === draft.id);
@@ -173,30 +188,58 @@ export function Catalog({ vm }: { vm: Inventory }) {
           <button onClick={() => setDraft({ id: row.id, lines: [] })}>Sửa</button>
           <button onClick={() => window.confirm("Xóa " + row.name + "?") && run("/" + tab + "/" + row.id, "DELETE")}>Xóa</button>
         </>}</td></tr>)}</tbody></table>
-    {ingredients && <IngredientPager range={range} onChange={vm.setPage} />}
+    <IngredientPager range={range} onChange={vm.setPage} label={ingredients ? "nguyên liệu" : "nhà cung cấp"} />
   </>;
 }
 
 export function Editor({ vm }: { vm: Inventory }) {
+  return <LineEditor key={vm.tab + vm.draft.id + vm.version} vm={vm} />;
+}
+
+function LineEditor({ vm }: { vm: Inventory }) {
+  const [page, setPage] = useState(1);
+  const [filter, setFilter] = useState("");
   const { tab, draft, locations, items, data, setDraft, edit, submit, branch } = vm;
   const receipt = tab === "receipts";
   const count = tab === "counts";
+  const term = count ? searchKey(filter) : "";
+  const indices = draft.lines.map((_, i) => i).filter(i => !term ||
+    searchKey(vm.names.get(draft.lines[i].ingredientId) ?? "").includes(term));
+  const range = ingredientPage(indices.length, page);
+  const visible = new Set(indices.slice(range.start, range.end));
+  const used = new Set(draft.lines.map(line => line.ingredientId));
   const opening = tab === "opening";
   const receiving = tab === "transfers" && !!draft.id;
   const original = receiving ? data?.tickets.find(ticket => ticket.id === draft.id) : undefined;
   const sending = tab === "transfers" && !receiving;
   if (count && !draft.id) return <button className="primary" onClick={() => vm.run(vm.root)}>Bắt đầu kiểm kê</button>;
   if (tab === "recipes" && (!draft.id || !vm.owner)) return null;
-  return <form key={tab + draft.id + vm.version} onSubmit={submit}>
+  // Keep every field mounted for native validation, then reveal the first invalid line.
+  function showInvalid(event: InvalidEvent<HTMLFormElement>) {
+    const first = event.currentTarget.querySelector<HTMLElement>(":invalid");
+    const index = first?.closest<HTMLElement>("[data-line]")?.dataset.line;
+    if (!first || index == null || !first.closest("[hidden]")) return;
+    event.preventDefault();
+    if (event.target !== first) return;
+    setFilter("");
+    setPage(Math.floor(Number(index) / ingredientPageSize) + 1);
+    requestAnimationFrame(() => {
+      if (first.isConnected && !first.closest("[hidden]")) {
+        first.focus();
+        if (first instanceof HTMLInputElement || first instanceof HTMLSelectElement) first.reportValidity();
+      }
+    });
+  }
+  return <form onSubmit={submit} onInvalidCapture={showInvalid}>
     <ExcelTools vm={vm} />
-    {receipt && <label>Nhà cung cấp<select required name="supplierId" defaultValue={draft.supplierId ?? ""}>
-      <option value="">Chọn nhà cung cấp</option>
-      {data!.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-    </select></label>}
-    {sending && <label>Nơi nhận<select required name="toBranchId" defaultValue="">
-      <option value="">Chọn chi nhánh</option>
-      {locations.filter(l => l.id !== branch).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-    </select></label>}
+    {receipt && <label>Nhà cung cấp<InventoryPicker label="Nhà cung cấp" name="supplierId"
+      value={draft.supplierId} options={data!.suppliers} /></label>}
+    {sending && <label>Nơi nhận<InventoryPicker label="Chi nhánh nhận" name="toBranchId"
+      options={locations.filter(l => l.id !== branch)} /></label>}
+    {count && !vm.batch && <label>Tìm nguyên liệu kiểm kê<input type="search" value={filter}
+      placeholder="Gõ tên nguyên liệu…" onChange={e => { setFilter(e.target.value); setPage(1); }}
+      onKeyDown={e => { if (e.key === "Enter") e.preventDefault(); }} /></label>}
+    {count && !vm.batch && !indices.length && <p role="status">Không tìm thấy nguyên liệu</p>}
     {(count || tab === "wastes") && <label>Lý do<input required name="reason" defaultValue={draft.reason} /></label>}
     {receiving && <p>Kiểm tra số lượng thực nhận trước khi xác nhận phiếu.</p>}
     {!vm.batch && draft.lines.map((line, i) => {
@@ -204,13 +247,13 @@ export function Editor({ vm }: { vm: Inventory }) {
       const available = item ? data!.stocks.rows.find(s => s.ingredientId === item.id)?.quantity ?? 0 : undefined;
       const sent = original?.lines.find(sentLine => sentLine.ingredientId === line.ingredientId)?.quantity;
       const needsCount = count && (line.bookQty == null || line.bookQty < 0);
-      return <div className="inv-line" key={i}>
-      <label>Nguyên liệu<select required disabled={count || receiving} value={line.ingredientId}
-        onChange={e => edit(i, { ingredientId: e.target.value })}>
-        <option value="">Chọn nguyên liệu</option>
-        {items.map(a => <option key={a.id} value={a.id}
-          disabled={draft.lines.some((other, index) => index !== i && other.ingredientId === a.id)}>{a.name} ({receipt ? a.purchaseUnit : a.baseUnit})</option>)}
-      </select></label>
+      return <div className="inv-line" key={i} data-line={i} hidden={!visible.has(i)}>
+      <label>Nguyên liệu{count || receiving
+        ? <input disabled value={vm.names.get(line.ingredientId) ?? "Không có tên"} />
+        : <InventoryPicker label="Nguyên liệu" required value={line.ingredientId}
+          onPick={ingredientId => edit(i, { ingredientId })}
+          options={items.filter(a => a.id === line.ingredientId || !used.has(a.id))
+            .map(a => ({ id: a.id, name: a.name + " (" + (receipt ? a.purchaseUnit : a.baseUnit) + ")" }))} />}</label>
       <label>{count ? "Thực đếm · sổ " + number(line.bookQty) : receiving ? "Thực nhận" : sending ? "Số lượng chuyển" : "Số lượng"}
         {sent != null && <strong>Đã gửi: {number(sent)}</strong>}
         {sent != null && (line.quantity ?? 0) > sent && <small role="alert">Thực nhận vượt số đã gửi.</small>}
@@ -231,40 +274,68 @@ export function Editor({ vm }: { vm: Inventory }) {
         onClick={() => setDraft({ ...draft, lines: draft.lines.filter((_, index) => i !== index) })}>Bỏ dòng</button>}
       </div>;
     })}
-    {!vm.batch && !count && !receiving && <button type="button" onClick={() => setDraft({ ...draft, lines: [...draft.lines, { ingredientId: "" }] })}>+ Thêm dòng</button>}
+    {!vm.batch && <IngredientPager range={range} onChange={setPage} label="dòng nhập" />}
+    {!vm.batch && !count && !receiving && <button type="button" onClick={() => {
+      setDraft({ ...draft, lines: [...draft.lines, { ingredientId: "" }] });
+      setPage(Math.ceil((draft.lines.length + 1) / ingredientPageSize));
+    }}>+ Thêm dòng</button>}
     <button className="primary" disabled={!!vm.batchError}>{receiving ? "Xác nhận nhận hàng" : receipt ? "Lưu nháp" : count ? "Lưu số đếm" :
       tab === "transfers" ? "Gửi hàng" : tab === "wastes" ? "Ghi hủy" : tab === "recipes" ? "Lưu định lượng" : "Ghi tồn đầu kỳ"}</button>
     {draft.id && <button type="button" onClick={() => setDraft(blank())}>Đóng</button>}
+    {count && draft.id && !vm.batch && <CancelCount vm={vm} id={draft.id} />}
   </form>;
 }
 
-function ticketLabel(items: Inventory["items"], id: string, purchase: boolean) {
-  const item = items.find(entry => entry.id === id);
-  if (!item) return "Nguyên liệu không còn trong danh mục · " + id;
-  return purchase ? item.name + " · " + item.purchaseUnit : item.name + " (" + item.baseUnit + ")";
+function TicketLines({ vm, t }: { vm: Inventory; t: Ticket }) {
+  const { data, tab } = vm;
+  const [page, setPage] = useState(1);
+  const range = ingredientPage(t.lines.length, page);
+  return <>
+      {t.lines.slice(range.start, range.end).map(line => <div key={line.ingredientId}>{ticketName(data!, line.ingredientId, tab === "receipts")} × {number(line.quantity)}
+        {line.receivedQty != null && t.status === "CANCELLED" && " · hoàn " + number(line.receivedQty)}
+        {line.receivedQty != null && t.status !== "CANCELLED" && " · nhận " + number(line.receivedQty)}
+        {tab === "receipts" && " · " + number(line.unitPrice) + " ₫ " + (line.expiryDate || "")}</div>)}
+    <IngredientPager range={range} onChange={setPage} label="dòng phiếu" />
+  </>;
+}
+
+function CancelCount({ vm, id }: { vm: Inventory; id: string }) {
+  if (!manageable(vm.role)) return null;
+  const otherOpen = !!vm.draft.id && vm.draft.id !== id;
+  const ticket = vm.data?.tickets.find(entry => entry.id === id);
+  if (ticket && ticket.status !== "DRAFT") return null;
+  const label = ticket ? date(ticket.startedAt) : id;
+  return <button type="button" className="inv-cancel-count" disabled={vm.busy || otherOpen}
+    title={otherOpen ? "Đóng phiếu đang nhập trước khi xóa nháp khác" : undefined}
+    onClick={() => {
+      if (window.confirm("Xóa nháp kiểm kê " + label + "? Phiếu sẽ được lưu ở trạng thái đã hủy. Tồn kho không thay đổi.")) {
+        void vm.run(vm.root + "/" + id + "/cancel");
+      }
+    }}>Xóa nháp</button>;
 }
 
 export function Tickets({ vm }: { vm: Inventory }) {
   const { data, tab, branch, root, locations, run, setDraft } = vm;
-  return <>{data!.tickets.map(t => <article key={t.id}>
+  const range = ingredientPage(data!.tickets.length, vm.page);
+  return <>{data!.tickets.slice(range.start, range.end).map(t => <article key={t.id}>
     <div><strong>{statuses[t.status]}</strong> · {date(t.startedAt)}
       {t.toBranchId && <p>{locations.find(l => l.id === t.branchId)?.name ?? t.branchId} → {locations.find(l => l.id === t.toBranchId)?.name ?? t.toBranchId}</p>}
       {t.supplierId && <p>{data!.suppliers.find(s => s.id === t.supplierId)?.name ?? "Nhà cung cấp không còn trong danh mục · " + t.supplierId}</p>}
       <p>{t.reason}</p>
-      {t.lines.map(line => <div key={line.ingredientId}>{ticketLabel(data!.items, line.ingredientId, tab === "receipts")} × {number(line.quantity)}
-        {line.receivedQty != null && t.status === "CANCELLED" && " · hoàn " + number(line.receivedQty)}
-        {line.receivedQty != null && t.status !== "CANCELLED" && " · nhận " + number(line.receivedQty)}
-        {tab === "receipts" && " · " + number(line.unitPrice) + " ₫ " + (line.expiryDate || "")}</div>)}
+      <TicketLines vm={vm} t={t} />
     </div>
     <div>{t.status === "DRAFT" && <>
       <button onClick={() => setDraft(t)}>{tab === "counts" ? "Nhập số đếm" : "Sửa"}</button>
       {tab === "receipts" && <><button onClick={() => run(root + "/" + t.id + "/confirm")}>Xác nhận</button>
         <button onClick={() => run(root + "/" + t.id + "/cancel")}>Hủy phiếu</button></>}
+      {tab === "counts" && <CancelCount vm={vm} id={t.id} />}
       {tab === "counts" && t.reason && <button onClick={() => run(root + "/" + t.id + "/submit")}>Gửi kiểm kê</button>}
     </>}
     {t.status === "PENDING_APPROVAL" && vm.owner && <button onClick={() => run(root + "/" + t.id + "/approve")}>Duyệt</button>}
     {t.status === "IN_TRANSIT" && (branch === t.toBranchId
       ? <button onClick={() => setDraft(t)}>Nhận hàng</button>
       : <button onClick={() => run("/stock-transfers/" + t.id + "/cancel")}>Hủy chuyển</button>)}</div>
-  </article>)}</>;
+  </article>)}
+    <IngredientPager range={range} onChange={vm.setPage} label="phiếu" />
+  </>;
 }

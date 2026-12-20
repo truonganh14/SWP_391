@@ -35,6 +35,12 @@ class StockLedger {
         }
     }
 
+    void auditCountCancellation(Ticket ticket) {
+        audit.record(tenant.resolveContextForUser(CurrentUser.require()), branch(ticket.branchId),
+                "inventory", "CANCEL_COUNT", "Hủy nháp kiểm kê", "stock_count", ticket.id, ticket.id,
+                Map.of("status", "DRAFT"), Map.of("status", ticket.status));
+    }
+
     Balance balance(Branch branch, String id) {
         String key = branch.getId() + ":" + id;
         Balance stock = db.findById(key, Balance.class);

@@ -1,12 +1,13 @@
-import { base, date, labels, manageable, movementLabels, recipePath, request, statuses, tabs,
+import { base, ticketName, date, labels, manageable, movementLabels, recipePath, request, statuses, tabs,
   type Data, type Dish, type Draft, type Location, type Movement, type Report, type Tab, type Ticket } from "./inventory";
+import { matchesStock, stockStatus, type StockFilterName } from "./inventory";
 import { columns } from "./inventoryExcel";
 import { download, type Table, type Cell } from "./inventoryWorkbook";
 
 export type ExportMode = "current" | "chain" | "formulas";
 type Context = {
   token: string; role?: string; branch: string; tab: Tab; locations: Location[]; data: Data;
-  names: Map<string, string>; low: boolean; search: string; allBranches: boolean;
+  names: Map<string, string>; stockFilter: StockFilterName; search: string; allBranches: boolean;
   report?: Report; history?: Movement[]; filter?: { dates: string; ingredient: string; chain: boolean };
 };
 type Stocks = Data["stocks"];
@@ -60,9 +61,9 @@ function balances(ctx: Context, stock: Stocks): Table {
   const rows: Cell[][] = [];
   for (const row of stock.rows) {
     const name = ctx.names.get(row.ingredientId) ?? row.ingredientId;
-    if ((ctx.low && !row.low) || !name.toLowerCase().includes(ctx.search.trim().toLowerCase())) continue;
+    if (!matchesStock(row, name, ctx.search, ctx.stockFilter)) continue;
     const item = ctx.data.items.find(i => i.id === row.ingredientId);
-    const cells: Cell[] = [name, row.quantity, item?.minStock, row.quantity < 0 ? "Âm kho" : row.low ? "Tồn thấp" : "Đủ hàng"];
+    const cells: Cell[] = [name, row.quantity, item?.minStock, stockStatus(row)];
     if (financial) cells.push(row.avgCost, row.avgCost == null ? null : Math.round(row.avgCost * row.quantity));
     rows.push(cells);
   }
@@ -91,9 +92,8 @@ async function tickets(ctx: Context, id: string, seen: Set<string>): Promise<Tab
     if (seen.has(t.id)) continue;
     seen.add(t.id);
     for (const l of t.lines) {
-      const item = ctx.data.items.find(i => i.id === l.ingredientId);
-      const name = ctx.tab === "receipts" && item ? item.name + " (" + item.purchaseUnit + ")" : ctx.names.get(l.ingredientId);
-      const row: Cell[] = [t.id, date(t.startedAt), statuses[t.status] ?? t.status, name ?? l.ingredientId];
+      const name = ticketName(ctx.data, l.ingredientId, ctx.tab === "receipts");
+      const row: Cell[] = [t.id, date(t.startedAt), statuses[t.status] ?? t.status, name];
       if (ctx.tab === "receipts") row.push(ctx.data.suppliers.find(s => s.id === t.supplierId)?.name ?? t.supplierId,
         l.quantity, l.unitPrice, l.expiryDate);
       if (ctx.tab === "counts") row.push(l.bookQty, l.quantity,

@@ -453,6 +453,41 @@ class InventoryIntegrationTest {
         fails("COUNT_CLOSED", 400, () -> tickets.submit(id, pending.id, true));
     }
 
+    @Test
+    void archivedNamesAreScopedAndExcludedFromActiveCatalog() {
+        Ingredient removed = catalog.saveIngredient(null, ingredient("Gừng", "1000", "0"));
+        catalog.removeIngredient(removed.id);
+        assertThat(catalog.archivedIngredients()).containsExactly(
+                new CatalogService.ArchivedIngredient(removed.id, removed.name, removed.baseUnit, removed.purchaseUnit));
+        assertThat(catalog.ingredients()).extracting(row -> row.id).contains(item.id).doesNotContain(removed.id);
+        when(tenant.getCurrentRestaurantId()).thenReturn(new ObjectId().toHexString());
+        assertThat(catalog.archivedIngredients()).isEmpty();
+    }
+
+    @Test
+    void cancelCountOnlyHidesDraftWithoutPostingStock() {
+        String id = branch.getId();
+        tickets.opening(id, input(100, 10));
+        Ticket draft = tickets.start(id);
+        Ticket other = tickets.start(id);
+        Ticket confirmed = count(id, 100);
+        Ticket pending = count(id, 50);
+        int before = db.findAll(Movement.class).size();
+        fails("COUNT_CLOSED", 400, () -> tickets.cancelCount(id, pending.id));
+        fails("COUNT_CLOSED", 400, () -> tickets.cancelCount(id, confirmed.id));
+        assertThat(tickets.cancelCount(id, draft.id).status).isEqualTo("CANCELLED");
+        assertThat(db.findById(draft.id, Ticket.class, TicketService.COUNTS).status).isEqualTo("CANCELLED");
+        assertThat(tickets.list(id, TicketService.COUNTS)).extracting(t -> t.id)
+                .contains(other.id, pending.id, confirmed.id).doesNotContain(draft.id);
+        fails("COUNT_CLOSED", 400, () -> tickets.cancelCount(id, draft.id));
+        fails("COUNT_CLOSED", 400, () -> tickets.count(id, draft.id, input(10, 0)));
+        fails("COUNT_CLOSED", 400, () -> tickets.submit(id, draft.id, false));
+        assertThat(db.findAll(Movement.class)).hasSize(before);
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("100");
+        when(tenant.requireBranchForUser(user, id)).thenThrow(ApiException.forbidden("Denied"));
+        fails("BRANCH_NOT_FOUND", 404, () -> tickets.cancelCount(id, other.id));
+    }
+
     private Ticket count(String id, int quantity) {
         String ref = tickets.start(id).id;
         Ticket count = input(quantity, 0);

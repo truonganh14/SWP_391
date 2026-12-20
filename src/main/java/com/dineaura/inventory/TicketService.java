@@ -34,6 +34,7 @@ class TicketService {
         if (TRANSFERS.equals(collection)) {
             filter.orOperator(where("branchId").is(branch), where("toBranchId").is(branch));
         } else filter.and("branchId").is(branch);
+        if (COUNTS.equals(collection)) filter.and("status").ne("CANCELLED");
         return db.find(query(filter), Ticket.class, collection);
     }
 
@@ -140,6 +141,14 @@ class TicketService {
             check(line.quantity != null, "INVALID_FIELDS");
         }
         return db.save(ticket, COUNTS);
+    }
+
+    public Ticket cancelCount(String id, String ref) {
+        Ticket ticket = find(id, ref, COUNTS, "DRAFT", "COUNT_CLOSED");
+        ticket.status = "CANCELLED";
+        db.save(ticket, COUNTS);
+        ledger.auditCountCancellation(ticket);
+        return ticket;
     }
 
     public Ticket submit(String id, String ref, boolean approve) {
