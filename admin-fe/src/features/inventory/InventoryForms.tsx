@@ -154,6 +154,39 @@ export function IngredientPager({ range, onChange, label = "nguyên liệu" }: {
   </div>;
 }
 
+const unitGroups = [
+  { mg: 0.001, g: 1, kg: 1000, "tấn": 1000000 },
+  { ml: 1, cl: 10, dl: 100, l: 1000 },
+  { mm: 1, cm: 10, m: 1000 },
+] as Record<string, number>[];
+
+function ConvertUnit({ vm, item }: { vm: Inventory; item: import("./inventory").Ingredient }) {
+  const [unit, setUnit] = useState("");
+  const from = item.baseUnit.trim().toLowerCase();
+  const group = unitGroups.find(g => Object.prototype.hasOwnProperty.call(g, from));
+  if (!group) return <p>Không tự đổi đơn vị đóng gói. Chỉ quy đổi khối lượng, thể tích hoặc chiều dài cùng nhóm.</p>;
+  const ratio = group[from] / group[unit];
+  const stock = vm.data!.stocks.rows.find(row => row.ingredientId === item.id);
+  return <form className="inv-convert" onSubmit={event => {
+    event.preventDefault();
+    if (!unit || !window.confirm("Đổi " + item.name + " từ " + item.baseUnit + " sang " + unit +
+      " tại tất cả chi nhánh? Tồn, giá vốn, định lượng, hệ số mua và ngưỡng sẽ đổi cùng nhau. Các sửa đổi khác chưa lưu sẽ bị bỏ qua.")) return;
+    void vm.run("/ingredients/" + item.id + "/convert-unit", "POST", { fromUnit: item.baseUnit, toUnit: unit });
+  }}>
+    <label>Đổi đơn vị gốc · {item.baseUnit}
+      <select required value={unit} onChange={e => setUnit(e.target.value)}>
+        <option value="">Chọn đơn vị mới</option>
+        {Object.keys(group).filter(x => x !== from).map(x => <option key={x}>{x}</option>)}
+      </select>
+    </label>
+    {unit && <p>Kho đang xem · {number(stock?.quantity ?? 0)} {item.baseUnit} → {number((stock?.quantity ?? 0) * ratio)} {unit}
+      {" · Giá vốn dự kiến "}{number((stock?.avgCost ?? 0) / ratio)} đ/{unit}
+      {" · Tối thiểu "}{number(item.minStock * ratio)} {unit}</p>}
+    <button disabled={!unit} type="submit">Đổi đơn vị</button>
+    <small>Dùng dữ liệu đã lưu trên toàn nhà hàng. Cần đóng phiếu liên quan và quy đổi chính xác.</small>
+  </form>;
+}
+
 export function Catalog({ vm }: { vm: Inventory }) {
   const { tab, data, draft, items, owner, run, setDraft, submit } = vm;
   const ingredients = tab === "ingredients";
@@ -179,6 +212,7 @@ export function Catalog({ vm }: { vm: Inventory }) {
       <button className="primary">{current ? "Lưu thay đổi" : "Thêm mới"}</button>
       {current && <button type="button" onClick={() => setDraft(blank())}>Bỏ sửa</button>}
     </form>}
+    {owner && ingredients && item && !vm.batch && <ConvertUnit key={item.id} vm={vm} item={item} />}
     <table><thead><tr><th>Tên</th><th>{ingredients ? "Quy đổi" : "Điện thoại"}</th>
       <th>{ingredients ? "Tồn tối thiểu" : "Địa chỉ"}</th><th /></tr></thead>
       <tbody>{visible.map(row => <tr key={row.id}><td>{row.name}</td>
@@ -212,6 +246,12 @@ function LineEditor({ vm }: { vm: Inventory }) {
   const receiving = tab === "transfers" && !!draft.id;
   const original = receiving ? data?.tickets.find(ticket => ticket.id === draft.id) : undefined;
   const sending = tab === "transfers" && !receiving;
+  const active = count && data?.tickets.find(t => t.status === "DRAFT" || t.status === "PENDING_APPROVAL");
+  if (count && !draft.id && active) return <div className="note">
+    {active.status === "DRAFT"
+      ? <button type="button" onClick={() => setDraft(active)}>Tiếp tục kiểm kê đang mở</button>
+      : <p>Phiếu đang chờ chủ nhà hàng duyệt. Xem danh sách bên dưới.</p>}
+  </div>;
   if (count && !draft.id) return <button className="primary" onClick={() => vm.run(vm.root)}>Bắt đầu kiểm kê</button>;
   if (tab === "recipes" && (!draft.id || !vm.owner)) return null;
   // Keep every field mounted for native validation, then reveal the first invalid line.
@@ -232,6 +272,8 @@ function LineEditor({ vm }: { vm: Inventory }) {
   }
   return <form onSubmit={submit} onInvalidCapture={showInvalid}>
     <ExcelTools vm={vm} />
+    {receipt && draft.id && draft.lines.some(line => !line.purchaseFactor) &&
+      <p role="status">Nháp thiếu hệ số đã lưu. Kiểm tra đơn vị và số lượng trước khi lưu lại theo hệ số hiện tại.</p>}
     {receipt && <label>Nhà cung cấp<InventoryPicker label="Nhà cung cấp" name="supplierId"
       value={draft.supplierId} options={data!.suppliers} /></label>}
     {sending && <label>Nơi nhận<InventoryPicker label="Chi nhánh nhận" name="toBranchId"
@@ -243,7 +285,7 @@ function LineEditor({ vm }: { vm: Inventory }) {
     {(count || tab === "wastes") && <label>Lý do<input required name="reason" defaultValue={draft.reason} /></label>}
     {receiving && <p>Kiểm tra số lượng thực nhận trước khi xác nhận phiếu.</p>}
     {!vm.batch && draft.lines.map((line, i) => {
-      const item = sending && items.find(a => a.id === line.ingredientId);
+      const item = (sending || tab === "wastes") && items.find(a => a.id === line.ingredientId);
       const available = item ? data!.stocks.rows.find(s => s.ingredientId === item.id)?.quantity ?? 0 : undefined;
       const sent = original?.lines.find(sentLine => sentLine.ingredientId === line.ingredientId)?.quantity;
       const needsCount = count && (line.bookQty == null || line.bookQty < 0);
@@ -257,6 +299,10 @@ function LineEditor({ vm }: { vm: Inventory }) {
       <label>{count ? "Thực đếm · sổ " + number(line.bookQty) : receiving ? "Thực nhận" : sending ? "Số lượng chuyển" : "Số lượng"}
         {sent != null && <strong>Đã gửi: {number(sent)}</strong>}
         {sent != null && (line.quantity ?? 0) > sent && <small role="alert">Thực nhận vượt số đã gửi.</small>}
+        {receipt && line.ingredientId && <strong>Hệ số theo phiếu: {number(draft.id
+          ? data!.tickets.find(t => t.id === draft.id)?.lines.find(l => l.ingredientId === line.ingredientId)?.purchaseFactor
+            ?? items.find(a => a.id === line.ingredientId)?.purchaseFactor
+          : items.find(a => a.id === line.ingredientId)?.purchaseFactor)}</strong>}
         {item && <strong>Hiện có: {number(available)} {item.baseUnit}</strong>}
         {needsCount && <small className="warn">Cần nhập số đếm thực tế</small>}
         <input {...nonNegative} type="number" required={!count || needsCount}
@@ -265,7 +311,7 @@ function LineEditor({ vm }: { vm: Inventory }) {
           step=".001" value={line.quantity ?? ""}
           onChange={e => edit(i, { quantity: e.target.value === "" ? undefined : +e.target.value })} /></label>
       {available != null && (available <= 0 || (line.quantity ?? 0) > available) &&
-        <small role="alert" className="warn">{available <= 0 ? "Không còn hàng để chuyển." : "Số lượng chuyển vượt tồn kho."}</small>}
+        <small role="alert" className="warn">{available <= 0 ? "Không còn hàng trong kho." : sending ? "Số lượng chuyển vượt tồn kho." : "Số lượng hủy vượt tồn kho."}</small>}
       {(opening || receipt) && <label>Đơn giá (₫)<input {...nonNegative} type="number" min="0" required value={line.unitPrice ?? ""}
         onChange={e => edit(i, { unitPrice: e.target.value === "" ? undefined : +e.target.value })} /></label>}
       {receipt && <label>Hạn dùng<input type="date" value={line.expiryDate ?? ""}
@@ -291,7 +337,7 @@ function TicketLines({ vm, t }: { vm: Inventory; t: Ticket }) {
   const [page, setPage] = useState(1);
   const range = ingredientPage(t.lines.length, page);
   return <>
-      {t.lines.slice(range.start, range.end).map(line => <div key={line.ingredientId}>{ticketName(data!, line.ingredientId, tab === "receipts")} × {number(line.quantity)}
+      {t.lines.slice(range.start, range.end).map(line => <div key={line.ingredientId}>{ticketName(data!, line.ingredientId, tab === "receipts", line.unit)} × {number(line.quantity)}
         {line.receivedQty != null && t.status === "CANCELLED" && " · hoàn " + number(line.receivedQty)}
         {line.receivedQty != null && t.status !== "CANCELLED" && " · nhận " + number(line.receivedQty)}
         {tab === "receipts" && " · " + number(line.unitPrice) + " ₫ " + (line.expiryDate || "")}</div>)}
@@ -322,11 +368,13 @@ export function Tickets({ vm }: { vm: Inventory }) {
       {t.toBranchId && <p>{locations.find(l => l.id === t.branchId)?.name ?? t.branchId} → {locations.find(l => l.id === t.toBranchId)?.name ?? t.toBranchId}</p>}
       {t.supplierId && <p>{data!.suppliers.find(s => s.id === t.supplierId)?.name ?? "Nhà cung cấp không còn trong danh mục · " + t.supplierId}</p>}
       <p>{t.reason}</p>
+      {tab === "receipts" && t.status === "DRAFT" && t.lines.some(l => !l.purchaseFactor) &&
+        <p>Nháp cũ chưa có hệ số. Bấm Sửa để kiểm tra và lưu lại.</p>}
       <TicketLines vm={vm} t={t} />
     </div>
     <div>{t.status === "DRAFT" && <>
       <button onClick={() => setDraft(t)}>{tab === "counts" ? "Nhập số đếm" : "Sửa"}</button>
-      {tab === "receipts" && <><button onClick={() => run(root + "/" + t.id + "/confirm")}>Xác nhận</button>
+      {tab === "receipts" && <><button disabled={t.lines.some(l => !l.purchaseFactor)} onClick={() => run(root + "/" + t.id + "/confirm")}>Xác nhận</button>
         <button onClick={() => run(root + "/" + t.id + "/cancel")}>Hủy phiếu</button></>}
       {tab === "counts" && <CancelCount vm={vm} id={t.id} />}
       {tab === "counts" && t.reason && <button onClick={() => run(root + "/" + t.id + "/submit")}>Gửi kiểm kê</button>}

@@ -92,7 +92,7 @@ async function tickets(ctx: Context, id: string, seen: Set<string>): Promise<Tab
     if (seen.has(t.id)) continue;
     seen.add(t.id);
     for (const l of t.lines) {
-      const name = ticketName(ctx.data, l.ingredientId, ctx.tab === "receipts");
+      const name = ticketName(ctx.data, l.ingredientId, ctx.tab === "receipts", l.unit);
       const row: Cell[] = [t.id, date(t.startedAt), statuses[t.status] ?? t.status, name];
       if (ctx.tab === "receipts") row.push(ctx.data.suppliers.find(s => s.id === t.supplierId)?.name ?? t.supplierId,
         l.quantity, l.unitPrice, l.expiryDate);

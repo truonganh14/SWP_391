@@ -39,6 +39,7 @@ public class InventoryService {
 
     @Transactional
     public void consumeFor(Branch branch, OrderItem item) {
+        StockWriteGuard.lock(branch.getRestaurantId());
         Map<String, BigDecimal> plan = item.getStockPlan();
         if (plan == null) plan = plan(branch.getRestaurantId(), item.getMenuItemId());
         if (db.exists(query(where("type").is("CONSUME").and("refId").is(item.getId())
@@ -60,6 +61,16 @@ public class InventoryService {
             if (count.compareTo(BigDecimal.valueOf(portions)) < 0) portions = count.intValue();
         }
         return portions;
+    }
+
+    @TransactionalEventListener
+    public void recipeChanged(RecipeChanged change) {
+        Recipe recipe = change.recipe();
+        var scope = where("restaurantId").is(recipe.restaurantId).and("isActive").is(true).and("isDeleted").ne(true);
+        for (Branch branch : db.find(query(scope), Branch.class)) {
+            boolean empty = !recipe.lines.isEmpty() && servings(branch, recipe) == 0;
+            menu.updateInventoryStatus(branch.getId(), recipe.menuItemId, empty);
+        }
     }
 
     @TransactionalEventListener

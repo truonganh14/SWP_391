@@ -102,7 +102,9 @@ class StockReports {
         var filter = where("restaurantId").is(own).and("branchId").is(branch)
                 .and("createdAt").gte(start(from)).lt(start(to.plusDays(1)));
         if (ingredient != null) filter.and("ingredientId").is(ingredient);
-        return db.find(query(filter).with(Sort.by("createdAt")), Movement.class);
+        List<Movement> rows = db.find(query(filter).with(Sort.by("createdAt")), Movement.class);
+        StockUnits.normalizeHistory(db, own, rows);
+        return rows;
     }
 
     Map<String, Map<String, BigDecimal>> report(String id, LocalDate from, LocalDate to) {

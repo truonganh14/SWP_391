@@ -71,8 +71,9 @@ class StockLedger {
         Movement entry = movement(stock, type, ref, delta, reason);
         if ("IMPORT".equals(type)) {
             entry.unitCost = BigDecimal.valueOf(line.unitPrice)
-                    .divide(item.purchaseFactor, 0, java.math.RoundingMode.HALF_UP).longValueExact();
+                    .divide(line.purchaseFactor, 0, java.math.RoundingMode.HALF_UP).longValueExact();
         }
+        entry.unit = item.baseUnit;
         db.insert(entry);
         boolean low = stock.quantity.compareTo(item.minStock) < 0;
         boolean notify = low && !stock.lowStockNotified;

@@ -43,6 +43,14 @@ public class InventoryController {
         return ApiResponse.ok(catalog.saveIngredient(id, input));
     }
 
+    record UnitChange(String fromUnit, String toUnit) {}
+
+    @PostMapping("/ingredients/{id}/convert-unit")
+    @PreAuthorize(OWNER)
+    public Object convertUnit(@PathVariable String id, @RequestBody UnitChange input) {
+        return ApiResponse.ok(catalog.convertUnit(id, input.fromUnit(), input.toUnit()));
+    }
+
     @DeleteMapping("/ingredients/{id}")
     @PreAuthorize(OWNER)
     public Object removeIngredient(@PathVariable String id) {

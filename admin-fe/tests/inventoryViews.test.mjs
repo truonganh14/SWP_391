@@ -379,3 +379,16 @@ test("staff can see low stock but not purchase costs or receipt controls", () =>
   assert.match(html, /Tồn thấp/);
   assert.doesNotMatch(html, /Giá vốn|Nhập hàng|Hủy hàng/);
 });
+
+test("only owner can convert an existing ingredient", () => {
+  const draft = { id: "a", lines: [] };
+  assert.match(render("ingredients", "OWNER", { draft }), /Đổi đơn vị/);
+  assert.doesNotMatch(render("ingredients", "MANAGER", { draft }), /Đổi đơn vị/);
+});
+
+test("waste caps quantity at available stock", () => {
+  const draft = { lines: [{ ingredientId: "a", quantity: 6 }] };
+  const html = render("wastes", "MANAGER", { draft });
+  assert.match(html, /max="5"/);
+  assert.match(html, /Hiện có: 5 g/);
+});

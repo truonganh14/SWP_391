@@ -11,11 +11,11 @@ export function inventoryNames(items: Ingredient[], archived: ArchivedIngredient
   return names;
 }
 
-export function ticketName(data: Data, id: string, purchase: boolean) {
+export function ticketName(data: Data, id: string, purchase: boolean, savedUnit?: string) {
   const active = data.items.find(item => item.id === id);
   const item = active ?? data.archived?.find(entry => entry.id === id);
   if (!item) return "Nguyên liệu không còn trong danh mục · " + id;
-  const unit = purchase ? item.purchaseUnit : item.baseUnit;
+  const unit = savedUnit || (purchase ? item.purchaseUnit : item.baseUnit);
   return item.name + " (" + unit + ")" + (active ? "" : " · Đã xóa");
 }
 
@@ -23,7 +23,7 @@ export interface Supplier { id: string; name: string; phone: string; address: st
 export interface Location { id: string; name: string; accessible: boolean }
 export interface Line {
   ingredientId: string; quantity?: number; unitPrice?: number; expiryDate?: string;
-  bookQty?: number; receivedQty?: number;
+  bookQty?: number; receivedQty?: number; purchaseFactor?: number; unit?: string;
 }
 export interface Ticket {
   id: string; status: string; branchId: string; supplierId?: string; toBranchId?: string;
@@ -105,7 +105,11 @@ export function inventoryParams(params: URLSearchParams, tab: Tab, branch: strin
 export async function request<T>(token: string, path: string, method = "GET", body?: unknown): Promise<T> {
   const response = await authenticatedRequest("/api" + path, token, { method, body: JSON.stringify(body) });
   const json = await response.json();
-  if (!response.ok) throw new Error(json.message || "Không thể cập nhật kho.");
+  if (!response.ok) {
+    const error = new Error(json.message || "Không thể cập nhật kho.");
+    error.name = json.errorCode || "Error";
+    throw error;
+  }
   return json.data;
 }
 

@@ -175,10 +175,12 @@ export function parseRows(rows: unknown[][], sheet: Sheet, data: Data, draft: Dr
       }
       else {
         const item = byName.get(name);
-        const line = parseLine(sheet, row, item);
-        if (sheet === "transfers" && item) {
+        const saved = sheet === "receipts" && draft.id && draft.lines.find(l => l.ingredientId === item?.id);
+        const line = parseLine(sheet, row, saved && saved.purchaseFactor && item
+          ? { ...item, purchaseFactor: saved.purchaseFactor } : item);
+        if ((sheet === "transfers" || sheet === "wastes") && item) {
           const available = data.stocks.rows.find(stock => stock.ingredientId === item.id)?.quantity ?? 0;
-          if (available <= 0) throw new Error(item.name + ": không còn hàng để chuyển.");
+          if (available <= 0) throw new Error(item.name + (sheet === "wastes" ? ": không còn hàng để hủy." : ": không còn hàng để chuyển."));
           if (line.quantity != null && line.quantity > available) {
             throw new Error(item.name + ": chỉ còn " + available + " " + item.baseUnit + " trong kho.");
           }

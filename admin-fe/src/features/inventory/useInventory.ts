@@ -195,7 +195,8 @@ export function useInventory(session: AdminSession) {
     if (tab === "receipts" && !batch) {
       for (const line of current.lines) {
         const item = data?.items.find(row => row.id === line.ingredientId);
-        if (item && line.quantity != null && !validConversion(line.quantity, item.purchaseFactor)) {
+        const snapshot = data?.tickets.find(t => t.id === current.id)?.lines.find(l => l.ingredientId === line.ingredientId);
+        if (item && line.quantity != null && !validConversion(line.quantity, snapshot?.purchaseFactor ?? item.purchaseFactor)) {
           setNotice("");
           setError(item.name + ": sau quy đổi phải có tối đa 3 chữ số thập phân.");
           return;
@@ -332,6 +333,7 @@ export function useInventory(session: AdminSession) {
       setDraft({ ...ticket, lines, reason: "Kiểm kê từ màn hình tồn kho" });
       setNotice("Nhập số thực tế ở dòng đầu. Các dòng khác điền theo tồn sổ nếu không âm. Kiểm tra trước khi lưu và gửi kiểm kê.");
     } catch (e) {
+      if (e instanceof Error && e.name === "COUNT_ALREADY_OPEN") navigate("counts");
       setError(message(e));
     } finally {
       setBusy(false);

@@ -201,6 +201,15 @@ Quy ước triển khai theo [ADR-006](../../rfcs/ADR-006-inventory.md)
 
 - **BR5-31 [U]:** Bảng tồn kho và Excel hiển thị Âm kho khi tồn âm, Hết hàng khi tồn bằng 0 kể cả khi mức tối thiểu bằng 0, Tồn thấp khi tồn dương dưới mức tối thiểu, Đủ hàng khi tồn dương đạt hoặc vượt mức tối thiểu. Cho lọc riêng từng trạng thái hoặc xem tất cả. Số đếm cảnh báo bao gồm cả ba trạng thái thiếu hàng. Giữ nguyên thông báo BR5-16.
 
+### Rà soát trước bảo vệ 20/12
+
+- **BR5-32** Chặn cả phiếu hủy nếu có lượng vượt tồn, trả INVALID_FIELDS. Không thay đổi quy tắc tiêu hao khi nấu.
+- **BR5-33** Ngoại trừ quy trình BR5-37, không đổi đơn vị gốc khi có sổ, phiếu hoặc công thức liên quan. Phiếu nhập lưu purchaseFactor theo từng dòng từ server lúc lập, bảo toàn khi sửa dòng cũ và khi xác nhận. Phiếu cũ thiếu hệ số phải được kiểm tra và lưu lại trước khi xác nhận.
+- **BR5-34** Mỗi chi nhánh chỉ có một kiểm kê DRAFT hoặc PENDING_APPROVAL. Mở trùng báo COUNT_ALREADY_OPEN và chỉ dẫn tới phiếu hiện có. Giữ BR5-20, so với 5% trị tuyệt đối của tổng giá trị sổ có dấu. Đúng 5% không vượt ngưỡng. Ngoài ra cần duyệt khi có dòng lệch giá vốn 0.
+- **BR5-35** Bảo vệ tên nguyên liệu đang dùng bằng unique index từng nhà hàng. Với nhà cung cấp chặn cùng tên chuẩn hóa và cùng điện thoại chuẩn hóa (kể cả hai cùng trống), cho phép khác điện thoại. Đối chiếu cả dữ liệu cũ. Không tự sửa dữ liệu cũ hay tạo index trên Atlas trong đợt này.
+- **BR5-36** Sau thay đổi hoặc gỡ công thức, tính lại hết món theo từng chi nhánh đang hoạt động có gán món qua WF3. Giữ trạng thái thủ công. Không sửa định lượng đã chụp cho đơn cũ.
+- **BR5-37** Owner xác nhận quy đổi đơn vị gốc riêng qua POST /api/ingredients/{id}/convert-unit với fromUnit và toUnit. Chỉ đổi cùng nhóm khối lượng (mg, g, kg, tấn), thể tích (ml, cl, dl, l), chiều dài (mm, cm, m). Quy đổi đồng bộ mọi chi nhánh, ngưỡng, hệ số, giá vốn và định lượng. Giữ chứng từ cũ theo đơn vị lịch sử, chuẩn hóa dữ liệu đọc cho báo cáo. Chặn khi có phiếu liên quan đang mở, bếp chờ ghi kho, hoặc sai độ chính xác (INVALID_FIELDS). Không tự suy đoán quy cách đóng gói.
+
 ## 6. Yêu cầu phi chức năng
 
 - Trừ kho khi nấu không làm chậm thao tác bếp quá 200 ms (p95).
@@ -228,6 +237,11 @@ Quy ước triển khai theo [ADR-006](../../rfcs/ADR-006-inventory.md)
 
 - **AC5-13** (BR5-31): Với mức tối thiểu 500, các mức tồn -1, 0, 1, 500 lần lượt hiển thị Âm kho, Hết hàng, Tồn thấp, Đủ hàng. Lọc từng trạng thái chỉ còn đúng một dòng, số cảnh báo bằng 3 và Excel khớp màn hình. Tồn 0 với mức tối thiểu 0 vẫn hiện Hết hàng và thuộc nhóm cảnh báo.
 
+- **AC5-14** (BR5-32,33): Hủy 11 khi còn 10 không ghi gì, hủy đúng 10 được. Chặn sửa trực tiếp g thành kg sau phát sinh. Nháp 2 thùng hệ số 12 vẫn cộng 24 nếu danh mục đổi thành 24.
+- **AC5-15** (BR5-34): Hai người cùng mở chỉ có một phiếu hoạt động, hủy hoặc xác nhận mới mở tiếp. Sổ +100 và −90 cùng giá 1 có ngưỡng 0,5. Lệch dòng giá 0 cần Owner duyệt.
+- **AC5-16** (BR5-35,36): Tạo đồng thời cùng tên nguyên liệu chỉ thành công một lần khi đã áp dụng index. Kiểm tra nhà cung cấp trùng, sửa chính mình và tách nhà hàng. Với tồn 100, thay định lượng 50 thành 150 làm hết món, giảm lại tự mở nếu hết do kho.
+- **AC5-17** (BR5-37): 5.000 g giá 120 đ/g thành 5 kg giá 120.000 đ/kg. 750 ml thành 0,75 l. Không đổi kg thành l hoặc hộp thành cái. Không thay đổi dữ liệu nếu một dòng không thể quy đổi chính xác.
+
 ## 8. Truy vết
 
 Test backend ở `src/test/java/com/dineaura/inventory/InventoryIntegrationTest.java` (bảng dưới chỉ ghi tên test) và `order/CookingServiceTest`. Test giao diện và quyền thao tác ở `admin-fe/tests/inventory.test.mjs`, `inventoryViews.test.mjs`. Xem [kịch bản nghiệm thu](../../../docs/WF6-kho.md).
@@ -252,6 +266,15 @@ Test backend ở `src/test/java/com/dineaura/inventory/InventoryIntegrationTest.
 | BR5-29 | `archivedNamesAreScopedAndExcludedFromActiveCatalog`, `inventoryViews.test.mjs` (AC5-11) |
 | BR5-30 | `inventoryViews.test.mjs`, kiểm tra gợi ý và lưu phiếu trên trình duyệt (AC5-12) |
 | BR5-31 | `inventoryViews.test.mjs` (AC5-13) |
+| BR5-32, BR5-33 | InventoryIntegrationTest (AC5-14) |
+| BR5-34 | InventoryIntegrationTest (AC5-15) |
+| BR5-35, BR5-36 | InventoryIntegrationTest (AC5-16) |
+| BR5-37 | InventoryIntegrationTest (AC5-17) |
+
+### Vận hành quy đổi và chống trùng
+POST /api/ingredients/{id}/convert-unit nhận fromUnit và toUnit, trả nguyên liệu đã đổi. Owner xác nhận riêng. Số lượng và hệ số tối đa 3 chữ số thập phân, đơn giá nguyên đồng. Ingredient.originalUnit giúp đọc lịch sử trước khi có Movement.unit và Line.unit. Line.purchaseFactor giữ hệ số mua đã chốt. Supplier.supplierKey dùng để nhận diện trùng.
+Khóa trong tiến trình chỉ bảo vệ một instance. Trước khi bật dineaura.inventory.create-indexes=true cần rà bản ghi cũ, bổ sung khóa còn thiếu và xử lý trùng có phê duyệt. Không tự di trú dữ liệu cũ.
+
 
 ### Kiểm thử nhập Excel trên admin-fe
 
