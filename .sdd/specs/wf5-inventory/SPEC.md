@@ -2,6 +2,7 @@
 
 | Mục | Nội dung |
 |---|---|
+| Phiên bản | **0.3.2** |
 | Phiên bản | **0.4.0** |
 | Trạng thái | **DRAFT**. **Đã có code trên `main`** (backend `inventory/`, admin-fe `features/inventory/`); chờ nghiệm thu mục 7 và chữ ký mục 9 để chuyển APPROVED. Nhánh `feature/wf6` và tài liệu Word gọi phần này là WF6. |
 | Căn cứ | Đối chiếu API, mã lỗi, trạng thái phiếu với code `main` `8ecd22e` (2026-12-18), cộng các thay đổi ghi ở CHANGELOG cùng ngày |
@@ -137,7 +138,7 @@ Quy ước triển khai theo [ADR-006](../../rfcs/ADR-006-inventory.md)
 - **BR5-1 [U]:** THE mọi dữ liệu kho SHALL thuộc đúng nhà hàng và chi nhánh của người dùng; truy cập sai tenant trả 404 như các WF khác.
 - **BR5-2 [X]:** IF tên nguyên liệu trùng trong cùng nhà hàng, hoặc `purchaseFactor` ≤ 0, hoặc `minStock` < 0, THEN THE hệ thống SHALL từ chối với `400`.
 - **BR5-3 [X]:** IF định lượng có nguyên liệu không thuộc nhà hàng, trùng nguyên liệu, hoặc `quantity` ≤ 0, THEN THE hệ thống SHALL trả `RECIPE_INVALID`.
-- **BR5-4 [X]:** IF xoá nguyên liệu còn tồn khác 0 ở bất kỳ chi nhánh nào hoặc đang nằm trong định lượng món, THEN THE hệ thống SHALL trả `INGREDIENT_IN_USE`.
+- **BR5-4 [X]:** IF xoá nguyên liệu còn tồn khác 0 ở bất kỳ chi nhánh nào hoặc đang nằm trong định lượng của món **chưa xoá** (kể cả món đang ẩn), THEN THE hệ thống SHALL trả `INGREDIENT_IN_USE`. Định lượng của món đã xoá không chặn; khi xoá nguyên liệu, hệ thống gỡ nó khỏi các định lượng đó để món đã xoá còn chờ bếp vẫn trừ được các nguyên liệu khác.
 - **BR5-5 [X]:** IF nhập tồn đầu kỳ cho nguyên liệu đã có dòng sổ kho ở chi nhánh, THEN THE hệ thống SHALL trả `OPENING_ALREADY_SET`.
 
 ### 5.2 Nhập hàng
@@ -229,6 +230,7 @@ Quy ước triển khai theo [ADR-006](../../rfcs/ADR-006-inventory.md)
 - **AC5-6** (BR5-20): **Given** tồn sổ trị giá 10.000.000đ, **When** gửi kiểm kê lệch 800.000đ, **Then** nhận `STOCK_COUNT_NEEDS_APPROVAL`, tồn chưa đổi cho tới khi OWNER duyệt.
 - **AC5-7** (BR5-25): **Given** món giá 65.000đ, giá vốn nguyên liệu 24.000đ, **When** xem báo cáo giá vốn, **Then** lãi gộp 41.000đ.
 - **AC5-8** (BR5-1): **Given** hai OWNER của hai nhà hàng, **When** OWNER A đọc tồn chi nhánh của B, **Then** nhận 404.
+- **AC5-9** (BR5-4): **Given** hành lá tồn 0, chỉ còn trong định lượng của món đã xoá, **When** OWNER xoá hành lá, **Then** xoá được; **Given** món đó chỉ bị ẩn, **Then** nhận `INGREDIENT_IN_USE`.
 - **AC5-10** (BR5-27): **Given** thịt bò đủ nấu 20 phần Phở bò, bàn 1 đã đặt 15 phần chưa duyệt, **When** bàn 2 đặt 6 phần, **Then** nhận `MENU_ITEM_INSUFFICIENT_STOCK` "còn 5 phần"; đặt 5 phần thì được, sau đó menu hiện Phở bò "Hết món".
 - **AC5-11** (BR5-28, BR5-29): **Given** thịt bò còn 160 g, Phở bò 80 g/phần, **When** duyệt đơn 2 phần, **Then** tồn về 0; **When** khách huỷ 1 phần trước khi nấu, **Then** tồn lên 80 g; **When** tồn bị ghi hao hụt về 0 rồi duyệt đơn 1 phần khác, **Then** bị từ chối và món vẫn `pending`.
 
@@ -256,10 +258,10 @@ Test backend ở `src/test/java/com/dineaura/inventory/InventoryIntegrationTest.
 | INV5-1 | `openingImportAndCookingReconcile`, `rollbackRemovesBothBalanceAndLedger` |
 | INV5-2, BR5-10 | `openingImportAndCookingReconcile` (trừ kho hai lần cho cùng một món) |
 | BR5-1 | `hidesOtherRestaurants` |
-| BR5-2 → BR5-5 | `setupRulesReturnTheDocumentedErrorCodes`, `rejectsInvalidOrDuplicateData` |
+| BR5-2 → BR5-5 | `setupRulesReturnTheDocumentedErrorCodes`, `rejectsInvalidOrDuplicateData`, `deletedDishDoesNotLockItsIngredients` (AC5-9) |
 | BR5-6 | `openingImportAndCookingReconcile` |
 | BR5-7, BR5-8 | `receiptIsFrozenOnceConfirmedAndRejectsBadLines` |
-| BR5-9, BR5-13, BR5-14 | `ownerCanRecordOpeningAndReadStockThroughHttp` (gồm AC5-4); thử lại khi lỗi: `CookingServiceTest#kitchenStatusSurvivesStockFailureAndRetryUsesOriginalRecipe` |
+| BR5-9, BR5-13, BR5-14 | `ownerCanRecordOpeningAndReadStockThroughHttp` (gồm AC5-4), `deletedDishDoesNotStopSoldOutUpdatesOfOthers`; thử lại khi lỗi: `CookingServiceTest#kitchenStatusSurvivesStockFailureAndRetryUsesOriginalRecipe` |
 | BR5-11, BR5-12, BR5-15 | `cookingAllowsNegativeStockSkipsDishesWithoutRecipeAndUsesTheNewRecipeOnlyLater` (nhãn "chưa định lượng" và cảnh báo trên màn hình ✋) |
 | BR5-16, BR5-17, BR5-23 | `lowStockAlertsOncePerDropAndEveryWriteIsAudited` (AC5-5) |
 | BR5-18 | **CHƯA CÓ TEST** (T513) |

@@ -22,7 +22,7 @@ Dấu `[x]`: code và test tự động đã có trong repo. Mã task không dù
 
 - [ ] T501 Duyệt phạm vi và hợp đồng với WF3, WF4; ký SPEC mục 9
 - [ ] T509 Chốt mã HTTP cho lỗi xung đột trạng thái (SPEC mục 5.6); đổi thì sửa cả admin-fe
-- [ ] Chạy tay AC5-1 → AC5-8 để nghiệm thu T502 → T508 ✋
+- [ ] Chạy tay AC5-1 → AC5-9 để nghiệm thu T502 → T508 ✋
 
 ## Phase 4: Convergence
 

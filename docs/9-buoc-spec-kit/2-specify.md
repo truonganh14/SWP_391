@@ -451,7 +451,7 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf4-ordering/SPEC.md)
 - **BR5-1 [U]:** THE mọi dữ liệu kho SHALL thuộc đúng nhà hàng và chi nhánh của người dùng; truy cập sai tenant trả 404 như các WF khác.
 - **BR5-2 [X]:** IF tên nguyên liệu trùng trong cùng nhà hàng, hoặc `purchaseFactor` ≤ 0, hoặc `minStock` < 0, THEN THE hệ thống SHALL từ chối với `400`.
 - **BR5-3 [X]:** IF định lượng có nguyên liệu không thuộc nhà hàng, trùng nguyên liệu, hoặc `quantity` ≤ 0, THEN THE hệ thống SHALL trả `RECIPE_INVALID`.
-- **BR5-4 [X]:** IF xoá nguyên liệu còn tồn khác 0 ở bất kỳ chi nhánh nào hoặc đang nằm trong định lượng món, THEN THE hệ thống SHALL trả `INGREDIENT_IN_USE`.
+- **BR5-4 [X]:** IF xoá nguyên liệu còn tồn khác 0 ở bất kỳ chi nhánh nào hoặc đang nằm trong định lượng của món **chưa xoá** (kể cả món đang ẩn), THEN THE hệ thống SHALL trả `INGREDIENT_IN_USE`. Định lượng của món đã xoá không chặn; khi xoá nguyên liệu, hệ thống gỡ nó khỏi các định lượng đó để món đã xoá còn chờ bếp vẫn trừ được các nguyên liệu khác.
 - **BR5-5 [X]:** IF nhập tồn đầu kỳ cho nguyên liệu đã có dòng sổ kho ở chi nhánh, THEN THE hệ thống SHALL trả `OPENING_ALREADY_SET`.
 - **BR5-6 [E]:** WHEN phiếu nhập được xác nhận, THE hệ thống SHALL ghi một dòng `IMPORT` cho mỗi dòng phiếu, cộng tồn và cập nhật `avgCost` theo bình quân gia quyền, trong cùng một giao dịch.
 - **BR5-7 [X]:** IF sửa, xác nhận lại hoặc huỷ phiếu đã `CONFIRMED`, THEN THE hệ thống SHALL trả `RECEIPT_ALREADY_CONFIRMED`.
@@ -488,6 +488,7 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf4-ordering/SPEC.md)
 - **AC5-6** (BR5-20): **Given** tồn sổ trị giá 10.000.000đ, **When** gửi kiểm kê lệch 800.000đ, **Then** nhận `STOCK_COUNT_NEEDS_APPROVAL`, tồn chưa đổi cho tới khi OWNER duyệt.
 - **AC5-7** (BR5-25): **Given** món giá 65.000đ, giá vốn nguyên liệu 24.000đ, **When** xem báo cáo giá vốn, **Then** lãi gộp 41.000đ.
 - **AC5-8** (BR5-1): **Given** hai OWNER của hai nhà hàng, **When** OWNER A đọc tồn chi nhánh của B, **Then** nhận 404.
+- **AC5-9** (BR5-4): **Given** hành lá tồn 0, chỉ còn trong định lượng của món đã xoá, **When** OWNER xoá hành lá, **Then** xoá được; **Given** món đó chỉ bị ẩn, **Then** nhận `INGREDIENT_IN_USE`.
 
 </details>
 
