@@ -477,14 +477,14 @@ class InventoryIntegrationTest {
         String steak = new ObjectId().toHexString();
         recipe(pho, 5);
         recipe(steak, 10);
-        assertThat(service.portions(restaurant, branch.getId())).containsEntry(pho, 20).containsEntry(steak, 10);
+        assertThat(service.portionsLeft(restaurant, branch.getId())).containsEntry(pho, 20).containsEntry(steak, 10);
 
         openOrder(pho, 15, "pending");
         var paid = openOrder(pho, 50, "pending");
         paid.setIsPaid(true);
         db.save(paid);
         openOrder(pho, 50, "cancelled");
-        assertThat(service.portions(restaurant, branch.getId())).containsEntry(pho, 5).containsEntry(steak, 2);
+        assertThat(service.portionsLeft(restaurant, branch.getId())).containsEntry(pho, 5).containsEntry(steak, 2);
         var names = java.util.Map.of(pho, "Phở bò", steak, "Bít tết");
         assertThatThrownBy(() -> service.requireStock(restaurant, branch.getId(), java.util.Map.of(pho, 6), true, names))
                 .isInstanceOfSatisfying(ApiException.class, e -> {
@@ -516,11 +516,11 @@ class InventoryIntegrationTest {
         dish.setName("Phở bò");
         db.save(dish);
 
-        service.announce(restaurant, branch.getId(), List.of(dish.getId()));
+        service.notifyPortionsChanged(restaurant, branch.getId(), List.of(dish.getId()));
         verifyNoInteractions(realtime);
 
         recipe(dish.getId(), 80);
-        service.announce(restaurant, branch.getId(), List.of("no-recipe", dish.getId()));
+        service.notifyPortionsChanged(restaurant, branch.getId(), List.of("no-recipe", dish.getId()));
         verify(realtime).publishMenuStatusChange(eq(restaurant), eq(branch.getId()),
                 argThat(d -> dish.getId().equals(d.getId())), isNull(), isNull());
     }
@@ -538,8 +538,8 @@ class InventoryIntegrationTest {
         portion.setNameSnapshot("Phở bò");
         db.insert(portion);
 
-        service.settle(branch, portion);
-        service.settle(branch, portion);
+        service.syncStock(branch, portion);
+        service.syncStock(branch, portion);
         assertThat(ledger.balance(branch, item.id).quantity).isZero();
         assertThatThrownBy(() -> service.requireStock(restaurant, branch.getId(), java.util.Map.of(pho, 1), false,
                 java.util.Map.of())).isInstanceOf(ApiException.class);
@@ -548,12 +548,12 @@ class InventoryIntegrationTest {
         portion.setStockPlan(java.util.Map.of(item.id, BigDecimal.valueOf(80)));
         recipe(pho, 30);
         portion.setQuantity(1);
-        service.settle(branch, portion);
+        service.syncStock(branch, portion);
         assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("80");
         portion.setStatus("cancelled");
         db.save(portion);
-        service.settle(branch, portion);
-        service.settle(branch, portion);
+        service.syncStock(branch, portion);
+        service.syncStock(branch, portion);
         assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("160");
         assertThat(db.findAll(Movement.class).stream().filter(m -> portion.getId().equals(m.refId))
                 .map(m -> m.type).toList()).containsExactlyInAnyOrder("CONSUME", "RETURN", "RETURN");

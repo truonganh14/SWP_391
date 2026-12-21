@@ -7,9 +7,9 @@ import { useLocation, useNavigate } from "react-router-dom";
 import Header from "@/shared/Header";
 import { TABS, URL } from "@/shared/constants";
 import BillDialog from "@/features/payment/BillDialog";
-import { useHomeFeature } from "@/shared/useHomeFeature";
+import { useGuestApp } from "@/shared/useGuestApp";
 import { useOrderPayment } from "@/features/payment/useOrderPayment";
-import HomeShell from "@/shared/HomeShell";
+import GuestLayout from "@/shared/GuestLayout";
 import { canCheckoutOrders, canEditCustomerOrder, formatCurrency, getOrdersTotal } from "@/shared/utils";
 import CheckoutDialog from "@/features/payment/CheckoutDialog";
 import EditOrderDialog from "./EditOrderDialog";
@@ -19,7 +19,7 @@ export default function OrdersPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const { orders: { orders, ordersLoading, loadOrders }, guest, restaurant } = useHomeFeature();
+  const { orders: { orders, ordersLoading, loadOrders }, guest, restaurant } = useGuestApp();
   const payment = useOrderPayment();
   const [editingOrderId, setEditingOrderId] = useState<string | null>(null);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
@@ -40,7 +40,7 @@ export default function OrdersPage() {
   };
 
   return (
-    <HomeShell activeTab={TABS.ORDER} liftStaffButton={canCheckout}>
+    <GuestLayout activeTab={TABS.ORDER} liftStaffButton={canCheckout}>
       <Header />
       <main className="mt-[73px] flex flex-col gap-3 p-4">
         <div className="flex items-center gap-2">
@@ -99,6 +99,6 @@ export default function OrdersPage() {
         />
       )}
       {editingOrder && <EditOrderDialog order={editingOrder} onClose={() => setEditingOrderId(null)} />}
-    </HomeShell>
+    </GuestLayout>
   );
 }

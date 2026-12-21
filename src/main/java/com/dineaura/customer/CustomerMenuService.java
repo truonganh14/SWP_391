@@ -31,7 +31,7 @@ public class CustomerMenuService {
                 : new MenuFilter(f.search(), f.categoryId(), f.isVegetarian(), f.minPrice(), f.maxPrice());
         List<MenuItemView> menu = menuAvailabilityService.branchMenu(restaurantId, branchId, customerView, mapped);
         if (!customerView) return menu;
-        Map<String, Integer> portions = inventory.portions(restaurantId, branchId);
+        Map<String, Integer> portions = inventory.portionsLeft(restaurantId, branchId);
         return portions.isEmpty() ? menu : menu.stream().map(item -> limitByStock(item, portions.get(item.id()))).toList();
     }
 

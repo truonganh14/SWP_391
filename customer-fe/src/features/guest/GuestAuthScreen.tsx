@@ -4,13 +4,13 @@ import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 
 import LanguageToggle from "@/shared/LanguageToggle";
-import { useHomeFeature, type CustomerSession } from "@/shared/useHomeFeature";
+import { useGuestApp, type CustomerSession } from "@/shared/useGuestApp";
 import { getTableLabel } from "@/shared/utils";
 
 /** Man dau tien sau khi quet QR: khach nhap ten de vao phien cua ban. */
 export default function GuestAuthScreen({ session }: { session: CustomerSession }) {
   const { t } = useTranslation();
-  const { guest } = useHomeFeature();
+  const { guest } = useGuestApp();
   const [name, setName] = useState("");
 
   const submitGuestName = async (event: FormEvent) => {

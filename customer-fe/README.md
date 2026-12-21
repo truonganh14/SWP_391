@@ -44,8 +44,8 @@ src/
 │  ├─ orders/               Trang đơn hàng: theo dõi, sửa, đã nhận, báo món sai
 │  ├─ payment/              Xem hoá đơn, thanh toán tiền mặt / QR
 │  └─ call-staff/           Nút gọi nhân viên
-├─ shared/                  Dùng chung: khung trang (HomeShell, Header, BottomNav),
-│                           api.ts, socket.ts, kho chung (HomeFeatureContext, useHomeFeature),
+├─ shared/                  Dùng chung: khung trang (GuestLayout, Header, BottomNav),
+│                           api.ts, socket.ts, kho chung (GuestAppProvider, useGuestApp),
 │                           constants.ts, types.ts, utils.ts
 ├─ i18n/                    Câu chữ tiếng Việt, tiếng Anh
 └─ styles/                  index.css (Tailwind)

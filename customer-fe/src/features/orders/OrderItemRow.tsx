@@ -3,7 +3,7 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 
-import { useHomeFeature } from "@/shared/useHomeFeature";
+import { useGuestApp } from "@/shared/useGuestApp";
 import { useCallStaffRequest } from "@/features/call-staff/useCallStaffRequest";
 import type { CustomerOrderItem } from "@/shared/types";
 import { formatCurrency, formatOrderTime, getStatusClasses } from "@/shared/utils";
@@ -11,7 +11,7 @@ import { markOrderItemReceived } from "./order.service";
 
 export default function OrderItemRow({ item }: { item: CustomerOrderItem }) {
   const { t, i18n } = useTranslation();
-  const { orders } = useHomeFeature();
+  const { orders } = useGuestApp();
   const requestStaff = useCallStaffRequest();
   const [busy, setBusy] = useState(false);
 

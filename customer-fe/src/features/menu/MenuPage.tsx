@@ -4,19 +4,19 @@ import { useTranslation } from "react-i18next";
 
 import Header from "@/shared/Header";
 import { TABS } from "@/shared/constants";
-import { useHomeFeature } from "@/shared/useHomeFeature";
-import { useHomeNavigation } from "@/shared/useHomeNavigation";
-import HomeShell from "@/shared/HomeShell";
+import { useGuestApp } from "@/shared/useGuestApp";
+import { useGuestNavigation } from "@/shared/useGuestNavigation";
+import GuestLayout from "@/shared/GuestLayout";
 import { formatCurrency } from "@/shared/utils";
 import MenuItemCard from "./MenuItemCard";
 
 export default function MenuPage() {
   const { t } = useTranslation();
-  const { menu, cart } = useHomeFeature();
-  const navigateTab = useHomeNavigation();
+  const { menu, cart } = useGuestApp();
+  const navigateTab = useGuestNavigation();
 
   return (
-    <HomeShell activeTab={TABS.MENU} liftStaffButton={cart.totalCount > 0}>
+    <GuestLayout activeTab={TABS.MENU} liftStaffButton={cart.totalCount > 0}>
       <Header />
       <main className="mt-[73px] flex flex-col gap-3.5 p-4 pb-20">
         <label className="relative block">
@@ -67,6 +67,6 @@ export default function MenuPage() {
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/15"><ArrowRight className="h-5 w-5" /></span>
         </button>
       )}
-    </HomeShell>
+    </GuestLayout>
   );
 }

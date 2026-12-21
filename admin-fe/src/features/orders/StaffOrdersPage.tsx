@@ -34,7 +34,7 @@ export default function StaffOrdersPage({ session }: { session: AdminSession }) 
 
   useEffect(() => { void load(); }, [load]);
 
-  // 2. Co su kien don hang -> tai lai. Chuong don moi / mon xong kem o moi trang qua thong bao (useTaskNotifs, BR6-3).
+  // 2. Co su kien don hang -> tai lai. Chuong don moi / mon xong kem o moi trang qua thong bao (useNotifications, BR6-3).
   useOrderEvents(token, () => { void load(); });
 
   // 3. Moi nut bam goi 1 API roi tai lai danh sach.

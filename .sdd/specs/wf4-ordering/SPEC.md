@@ -142,7 +142,7 @@ Tiêu chí có dấu ✋ kiểm bằng tay; còn lại có test tự động (m�
 | BR4-24 | `customer/GuestFlowIntegrationTest#guestsShareOneCartOrderOccupiesTheTableAndAPaidSessionIsClosedForChanges` (đặt đơn đầu tiên), `table/TableSessionsTest`, `table/TableStatusServiceTest` |
 | BR4-26, BR4-27 (giao diện) | `admin-fe/tests/taskNotif.test.mjs` |
 | BR4-27, BR4-28, BR4-29 | `tasknotif/TaskNotifIntegrationTest` (AC4-11, AC4-12) |
-| BR4-25 | `order/CookingServiceTest#kitchenStatusSurvivesStockFailureAndRetryUsesOriginalRecipe` |
+| BR4-25 | `order/OrderStockServiceTest#kitchenStatusSurvivesStockFailureAndRetryUsesOriginalRecipe` |
 | BR4-31 | `inventory/InventoryIntegrationTest#guestsCannotOrderMorePortionsThanStockLeftAfterPendingOrders`, `#confirmDeductsStockOnceRejectsShortageAndCancelReturnsIt` (AC4-14); khoá nút "+" ✋ |
 | BR4-30 | `customer/GuestFlowIntegrationTest#staffMovesAGuestSessionWithItsOrdersToAnotherTable` (API, `tableId` trong giỏ); giao diện khách ✋ (AC4-13) |
 | BR4-17 | `customer/GuestTokenServiceTest` (ký và kiểm token), `payment/GuestPaymentStatusTest` |

@@ -4,7 +4,7 @@ import { Route, Routes } from "react-router-dom";
 import { URL } from "@/shared/constants";
 import CartPage from "@/features/cart/CartPage";
 import MenuPage from "@/features/menu/MenuPage";
-import { HomeFeatureProvider } from "@/shared/HomeFeatureContext";
+import { GuestAppProvider } from "@/shared/GuestAppProvider";
 import MenuDetailPage from "@/features/menu/MenuDetailPage";
 import OrdersPage from "@/features/orders/OrdersPage";
 
@@ -19,10 +19,10 @@ const routes = [
 
 export default function App() {
   return (
-    <HomeFeatureProvider>
+    <GuestAppProvider>
       <Routes>
         {routes.map(({ path, element }) => <Route key={path} path={path} element={element} />)}
       </Routes>
-    </HomeFeatureProvider>
+    </GuestAppProvider>
   );
 }

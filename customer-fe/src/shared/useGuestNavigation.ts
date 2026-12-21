@@ -1,15 +1,15 @@
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { TABS, URL } from "./constants";
-import { useHomeFeature } from "./useHomeFeature";
+import { useGuestApp } from "./useGuestApp";
 import type { HomeTab } from "./types";
 import { getSessionSearch } from "./utils";
 
 /** Chuyen giua 3 trang cua khach. */
-export const useHomeNavigation = () => {
+export const useGuestNavigation = () => {
   const navigate = useNavigate();
   const location = useLocation();
-  const { session } = useHomeFeature();
+  const { session } = useGuestApp();
 
   return (tab: HomeTab) => navigate({
     pathname: {

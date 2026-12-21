@@ -34,11 +34,11 @@ class CustomerOrderCancelTest {
     private final OrderEvents events = mock(OrderEvents.class);
     private final PaymentRepository payments = mock(PaymentRepository.class);
     private final CustomerOrderService service = new CustomerOrderService(
-            mock(CustomerGuard.class), mock(CustomerService.class), mock(CustomerMenuService.class),
+            mock(BranchOpenCheck.class), mock(CustomerService.class), mock(CustomerMenuService.class),
             mock(GuestSessionRepository.class), guests, orders, items, mock(TableRepository.class),
             mock(TaskNotifService.class), events, new ObjectMapper(), mock(SessionCartService.class), payments,
             mock(TableStatusService.class), mock(com.dineaura.inventory.InventoryService.class),
-            mock(com.dineaura.order.CookingService.class));
+            mock(com.dineaura.order.OrderStockService.class));
 
     private final GuestPrincipal guest = new GuestPrincipal("g1", "An", "s1", false);
 

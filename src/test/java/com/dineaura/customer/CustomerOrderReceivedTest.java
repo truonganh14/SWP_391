@@ -35,11 +35,11 @@ class CustomerOrderReceivedTest {
     private final OrderItemRepository items = mock(OrderItemRepository.class);
     private final OrderEvents events = mock(OrderEvents.class);
     private final CustomerOrderService service = new CustomerOrderService(
-            mock(CustomerGuard.class), mock(CustomerService.class), mock(CustomerMenuService.class),
+            mock(BranchOpenCheck.class), mock(CustomerService.class), mock(CustomerMenuService.class),
             mock(GuestSessionRepository.class), mock(GuestRepository.class), orders, items, mock(TableRepository.class),
             mock(TaskNotifService.class), events, new ObjectMapper(), mock(SessionCartService.class),
             mock(PaymentRepository.class), mock(TableStatusService.class), mock(com.dineaura.inventory.InventoryService.class),
-            mock(com.dineaura.order.CookingService.class));
+            mock(com.dineaura.order.OrderStockService.class));
 
     private final GuestPrincipal guest = new GuestPrincipal("g1", "An", "s1", false);
     private final Order order = new Order();

@@ -7,13 +7,13 @@ import { roleLabels } from "@/shared/auth";
 import type { AdminProfile } from "@/shared/auth";
 import Dropdown from "@/shared/Dropdown";
 import NotificationBell from "@/features/notifications/NotificationBell";
-import type { TaskNotifs } from "@/features/notifications/useTaskNotifs";
+import type { Notifications } from "@/features/notifications/useNotifications";
 
 interface Props {
   title: string;
   profile?: AdminProfile;
   settingsPath: string;
-  notifications?: TaskNotifs;
+  notifications?: Notifications;
   onToggle: () => void;
   onLogout: () => void;
 }

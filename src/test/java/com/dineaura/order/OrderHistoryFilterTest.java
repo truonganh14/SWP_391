@@ -31,7 +31,7 @@ class OrderHistoryFilterTest {
     private final OrderItemRepository items = mock(OrderItemRepository.class);
     private final TableRepository tables = mock(TableRepository.class);
     private final OrderService service = new OrderService(mock(BranchAccess.class), orders, items, tables,
-            mock(TaskNotifService.class), mock(OrderEvents.class), mock(CookingService.class));
+            mock(TaskNotifService.class), mock(OrderEvents.class), mock(OrderStockService.class));
     private final AuthUser staff = new AuthUser("u1", "s@x.test", "Staff", null, "r1", "b1");
     private final LocalDate day = LocalDate.of(2026, 12, 14);
 

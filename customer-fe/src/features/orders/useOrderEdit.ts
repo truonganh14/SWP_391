@@ -2,13 +2,13 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 
-import { useHomeFeature } from "@/shared/useHomeFeature";
+import { useGuestApp } from "@/shared/useGuestApp";
 import { deleteCustomerOrderItem, updateCustomerOrder, type UpdateOrderPayload } from "./order.service";
 
 /** Sua don (WF4): nut "Luu" va nut thung rac trong EditOrderDialog. */
 export function useOrderEdit() {
   const { t } = useTranslation();
-  const { menu, orders } = useHomeFeature();
+  const { menu, orders } = useGuestApp();
   const [updatingOrderId, setUpdatingOrderId] = useState<string | null>(null);
   const [deletingOrderItemId, setDeletingOrderItemId] = useState<string | null>(null);
 

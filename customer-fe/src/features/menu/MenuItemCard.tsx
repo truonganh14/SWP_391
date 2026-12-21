@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Link, useLocation } from "react-router-dom";
 
 import { DISH_IMAGE_FALLBACK } from "@/shared/constants";
-import { useHomeFeature } from "@/shared/useHomeFeature";
+import { useGuestApp } from "@/shared/useGuestApp";
 import type { MenuItem } from "@/shared/types";
 import { getSessionSearch, formatCurrency } from "@/shared/utils";
 
@@ -11,7 +11,7 @@ import { getSessionSearch, formatCurrency } from "@/shared/utils";
 export default function MenuItemCard({ item }: { item: MenuItem }) {
   const { t } = useTranslation();
   const location = useLocation();
-  const { cart, session } = useHomeFeature();
+  const { cart, session } = useGuestApp();
 
   return (
     <article className={"flex items-center gap-3 rounded-[14px] border border-border/70 bg-card p-3 " + (item.isSoldOut ? "opacity-60" : "")}>

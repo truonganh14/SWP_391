@@ -250,7 +250,7 @@ Quy ước triển khai theo [ADR-006](../../rfcs/ADR-006-inventory.md)
 
 ## 8. Truy vết
 
-Test backend ở `src/test/java/com/dineaura/inventory/InventoryIntegrationTest.java` (bảng dưới chỉ ghi tên test) và `order/CookingServiceTest`. Test giao diện và quyền thao tác ở `admin-fe/tests/inventory.test.mjs`, `inventoryViews.test.mjs`. Xem [kịch bản nghiệm thu](../../../docs/WF6-kho.md).
+Test backend ở `src/test/java/com/dineaura/inventory/InventoryIntegrationTest.java` (bảng dưới chỉ ghi tên test) và `order/OrderStockServiceTest`. Test giao diện và quyền thao tác ở `admin-fe/tests/inventory.test.mjs`, `inventoryViews.test.mjs`. Xem [kịch bản nghiệm thu](../../../docs/WF6-kho.md).
 
 | Yêu cầu | Test |
 |---|---|
@@ -260,12 +260,12 @@ Test backend ở `src/test/java/com/dineaura/inventory/InventoryIntegrationTest.
 | BR5-2 → BR5-5 | `setupRulesReturnTheDocumentedErrorCodes`, `rejectsInvalidOrDuplicateData`, `deletedDishDoesNotLockItsIngredients` (AC5-20) |
 | BR5-6 | `openingImportAndCookingReconcile` |
 | BR5-7, BR5-8 | `receiptIsFrozenOnceConfirmedAndRejectsBadLines` |
-| BR5-9, BR5-13, BR5-14 | `ownerCanRecordOpeningAndReadStockThroughHttp` (gồm AC5-4), `deletedDishDoesNotStopSoldOutUpdatesOfOthers`; thử lại khi lỗi: `CookingServiceTest#kitchenStatusSurvivesStockFailureAndRetryUsesOriginalRecipe` |
+| BR5-9, BR5-13, BR5-14 | `ownerCanRecordOpeningAndReadStockThroughHttp` (gồm AC5-4), `deletedDishDoesNotStopSoldOutUpdatesOfOthers`; thử lại khi lỗi: `OrderStockServiceTest#kitchenStatusSurvivesStockFailureAndRetryUsesOriginalRecipe` |
 | BR5-11, BR5-12, BR5-15 | `cookingAllowsNegativeStockSkipsDishesWithoutRecipeAndUsesTheNewRecipeOnlyLater` (nhãn "chưa định lượng" và cảnh báo trên màn hình ✋) |
 | BR5-16, BR5-17, BR5-23 | `lowStockAlertsOncePerDropAndEveryWriteIsAudited` (AC5-5) |
 | BR5-18 | **CHƯA CÓ TEST** (T513) |
 | BR5-38 | `InventoryIntegrationTest#guestsCannotOrderMorePortionsThanStockLeftAfterPendingOrders` (AC5-18), `#portionChangesAnnounceAMenuRefreshOnlyForDishesWithARecipe`, `CustomerMenuStockTest`, `OrderServiceTest#staffEditsCheckStockForMoreAndSettleConfirmedItems` |
-| BR5-39, BR5-40, INV5-2 | `InventoryIntegrationTest#confirmDeductsStockOnceRejectsShortageAndCancelReturnsIt` (AC5-19), `order/CookingServiceTest` |
+| BR5-39, BR5-40, INV5-2 | `InventoryIntegrationTest#confirmDeductsStockOnceRejectsShortageAndCancelReturnsIt` (AC5-19), `order/OrderStockServiceTest` |
 | BR5-19, BR5-20 | `countWithinFivePercentIsConfirmedWithoutApproval`, `countingPreservesConcurrentSalesAndNeedsApproval` (AC5-6) |
 | BR5-21, BR5-22 | `transferChecksCurrentBalanceAndAllowsExactlyWhatRemains`, `transferDoesNotDeductShortageTwice`, `cancelledTransferReturnsEverythingAndForeignTargetIsNotFound` |
 | BR5-24 → BR5-26 | `ownerCanRecordOpeningAndReadStockThroughHttp` (tồn cuối, giá vốn, lãi gộp, khoảng ngày đảo); múi giờ chờ T511 |

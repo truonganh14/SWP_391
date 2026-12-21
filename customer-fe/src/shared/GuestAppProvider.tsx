@@ -11,7 +11,7 @@ import { URL, DEFAULT_BRANCH_ID, DEFAULT_RESTAURANT_ID, DEFAULT_ROOM_ID, DEFAULT
 import { useSocketListener, CUSTOMER_SOCKET_EVENTS, type SessionMovedPayload } from "./socket";
 import { useRestaurantBranch } from "./useRestaurantBranch";
 import { getSessionSearch } from "./utils";
-import { HomeFeatureContext, type CustomerSession, type HomeFeatureContextValue } from "./useHomeFeature";
+import { GuestAppContext, type CustomerSession, type GuestAppValue } from "./useGuestApp";
 
 const defaultSession: CustomerSession = {
   restaurantId: DEFAULT_RESTAURANT_ID,
@@ -29,7 +29,7 @@ const defaultSession: CustomerSession = {
   tableLoading: true,
 };
 
-export function HomeFeatureProvider({ children }: { children: ReactNode }) {
+export function GuestAppProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
@@ -104,7 +104,7 @@ export function HomeFeatureProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
-  const value = useMemo<HomeFeatureContextValue>(() => ({
+  const value = useMemo<GuestAppValue>(() => ({
     session,
     syncSession,
     menu,
@@ -115,8 +115,8 @@ export function HomeFeatureProvider({ children }: { children: ReactNode }) {
   }), [session, syncSession, menu, cart, orders, guest, restaurant]);
 
   return (
-    <HomeFeatureContext.Provider value={value}>
+    <GuestAppContext.Provider value={value}>
       {children}
-    </HomeFeatureContext.Provider>
+    </GuestAppContext.Provider>
   );
 }

@@ -3,14 +3,14 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 
-import { useHomeFeature } from "@/shared/useHomeFeature";
+import { useGuestApp } from "@/shared/useGuestApp";
 import { CALL_STAFF_REQUEST_TYPES, type CallStaffRequestType } from "./call-staff.service";
 import { useCallStaffCooldown, useCallStaffRequest } from "./useCallStaffRequest";
 
 /** Nut tron "Goi nhan vien": chon ly do roi gui; gui xong dem nguoc 60 giay (BR4-15). */
 export default function CallStaffButton({ lifted }: { lifted?: boolean }) {
   const { t } = useTranslation();
-  const { guest } = useHomeFeature();
+  const { guest } = useGuestApp();
   const requestStaff = useCallStaffRequest();
   const cooldown = useCallStaffCooldown();
   const [open, setOpen] = useState(false);

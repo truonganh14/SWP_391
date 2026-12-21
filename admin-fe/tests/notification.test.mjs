@@ -27,8 +27,8 @@ async function load(file) {
 }
 
 const icon = () => null;
-const model = await load("features/notifications/taskNotif.ts");
-modules.set("./taskNotif", model);
+const model = await load("features/notifications/notification.ts");
+modules.set("./notification", model);
 modules.set("@/app/roleAccess", await load("app/roleAccess.ts"));
 provide("react", { useState: react.useState });
 provide("react/jsx-runtime", runtime);

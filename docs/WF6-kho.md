@@ -42,7 +42,7 @@ Mở màn hình cần nhập, chọn **Tải Excel mẫu**, thay các dòng ví 
 
 ## Kiểm thử
 
-- Backend dùng biến DINEAURA_TEST_MONGOD trỏ tới mongod.exe. Chạy `./mvnw.cmd test "-Dtest=InventoryIntegrationTest,CookingServiceTest"`. Test tích hợp khởi tạo replica set cục bộ, giữ thư mục dữ liệu tạm theo cách của bộ test trên Windows.
+- Backend dùng biến DINEAURA_TEST_MONGOD trỏ tới mongod.exe. Chạy `./mvnw.cmd test "-Dtest=InventoryIntegrationTest,OrderStockServiceTest"`. Test tích hợp khởi tạo replica set cục bộ, giữ thư mục dữ liệu tạm theo cách của bộ test trên Windows.
 - Trong admin-fe chạy `node --experimental-vm-modules --test tests/inventory.test.mjs tests/inventoryViews.test.mjs`. Test render React dùng dữ liệu mẫu và không kiểm tra bố cục bằng trình duyệt.
 
 Trên Windows, nhiều test MongoDB giữ thư mục tạm sau mỗi lần chạy. Có thể chuyển tệp tạm vào target trong phiên PowerShell dành riêng cho test để tránh làm đầy ổ hệ thống.

@@ -30,7 +30,7 @@ class CustomerMenuStockTest {
     void customerMenuTakesTheSmallerOfQuotaAndStockAndMarksEmptyDishesSoldOut() {
         when(availability.branchMenu(any(), any(), anyBoolean(), any()))
                 .thenReturn(List.of(dish("quota", 10), dish("noQuota", null), dish("empty", 4), dish("noRecipe", 7)));
-        when(inventory.portions("r", "b")).thenReturn(Map.of("quota", 3, "noQuota", 6, "empty", 0));
+        when(inventory.portionsLeft("r", "b")).thenReturn(Map.of("quota", 3, "noQuota", 6, "empty", 0));
 
         Map<String, MenuItemView> menu = service.branchMenu("r", "b", true, CustomerMenuService.Filter.NONE).stream()
                 .collect(java.util.stream.Collectors.toMap(MenuItemView::id, m -> m));

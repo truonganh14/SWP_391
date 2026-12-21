@@ -23,7 +23,7 @@ class GuestAuthInterceptorTest {
     private final GuestTokenService tokens = mock(GuestTokenService.class);
     private final GuestSessionRepository sessions = mock(GuestSessionRepository.class);
     private final RestaurantRepository restaurants = mock(RestaurantRepository.class);
-    private final CustomerGuard guard = new CustomerGuard(mock(BranchRepository.class), restaurants);
+    private final BranchOpenCheck guard = new BranchOpenCheck(mock(BranchRepository.class), restaurants);
     private final GuestAuthInterceptor interceptor = new GuestAuthInterceptor(tokens, sessions, guard);
 
     private final MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/customer/cart");

@@ -1,15 +1,15 @@
 import { useTranslation } from "react-i18next";
 
 import { TABS, TABS_LIST } from "./constants";
-import { useHomeFeature } from "./useHomeFeature";
-import { useHomeNavigation } from "./useHomeNavigation";
+import { useGuestApp } from "./useGuestApp";
+import { useGuestNavigation } from "./useGuestNavigation";
 import type { HomeTab } from "./types";
 
 /** Thanh duoi: Thuc don / Don hang / Gio hang (kem so mon trong gio). */
 export default function BottomNav({ activeTab }: { activeTab: HomeTab }) {
   const { t } = useTranslation();
-  const { cart } = useHomeFeature();
-  const navigateTab = useHomeNavigation();
+  const { cart } = useGuestApp();
+  const navigateTab = useGuestNavigation();
 
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 flex h-[68px] items-center justify-between border-t border-border/70 bg-white px-5">

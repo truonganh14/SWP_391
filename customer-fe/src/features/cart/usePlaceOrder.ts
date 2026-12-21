@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { URL } from "@/shared/constants";
-import { useHomeFeature } from "@/shared/useHomeFeature";
+import { useGuestApp } from "@/shared/useGuestApp";
 import { createCustomerOrder } from "@/features/orders/order.service";
 import { getCartErrorCode, getCartErrorMessage } from "./cart.service";
 
@@ -13,7 +13,7 @@ export const usePlaceOrder = () => {
   const { t, i18n } = useTranslation();
   const navigate = useNavigate();
   const location = useLocation();
-  const { session, cart, orders, guest, menu } = useHomeFeature();
+  const { session, cart, orders, guest, menu } = useGuestApp();
   const [placingOrder, setPlacingOrder] = useState(false);
 
   const placeOrder = async (note?: string) => {

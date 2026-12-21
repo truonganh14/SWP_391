@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 /** Kiem tra chung cho moi API khach: chi nhanh ton tai, dang hoat dong, nha hang dang active. */
 @Component
 @RequiredArgsConstructor
-public class CustomerGuard {
+public class BranchOpenCheck {
     private final BranchRepository branchRepository;
     private final RestaurantRepository restaurantRepository;
 

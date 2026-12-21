@@ -9,7 +9,8 @@ import { Link } from "react-router-dom";
 import type { AdminSession } from "@/shared/auth";
 import { BranchPicker, useWorkingBranch } from "./components/BranchPicker";
 import KitchenSoldOutPanel from "@/features/menu/components/KitchenSoldOutPanel";
-import { orderService, playBell, useOrderEvents } from "./orderService";
+import { playBell } from "@/shared/bell";
+import { orderService, useOrderEvents } from "./orderService";
 import type { ItemStatus, KitchenTicket } from "./orderService";
 import "./orders.css";
 

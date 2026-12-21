@@ -37,7 +37,7 @@ import BranchSettingsPage from "@/features/branches/BranchSettingsPage";
 import TableStatusDiagramPage from "@/features/tables/TableStatusDiagramPage";
 import StaffOrdersPage from "@/features/orders/StaffOrdersPage";
 import StaffCallAlerts from "@/features/notifications/StaffCallAlerts";
-import { useTaskNotifs } from "@/features/notifications/useTaskNotifs";
+import { useNotifications } from "@/features/notifications/useNotifications";
 import KitchenPage from "@/features/orders/KitchenPage";
 import InventoryPage from "@/features/inventory/InventoryPage";
 import OrderHistoryPage from "@/features/orders/OrderHistoryPage";
@@ -101,7 +101,7 @@ export default function App() {
   const inSettings = Boolean(settingsRoute || matchPath("/settings", pathname));
   const onLoginPage = Boolean(matchPath("/login", pathname));
   const receivesNotifs = !!session && ["OWNER", "MANAGER", "STAFF"].includes(session.profile.role);
-  const notifications = useTaskNotifs(receivesNotifs ? session.accessToken : undefined);
+  const notifications = useNotifications(receivesNotifs ? session.accessToken : undefined);
   const token = session?.profile.role === "OWNER" ? session.accessToken : undefined;
   const dashboardPath = restaurant ? restaurantDashboard(restaurant.slug) : "/dashboard";
   const from = typeof state?.from === "string" ? state.from : "";

@@ -100,7 +100,7 @@ public class InventoryService {
     // ------------------------------------------------------------ dat va duyet mon theo ton (BR5-38 -> BR5-40)
 
     /** So phan con dat duoc cua tung mon co dinh luong: ton tru phan cua cac mon dang cho duyet (BR5-38). */
-    public Map<String, Integer> portions(String restaurant, String branch) {
+    public Map<String, Integer> portionsLeft(String restaurant, String branch) {
         Map<String, BigDecimal> left = available(restaurant, branch, true);
         Map<String, Integer> result = new HashMap<>();
         for (Recipe recipe : recipes(restaurant).values()) {
@@ -113,7 +113,7 @@ public class InventoryService {
      * BR5-38: so phan con dat duoc vua doi vi dat, sua, huy mon -> phat {@code menuItem:soldOut} mot lan cho chi
      * nhanh de may khach tai lai thuc don. Bo qua neu khong mon nao co dinh luong (tranh bao thua cho nhan vien).
      */
-    public void announce(String restaurant, String branch, Collection<String> menuIds) {
+    public void notifyPortionsChanged(String restaurant, String branch, Collection<String> menuIds) {
         if (realtime == null || menuIds == null || menuIds.isEmpty()) return;
         Map<String, Recipe> recipes = recipes(restaurant);
         menuIds.stream()
@@ -149,7 +149,7 @@ public class InventoryService {
      * cho duyet hoac da huy thi tra lai het (BR5-9, BR5-40, INV5-2). Goi lai nhieu lan khong ghi them.
      */
     @Transactional
-    public void settle(Branch branch, OrderItem item) {
+    public void syncStock(Branch branch, OrderItem item) {
         Map<String, BigDecimal> plan = item.getStockPlan();
         if (plan == null) plan = plan(branch.getRestaurantId(), item.getMenuItemId());
         String status = item.getStatus();

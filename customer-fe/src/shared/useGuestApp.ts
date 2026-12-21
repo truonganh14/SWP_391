@@ -16,8 +16,8 @@ export interface CustomerSession {
   tableLoading: boolean;
 }
 
-/** Kho dung chung cua cac trang khach: moi muc la ket qua cua 1 hook (xem HomeFeatureContext.tsx). */
-export interface HomeFeatureContextValue {
+/** Kho dung chung cua cac trang khach: moi muc la ket qua cua 1 hook (xem GuestAppContext.tsx). */
+export interface GuestAppValue {
   session: CustomerSession;
   syncSession: (session: CustomerSession) => void;
   menu: ReturnType<typeof useMenuCatalog>;
@@ -27,10 +27,10 @@ export interface HomeFeatureContextValue {
   restaurant: ReturnType<typeof useRestaurantBranch>;
 }
 
-export const HomeFeatureContext = createContext<HomeFeatureContextValue | null>(null);
+export const GuestAppContext = createContext<GuestAppValue | null>(null);
 
-export const useHomeFeature = () => {
-  const context = useContext(HomeFeatureContext);
-  if (!context) throw new Error("useHomeFeature must be used inside HomeFeatureProvider");
+export const useGuestApp = () => {
+  const context = useContext(GuestAppContext);
+  if (!context) throw new Error("useGuestApp must be used inside GuestAppProvider");
   return context;
 };

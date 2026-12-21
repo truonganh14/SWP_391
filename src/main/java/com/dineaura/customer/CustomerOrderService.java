@@ -7,7 +7,7 @@ import com.dineaura.customer.dto.MenuItemView;
 import com.dineaura.customer.dto.UpdateOrderItemsRequest;
 import com.dineaura.inventory.InventoryService;
 import com.dineaura.inventory.StockLock;
-import com.dineaura.order.CookingService;
+import com.dineaura.order.OrderStockService;
 import com.dineaura.order.Order;
 import com.dineaura.order.OrderItem;
 import com.dineaura.order.OrderItemStatus;
@@ -46,7 +46,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class CustomerOrderService {
-    private final CustomerGuard guard;
+    private final BranchOpenCheck guard;
     private final CustomerService customerService;
     private final CustomerMenuService menuService;
     private final GuestSessionRepository sessionRepository;
@@ -61,7 +61,7 @@ public class CustomerOrderService {
     private final PaymentRepository payments;
     private final TableStatusService tableStatus;
     private final InventoryService inventory;
-    private final CookingService stock;
+    private final OrderStockService orderStock;
 
     public Order create(GuestPrincipal guest, String restaurantId, String branchId, CreateOrderRequest req) {
         return SessionMutationLock.within(guest.sessionId(), () -> {
@@ -111,7 +111,7 @@ public class CustomerOrderService {
         items.forEach(i -> i.setOrderId(orderId));
         orderItemRepository.saveAll(items);
         menuService.notifyQuotaStatus(restaurantId, branchId, menuItemIds(items));
-        inventory.announce(restaurantId, branchId, menuItemIds(items));
+        inventory.notifyPortionsChanged(restaurantId, branchId, menuItemIds(items));
 
         table.setIsAvailable(false);
         Table updatedTable = tableRepository.save(table);
@@ -247,9 +247,9 @@ public class CustomerOrderService {
         Order saved = orderRepository.save(order);
         menuService.notifyQuotaStatus(order.getRestaurantId(), order.getBranchId(), menuItemIds(changed));
         // Mon da duyet da tru kho: khach giam hoac huy thi cong tra phan bo di (BR5-40).
-        confirmed.forEach(oi -> stock.settleForGuest(order, oi));
+        confirmed.forEach(oi -> orderStock.syncStockForGuest(order, oi));
 
-        inventory.announce(order.getRestaurantId(), order.getBranchId(), menuItemIds(changed));
+        inventory.notifyPortionsChanged(order.getRestaurantId(), order.getBranchId(), menuItemIds(changed));
         events.send(SocketEvents.ORDER_UPDATE, saved);
         return saved;
     }

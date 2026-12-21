@@ -1,11 +1,11 @@
 // WF4 (BR4-26) - Thong bao khach goi nhan vien, hien o moi trang cua STAFF.
 import { BellRing } from "lucide-react";
 import { Link } from "react-router-dom";
-import { openCalls, timeAgo } from "./taskNotif";
-import type { TaskNotifs } from "./useTaskNotifs";
+import { openCalls, timeAgo } from "./notification";
+import type { Notifications } from "./useNotifications";
 import "./notifications.css";
 
-export default function StaffCallAlerts({ notifications }: { notifications?: TaskNotifs }) {
+export default function StaffCallAlerts({ notifications }: { notifications?: Notifications }) {
   if (!notifications) return null;
   const { items, now, take } = notifications;
   return (

@@ -60,7 +60,7 @@ public class OrderService {
     private final TableRepository tableRepository;
     private final TaskNotifService taskNotifService;
     private final OrderEvents events;
-    private final CookingService cooking;
+    private final OrderStockService orderStock;
 
     // ================================================================ nhan vien
 
@@ -82,7 +82,7 @@ public class OrderService {
         if (pending.isEmpty()) {
             throw ApiException.badRequest("NOTHING_TO_CONFIRM", "Don khong con mon nao cho duyet.");
         }
-        cooking.requireStock(order, pending, false);
+        orderStock.requireStock(order, pending, false);
         pending.forEach(i -> {
             i.setStatus(OrderItemStatus.CONFIRMED);
             i.setUpdatedBy(me.name());
@@ -90,7 +90,7 @@ public class OrderService {
         orderItemRepository.saveAll(pending);
         order.setStaffId(me.id());
         orderRepository.save(order);
-        pending.forEach(i -> cooking.settle(me, order, i));
+        pending.forEach(i -> orderStock.syncStock(me, order, i));
 
         events.send(SocketEvents.ORDER_CONFIRM, order);
         taskNotifService.resolve(TaskNotifType.NEW_ORDER, orderId, me);
@@ -174,7 +174,7 @@ public class OrderService {
         item.setUpdatedBy(me.name());
         if (OrderItemStatus.COOKING.equals(status)) {
             // Mon duyet truoc khi doi luat thi tru kho luc nay; mon da tru luc duyet thi khong ghi them.
-            cooking.settle(me, order, item);
+            orderStock.syncStock(me, order, item);
         } else {
             orderItemRepository.save(item);
         }
@@ -217,17 +217,17 @@ public class OrderService {
             extra.setMenuItemId(item.getMenuItemId());
             extra.setNameSnapshot(item.getNameSnapshot());
             extra.setQuantity(added);
-            cooking.requireStock(order, List.of(extra), OrderItemStatus.PENDING.equals(before));
+            orderStock.requireStock(order, List.of(extra), OrderItemStatus.PENDING.equals(before));
         }
         item.setUpdatedBy(me.name());
         orderItemRepository.save(item);
         order.recalculate(orderItemRepository.findByOrderId(order.getId()));
         orderRepository.save(order);
         // Mon da duyet da tru kho: doi so luong thi tru them / cong tra, huy thi cong tra het (BR5-40).
-        if (OrderItemStatus.CONFIRMED.equals(before)) cooking.settle(me, order, item);
+        if (OrderItemStatus.CONFIRMED.equals(before)) orderStock.syncStock(me, order, item);
 
         events.send(event, order, itemId, null);
-        cooking.announce(order, item);
+        orderStock.notifyPortionsChanged(order, item);
         return toCards(List.of(order)).get(0);
     }
 

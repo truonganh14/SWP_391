@@ -26,7 +26,7 @@ import static org.mockito.Mockito.when;
 
 /** WF4 - BR4-15, BR4-16 (T405): goi nhan vien, moi phien 1 lan / 60 giay. */
 class CallStaffTest {
-    private final CustomerGuard guard = mock(CustomerGuard.class);
+    private final BranchOpenCheck guard = mock(BranchOpenCheck.class);
     private final GuestSessionRepository sessions = mock(GuestSessionRepository.class);
     private final TableRepository tables = mock(TableRepository.class);
     private final TaskNotifService notifs = mock(TaskNotifService.class);

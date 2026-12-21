@@ -4,7 +4,7 @@ import { CheckCircle2, Loader2, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useHomeFeature } from "@/shared/useHomeFeature";
+import { useGuestApp } from "@/shared/useGuestApp";
 import { formatCurrency } from "@/shared/utils";
 import type { OrderPayment } from "./useOrderPayment";
 
@@ -21,7 +21,7 @@ const PRIMARY_BUTTON = "mt-5 flex h-12 w-full items-center justify-center gap-2 
 
 export default function CheckoutDialog({ payment, totalDue, onClose, onCashRequested, onGoHome }: CheckoutDialogProps) {
   const { t } = useTranslation();
-  const { restaurant: { data: { bankAccount } } } = useHomeFeature();
+  const { restaurant: { data: { bankAccount } } } = useGuestApp();
   const { checkoutQr, paidMessage, succeeded, paidAmount, payingMethod } = payment;
   const [method, setMethod] = useState<"online" | "cash">("online");
   const [showQr, setShowQr] = useState(false);

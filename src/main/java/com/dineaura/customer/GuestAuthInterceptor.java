@@ -16,7 +16,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 public class GuestAuthInterceptor implements HandlerInterceptor {
     private final GuestTokenService guestTokenService;
     private final GuestSessionRepository sessionRepository;
-    private final CustomerGuard guard;
+    private final BranchOpenCheck guard;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {

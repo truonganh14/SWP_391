@@ -38,9 +38,9 @@ class OrderServiceTest {
     private final OrderRepository orders = mock(OrderRepository.class);
     private final OrderItemRepository items = mock(OrderItemRepository.class);
     private final OrderEvents events = mock(OrderEvents.class);
-    private final CookingService cooking = mock(CookingService.class);
+    private final OrderStockService orderStock = mock(OrderStockService.class);
     private final OrderService service = new OrderService(mock(BranchAccess.class), orders, items,
-            mock(TableRepository.class), mock(TaskNotifService.class), events, cooking);
+            mock(TableRepository.class), mock(TaskNotifService.class), events, orderStock);
     private final AuthUser staff = new AuthUser("u1", "u1@x.test", "Bình", Role.STAFF, "r1", "b1");
     private final Order order = order("o1");
 
@@ -73,14 +73,14 @@ class OrderServiceTest {
     void confirmMovesEveryPendingItemAndLeavesTheRest() {
         OrderItem first = item("a", OrderItemStatus.PENDING, "01:00");
         OrderItem second = item("b", OrderItemStatus.PENDING, "01:00");
-        OrderItem cooking = item("c", OrderItemStatus.COOKING, "01:00");
+        OrderItem cookingItem = item("c", OrderItemStatus.COOKING, "01:00");
         OrderItem cancelled = item("d", OrderItemStatus.CANCELLED, "01:00");
-        when(items.findByOrderId("o1")).thenReturn(List.of(first, second, cooking, cancelled));
+        when(items.findByOrderId("o1")).thenReturn(List.of(first, second, cookingItem, cancelled));
 
         service.confirm(staff, "b1", "o1");
 
         assertThat(List.of(first, second)).extracting(OrderItem::getStatus).containsOnly(OrderItemStatus.CONFIRMED);
-        assertThat(cooking.getStatus()).isEqualTo(OrderItemStatus.COOKING);
+        assertThat(cookingItem.getStatus()).isEqualTo(OrderItemStatus.COOKING);
         assertThat(cancelled.getStatus()).isEqualTo(OrderItemStatus.CANCELLED);
         assertThat(order.getStaffId()).isEqualTo("u1");
         verify(events).send(SocketEvents.ORDER_CONFIRM, order);
@@ -96,19 +96,19 @@ class OrderServiceTest {
         OrderItem second = item("b", OrderItemStatus.PENDING, "01:00");
         when(items.findByOrderId("o1")).thenReturn(List.of(first, second));
         doThrow(new ApiException(org.springframework.http.HttpStatus.BAD_REQUEST, "MENU_ITEM_INSUFFICIENT_STOCK", "het"))
-                .when(cooking).requireStock(eq(order), anyList(), eq(false));
+                .when(orderStock).requireStock(eq(order), anyList(), eq(false));
 
         assertThatThrownBy(() -> service.confirm(staff, "b1", "o1")).isInstanceOfSatisfying(ApiException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo("MENU_ITEM_INSUFFICIENT_STOCK"));
         assertThat(List.of(first, second)).extracting(OrderItem::getStatus).containsOnly(OrderItemStatus.PENDING);
         verify(items, never()).saveAll(any());
-        verify(cooking, never()).settle(any(), any(), any());
+        verify(orderStock, never()).syncStock(any(), any(), any());
 
-        org.mockito.Mockito.reset(cooking);
+        org.mockito.Mockito.reset(orderStock);
         service.confirm(staff, "b1", "o1");
-        verify(cooking).requireStock(order, List.of(first, second), false);
-        verify(cooking).settle(staff, order, first);
-        verify(cooking).settle(staff, order, second);
+        verify(orderStock).requireStock(order, List.of(first, second), false);
+        verify(orderStock).syncStock(staff, order, first);
+        verify(orderStock).syncStock(staff, order, second);
     }
 
     /** BR5-38 -> BR5-40: tang so luong phai du kho; mon da duyet doi so luong hay huy thi ghi lai so kho. */
@@ -122,20 +122,20 @@ class OrderServiceTest {
         when(items.findByOrderId("o1")).thenReturn(List.of(confirmed, pending));
 
         service.updateItem(staff, "b1", "a", new StaffUpdateItemRequest(5, null));
-        verify(cooking).requireStock(eq(order), org.mockito.ArgumentMatchers.argThat(list ->
+        verify(orderStock).requireStock(eq(order), org.mockito.ArgumentMatchers.argThat(list ->
                 list.size() == 1 && list.get(0).getQuantity() == 3), eq(false));
-        verify(cooking).settle(staff, order, confirmed);
+        verify(orderStock).syncStock(staff, order, confirmed);
 
         service.updateItem(staff, "b1", "b", new StaffUpdateItemRequest(4, null));
-        verify(cooking).requireStock(eq(order), org.mockito.ArgumentMatchers.argThat(list ->
+        verify(orderStock).requireStock(eq(order), org.mockito.ArgumentMatchers.argThat(list ->
                 list.size() == 1 && list.get(0).getQuantity() == 2), eq(true));
-        verify(cooking, never()).settle(staff, order, pending);
+        verify(orderStock, never()).syncStock(staff, order, pending);
 
         service.cancelItem(staff, "b1", "a");
-        verify(cooking, org.mockito.Mockito.times(2)).settle(staff, order, confirmed);
+        verify(orderStock, org.mockito.Mockito.times(2)).syncStock(staff, order, confirmed);
         // BR5-38: moi lan sua hay huy deu bao cac ban tai lai thuc don.
-        verify(cooking, org.mockito.Mockito.times(2)).announce(order, confirmed);
-        verify(cooking).announce(order, pending);
+        verify(orderStock, org.mockito.Mockito.times(2)).notifyPortionsChanged(order, confirmed);
+        verify(orderStock).notifyPortionsChanged(order, pending);
     }
 
     @Test

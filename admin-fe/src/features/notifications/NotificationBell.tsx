@@ -4,9 +4,9 @@ import { Bell, BellOff, ChefHat, ConciergeBell, PackageOpen, ReceiptText } from 
 import { Link } from "react-router-dom";
 import { canAccessPage } from "@/app/roleAccess";
 import Dropdown from "@/shared/Dropdown";
-import { timeAgo } from "./taskNotif";
-import type { TaskNotif } from "./taskNotif";
-import type { TaskNotifs } from "./useTaskNotifs";
+import { timeAgo } from "./notification";
+import type { TaskNotif } from "./notification";
+import type { Notifications } from "./useNotifications";
 import "./notifications.css";
 
 const icons = { CUSTOMER_CALL: ConciergeBell, NEW_ORDER: ReceiptText, ORDER_READY: ChefHat, LOW_STOCK: PackageOpen };
@@ -17,7 +17,7 @@ function linkFor(item: TaskNotif, role?: string) {
   return canAccessPage(item.link.split("?")[0], role) ? item.link : undefined;
 }
 
-export function NotificationPanel({ notifications, role, close }: { notifications: TaskNotifs; role?: string; close: () => void }) {
+export function NotificationPanel({ notifications, role, close }: { notifications: Notifications; role?: string; close: () => void }) {
   const [pendingOnly, setPendingOnly] = useState(true);
   const { items, now, error, reload, take } = notifications;
   const pending = items.filter((item) => !item.isTaken);
@@ -78,7 +78,7 @@ export function NotificationPanel({ notifications, role, close }: { notification
   );
 }
 
-export default function NotificationBell({ notifications, role }: { notifications: TaskNotifs; role?: string }) {
+export default function NotificationBell({ notifications, role }: { notifications: Notifications; role?: string }) {
   const count = notifications.items.filter((item) => !item.isTaken).length;
   return (
     <Dropdown label={`Thông báo, ${count} mục chờ xử lý`} variant="notifications" trigger={

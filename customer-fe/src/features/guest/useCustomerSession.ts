@@ -3,7 +3,7 @@ import { useParams, useSearchParams } from "react-router-dom";
 
 import type { Table } from "@/shared/types";
 import { DEFAULT_BRANCH_ID, DEFAULT_RESTAURANT_ID, DEFAULT_ROOM_ID, DEFAULT_TABLE_ID } from "@/shared/constants";
-import type { CustomerSession } from "@/shared/useHomeFeature";
+import type { CustomerSession } from "@/shared/useGuestApp";
 import { getCustomerTable } from "@/shared/restaurant.service";
 
 const createFallbackTable = (roomId: string, tableId: string): Table => ({

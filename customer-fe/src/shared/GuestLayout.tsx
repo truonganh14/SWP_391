@@ -4,10 +4,10 @@ import CallStaffButton from "@/features/call-staff/CallStaffButton";
 import GuestAuthScreen from "@/features/guest/GuestAuthScreen";
 import { useCustomerSession } from "@/features/guest/useCustomerSession";
 import BottomNav from "./BottomNav";
-import { useHomeFeature } from "./useHomeFeature";
+import { useGuestApp } from "./useGuestApp";
 import type { HomeTab } from "./types";
 
-interface HomeShellProps {
+interface GuestLayoutProps {
   children: ReactNode;
   activeTab: HomeTab;
   /** Day nut goi nhan vien len khi trang co nut noi o duoi. */
@@ -15,9 +15,9 @@ interface HomeShellProps {
 }
 
 /** Khung chung: doc ban tu URL, chua nhap ten thi hien man nhap ten, co roi thi hien trang. */
-export default function HomeShell({ children, activeTab, liftStaffButton }: HomeShellProps) {
+export default function GuestLayout({ children, activeTab, liftStaffButton }: GuestLayoutProps) {
   const session = useCustomerSession();
-  const { guest, syncSession } = useHomeFeature();
+  const { guest, syncSession } = useGuestApp();
 
   useEffect(() => {
     syncSession(session);

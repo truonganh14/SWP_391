@@ -23,7 +23,7 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 @Service
 @lombok.extern.slf4j.Slf4j
 @RequiredArgsConstructor
-public class CookingService {
+public class OrderStockService {
     private final InventoryService inventory;
     private final BranchAccess access;
     private final OrderItemRepository items;
@@ -43,18 +43,18 @@ public class CookingService {
     }
 
     /** BR5-38: bao cac ban tai lai thuc don khi so phan con dat duoc cua mon vua doi. */
-    void announce(Order order, OrderItem item) {
-        inventory.announce(order.getRestaurantId(), order.getBranchId(), List.of(item.getMenuItemId()));
+    void notifyPortionsChanged(Order order, OrderItem item) {
+        inventory.notifyPortionsChanged(order.getRestaurantId(), order.getBranchId(), List.of(item.getMenuItemId()));
     }
 
     /** Nhan vien vua duyet, doi so luong, huy hoac bat dau nau mon: ghi so kho cho dung voi mon luc nay. */
-    void settle(AuthUser user, Order order, OrderItem item) {
+    void syncStock(AuthUser user, Order order, OrderItem item) {
         handOff(user.id(), order, item);
         deliver(user, item);
     }
 
     /** Khach giam hoac huy mon da duyet: ghi so thay mat nhan vien da duyet don (BR5-40). */
-    public void settleForGuest(Order order, OrderItem item) {
+    public void syncStockForGuest(Order order, OrderItem item) {
         if (order.getStaffId() == null) return;
         handOff(order.getStaffId(), order, item);
         retry(item);
@@ -81,7 +81,7 @@ public class CookingService {
         try {
             var branch = access.check(user, branchId);
             StockLock.within(branchId, () -> {
-                inventory.settle(branch, item);
+                inventory.syncStock(branch, item);
                 return null;
             });
             var pending = where("id").is(item.getId()).and("stockPendingBranch").is(branchId);

@@ -2,13 +2,13 @@ import { MapPin, Utensils } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import LanguageToggle from "./LanguageToggle";
-import { useHomeFeature } from "./useHomeFeature";
+import { useGuestApp } from "./useGuestApp";
 import { getTableLabel } from "./utils";
 
 /** Dau trang: logo, ten nha hang, chi nhanh va ban dang ngoi. */
 export default function Header() {
   const { t } = useTranslation();
-  const { restaurant: { data }, session } = useHomeFeature();
+  const { restaurant: { data }, session } = useGuestApp();
 
   return (
     <header className="fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-3 border-b border-border/70 bg-white px-4 py-3">

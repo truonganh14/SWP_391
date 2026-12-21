@@ -24,7 +24,7 @@ Chỉ cần nắm 15 file này là giải thích được toàn bộ WF4. Các f
 10. `src/main/java/com/dineaura/order/OrderController.java`: toàn bộ API nhân viên (`/orders`) và bếp (`/kitchen`), phân quyền theo role.
 11. `src/main/java/com/dineaura/order/OrderService.java`: duyệt, sửa, hủy, lịch sử, hàng đợi bếp, đổi trạng thái.
 12. `src/main/java/com/dineaura/order/BranchAccess.java`: chỉ thao tác được chi nhánh của mình.
-13. `admin-fe/src/features/orders/orderService.ts`: hàm gọi API + `useOrderEvents` (socket) + `playBell` (chuông).
+13. `admin-fe/src/features/orders/orderService.ts`: hàm gọi API + `useOrderEvents` (socket). Chuông nằm riêng ở `admin-fe/src/shared/bell.ts`.
 14. `admin-fe/src/features/orders/StaffOrdersPage.tsx`, `KitchenPage.tsx`, `OrderHistoryPage.tsx`: 3 màn hình.
 
 **D. Realtime**
@@ -100,9 +100,9 @@ Menu trái → **Màn Hình Bếp** (`/kds`) – file `admin-fe/src/features/ord
 
 ## 5. Realtime và chuông báo
 
-- Kết nối socket + chuông: cuối file `admin-fe/src/features/orders/orderService.ts`
+- Kết nối socket: cuối file `admin-fe/src/features/orders/orderService.ts`; chuông: `admin-fe/src/shared/bell.ts`
   - `useOrderEvents(token, onEvent)`: có sự kiện đơn hàng thì trang tải lại danh sách.
-  - `playBell()`: chuông 2 tiếng bằng Web Audio. Màn nhân viên reo khi có đơn mới hoặc món xong. Màn bếp reo khi có đơn vừa được duyệt.
+  - `playBell()`: chuông 2 tiếng bằng Web Audio. Admin reo ở mọi trang khi có đơn mới, món xong hoặc khách gọi (`useNotifications.ts`); `unlockSound()` mở âm thanh ở lần bấm đầu. Màn bếp reo khi có đơn vừa được duyệt.
 - **Chỗ duy nhất phát sự kiện đơn hàng**: `src/main/java/com/dineaura/order/OrderEvents.java` → `send(event, order, ...)`. Gửi tới nhân viên, bếp, quản lý chi nhánh, chủ nhà hàng và khách cùng bàn. Payload luôn là `{ tableId, orderId, orderItemId?, status? }`.
 - Máy chủ socket: `src/main/java/com/dineaura/realtime/SocketServer.java` (cùng cổng API, đường dẫn `/socket.io/`).
 

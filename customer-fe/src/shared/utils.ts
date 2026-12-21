@@ -1,5 +1,5 @@
 import type { CustomerOrder, Table } from "./types";
-import type { CustomerSession } from "./useHomeFeature";
+import type { CustomerSession } from "./useGuestApp";
 
 // Trang thai mon giong backend (OrderItemStatus.java):
 // pending -> confirmed -> cooking -> ready -> served, hoac cancelled.

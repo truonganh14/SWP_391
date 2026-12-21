@@ -4,7 +4,7 @@ import { Loader2, Minus, Save, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useHomeFeature } from "@/shared/useHomeFeature";
+import { useGuestApp } from "@/shared/useGuestApp";
 import type { CustomerOrder } from "@/shared/types";
 import { getStatusClasses, isEditableItemStatus } from "@/shared/utils";
 import { useOrderEdit } from "./useOrderEdit";
@@ -16,7 +16,7 @@ interface EditOrderDialogProps {
 
 export default function EditOrderDialog({ order, onClose }: EditOrderDialogProps) {
   const { t } = useTranslation();
-  const { guest } = useHomeFeature();
+  const { guest } = useGuestApp();
   const { updatingOrderId, deletingOrderItemId, updateOrder, deleteOrderItem } = useOrderEdit();
   const saving = updatingOrderId === order.id;
   const updatedBy = guest.session?.name || "Guest";

@@ -3,7 +3,7 @@ import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 
 import { useSocketListener, CUSTOMER_SOCKET_EVENTS, getSocketPaymentResult, isPayloadForTable, type CustomerPaymentSocketPayload } from "@/shared/socket";
-import { useHomeFeature } from "@/shared/useHomeFeature";
+import { useGuestApp } from "@/shared/useGuestApp";
 import { getOrdersTotal } from "@/shared/utils";
 import { useCallStaffRequest } from "@/features/call-staff/useCallStaffRequest";
 import { createCustomerOnlinePayment, createVietQrPaymentQr, pollCustomerPayment, type VietQrPaymentQr } from "./payment.service";
@@ -12,7 +12,7 @@ export type OrderPayment = ReturnType<typeof useOrderPayment>;
 
 /** Thanh toan cua khach (WF3): goi nhan vien thu tien mat, tao QR chuyen khoan va theo doi ket qua. */
 export function useOrderPayment() {
-  const { session: table, orders: { orders }, restaurant: { data: restaurant }, guest } = useHomeFeature();
+  const { session: table, orders: { orders }, restaurant: { data: restaurant }, guest } = useGuestApp();
   const { t } = useTranslation();
   const requestStaff = useCallStaffRequest();
   const [payingMethod, setPayingMethod] = useState<"online" | "cash" | null>(null);

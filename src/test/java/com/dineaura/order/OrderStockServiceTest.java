@@ -18,7 +18,7 @@ import java.util.Optional;
 import static org.mockito.Mockito.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
-class CookingServiceTest {
+class OrderStockServiceTest {
     @Test
     void kitchenStatusSurvivesStockFailureAndRetryUsesOriginalRecipe() {
         var inventory = mock(InventoryService.class);
@@ -26,7 +26,7 @@ class CookingServiceTest {
         var db = mock(MongoTemplate.class);
         var users = mock(UserRepository.class);
         var access = mock(BranchAccess.class);
-        var service = new CookingService(inventory, access, orders, db, users);
+        var service = new OrderStockService(inventory, access, orders, db, users);
         User account = new User();
         account.setId("cook");
         account.setRole(Role.KDS);
@@ -43,8 +43,8 @@ class CookingServiceTest {
         item.setStatus(OrderItemStatus.COOKING);
         when(access.check(actor, "branch")).thenReturn(branch);
         when(inventory.plan("restaurant", "dish")).thenReturn(Map.of("flour", BigDecimal.TEN));
-        doThrow(new IllegalStateException()).doNothing().when(inventory).settle(branch, item);
-        service.settle(actor, order, item);
+        doThrow(new IllegalStateException()).doNothing().when(inventory).syncStock(branch, item);
+        service.syncStock(actor, order, item);
         verify(orders).save(item);
         assertThat(item.getStockPendingBranch()).isEqualTo("branch");
         assertThat(item.getStockPlan()).containsEntry("flour", BigDecimal.TEN);
@@ -53,7 +53,7 @@ class CookingServiceTest {
         var before = SecurityContextHolder.getContext();
         service.retryPending();
         assertThat(SecurityContextHolder.getContext()).isSameAs(before);
-        verify(inventory, times(2)).settle(branch, item);
+        verify(inventory, times(2)).syncStock(branch, item);
         verify(inventory).plan("restaurant", "dish");
         verify(db).updateFirst(any(Query.class), any(Update.class), eq(OrderItem.class));
     }
@@ -65,7 +65,7 @@ class CookingServiceTest {
         var orders = mock(OrderItemRepository.class);
         var users = mock(UserRepository.class);
         var access = mock(BranchAccess.class);
-        var service = new CookingService(inventory, access, orders, mock(MongoTemplate.class), users);
+        var service = new OrderStockService(inventory, access, orders, mock(MongoTemplate.class), users);
         User account = new User();
         account.setId("staff");
         account.setRole(Role.STAFF);
@@ -81,16 +81,16 @@ class CookingServiceTest {
         item.setStatus(OrderItemStatus.CANCELLED);
         when(inventory.plan("restaurant", "dish")).thenReturn(Map.of());
 
-        service.settleForGuest(order, item);
+        service.syncStockForGuest(order, item);
         verifyNoInteractions(users);
 
         order.setStaffId("staff");
         when(users.findById("staff")).thenReturn(Optional.of(account));
         when(access.check(any(AuthUser.class), eq("branch"))).thenReturn(branch);
         var before = SecurityContextHolder.getContext();
-        service.settleForGuest(order, item);
+        service.syncStockForGuest(order, item);
         assertThat(SecurityContextHolder.getContext()).isSameAs(before);
         assertThat(item.getStockPendingBy()).isEqualTo("staff");
-        verify(inventory).settle(branch, item);
+        verify(inventory).syncStock(branch, item);
     }
 }

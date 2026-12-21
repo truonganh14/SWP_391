@@ -59,7 +59,7 @@ Trong mỗi tính năng: **trang** (`*Page.tsx`) và file API / logic / CSS nằ
 | QR bàn (WF2) | `features/tables/qr/` | `TableQrDialog.tsx` (chọn kiểu in), `SingleTableQrDialog.tsx`, `RoomQrPrintDialog.tsx`, `BranchQrPrintDialog.tsx`, `tableQr.ts`, `tableQrService.ts`, `types.ts` |
 | Thực đơn (WF3) | `features/menu/` | `MenuManagementPage.tsx`, `BranchMenuPage.tsx`, `menuService.ts`, `hooks/`, `components/` |
 | Đơn theo bàn, màn bếp, lịch sử đơn (WF4) | `features/orders/` | `StaffOrdersPage.tsx`, `KitchenPage.tsx`, `OrderHistoryPage.tsx`, `orderService.ts` (API, socket, chuông), `components/BranchPicker.tsx`, `orders.css` |
-| Nút chuông, thông báo khách gọi (WF4) | `features/notifications/` | `NotificationBell.tsx`, `StaffCallAlerts.tsx`, `useTaskNotifs.ts` (API, socket), `taskNotif.ts`, `notifications.css` |
+| Nút chuông, thông báo khách gọi (WF4) | `features/notifications/` | `NotificationBell.tsx`, `StaffCallAlerts.tsx`, `useNotifications.ts` (API, socket, chuông), `notification.ts`, `notifications.css` |
 | Thanh toán, doanh thu (WF3, trước là WF5; class CSS vẫn `wf5-…`) | `features/payments/` | `PaymentsPage.js`, `staff.js`, `revenue.js`, `bank.js`, `ui.js`, `payment.css` |
 | Báo cáo, phân tích | `features/analytics/` | `AnalyticsPage.tsx`, `BranchAnalyticsPage.tsx`, `BranchReportsPage.tsx`, `analytics.ts`, `components/` |
 | Nhật ký hoạt động | `features/activity/` | `BranchActivityPage.tsx`, `activityService.ts`, `types.ts`, `components/` |

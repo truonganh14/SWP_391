@@ -1,7 +1,7 @@
 package com.dineaura.menu;
 
 import com.dineaura.common.ApiException;
-import com.dineaura.customer.CustomerGuard;
+import com.dineaura.customer.BranchOpenCheck;
 import com.dineaura.customer.CustomerMenuService;
 import com.dineaura.customer.CustomerOrderService;
 import com.dineaura.customer.CustomerService;
@@ -60,7 +60,7 @@ class SoldOutOrderBlockingTest {
     @Mock SessionCartRepository cartRepository;
     @Mock GuestSessionRepository sessionRepository;
     @Mock RealtimeNotifier notifier;
-    @Mock CustomerGuard customerGuard;
+    @Mock BranchOpenCheck customerGuard;
     @Mock CustomerService customerService;
     @Mock GuestRepository guestRepository;
     @Mock OrderRepository orderRepository;
@@ -99,7 +99,7 @@ class SoldOutOrderBlockingTest {
                 orderRepository, orderItemRepository, tableRepository, taskNotifService, orderEvents,
                 new ObjectMapper(), sessionCartService, paymentRepository, tableStatusService,
                 org.mockito.Mockito.mock(com.dineaura.inventory.InventoryService.class),
-                org.mockito.Mockito.mock(com.dineaura.order.CookingService.class));
+                org.mockito.Mockito.mock(com.dineaura.order.OrderStockService.class));
 
         guest = new GuestPrincipal("guest-1", "Minh", SESSION_ID, false);
         openSession = new GuestSession();

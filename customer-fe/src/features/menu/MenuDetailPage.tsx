@@ -4,21 +4,21 @@ import { useTranslation } from "react-i18next";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { TABS, DISH_IMAGE_FALLBACK } from "@/shared/constants";
-import { useHomeFeature } from "@/shared/useHomeFeature";
-import { useHomeNavigation } from "@/shared/useHomeNavigation";
-import HomeShell from "@/shared/HomeShell";
+import { useGuestApp } from "@/shared/useGuestApp";
+import { useGuestNavigation } from "@/shared/useGuestNavigation";
+import GuestLayout from "@/shared/GuestLayout";
 import { formatCurrency } from "@/shared/utils";
 
 export default function MenuDetailPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const navigateTab = useHomeNavigation();
+  const navigateTab = useGuestNavigation();
   const { itemId } = useParams();
-  const { menu, cart } = useHomeFeature();
+  const { menu, cart } = useGuestApp();
   const item = menu.items.find((menuItem) => menuItem.id === itemId);
 
   return (
-    <HomeShell activeTab={TABS.MENU}>
+    <GuestLayout activeTab={TABS.MENU}>
       {menu.loading && <Loader2 className="mx-auto my-24 h-8 w-8 animate-spin text-primary" />}
 
       {!menu.loading && !item && (
@@ -68,6 +68,6 @@ export default function MenuDetailPage() {
           </section>
         </main>
       )}
-    </HomeShell>
+    </GuestLayout>
   );
 }

@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { apiBase, apiJson, AuthError } from "@/shared/auth";
-import { playBell, unlockSound } from "@/features/orders/orderService";
-import type { TaskNotif } from "./taskNotif";
+import { playBell, unlockSound } from "@/shared/bell";
+import type { TaskNotif } from "./notification";
 
 /** Loai thong bao kem tieng chuong (BR4-26, BR6-3); ton kho thap chi hien, khong kem. */
 const RINGING: TaskNotif["type"][] = ["CUSTOMER_CALL", "NEW_ORDER", "ORDER_READY"];
 
-export interface TaskNotifs {
+export interface Notifications {
   items: TaskNotif[];
   now: number;
   error: string;
@@ -16,7 +16,7 @@ export interface TaskNotifs {
 }
 
 /** Thong bao that cua nguoi dang nhap; token rong (chua dang nhap, KDS, ADMIN) thi khong dung. */
-export function useTaskNotifs(token?: string): TaskNotifs | undefined {
+export function useNotifications(token?: string): Notifications | undefined {
   const [items, setItems] = useState<TaskNotif[]>([]);
   const [error, setError] = useState("");
   const [now, setNow] = useState(() => Date.now());

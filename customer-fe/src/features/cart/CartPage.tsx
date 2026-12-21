@@ -5,14 +5,14 @@ import { useTranslation } from "react-i18next";
 
 import Header from "@/shared/Header";
 import { TABS, DISH_IMAGE_FALLBACK } from "@/shared/constants";
-import { useHomeFeature } from "@/shared/useHomeFeature";
-import HomeShell from "@/shared/HomeShell";
+import { useGuestApp } from "@/shared/useGuestApp";
+import GuestLayout from "@/shared/GuestLayout";
 import { formatCurrency } from "@/shared/utils";
 import { usePlaceOrder } from "./usePlaceOrder";
 
 export default function CartPage() {
   const { t } = useTranslation();
-  const { cart: { cart, totalPrice, updateQuantity, clearCart } } = useHomeFeature();
+  const { cart: { cart, totalPrice, updateQuantity, clearCart } } = useGuestApp();
   const { placingOrder, placeOrder } = usePlaceOrder();
   // Mon vua bi bao het sau khi da bo vao gio: khong cho dat cho toi khi bo ra (BR3-7).
   const hasSoldOut = cart.some(({ item }) => item.isSoldOut);
@@ -24,7 +24,7 @@ export default function CartPage() {
   const [note, setNote] = useState("");
 
   return (
-    <HomeShell activeTab={TABS.CART}>
+    <GuestLayout activeTab={TABS.CART}>
       <Header />
       <main className="mt-[73px] flex flex-col gap-3 p-4">
         <h2 className="text-xl font-extrabold text-stone-950">{t("cart.yourOrder")}</h2>
@@ -86,6 +86,6 @@ export default function CartPage() {
           </>
         )}
       </main>
-    </HomeShell>
+    </GuestLayout>
   );
 }

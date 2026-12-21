@@ -39,7 +39,7 @@ import java.util.Map;
 @RequestMapping("/api/customer")
 @RequiredArgsConstructor
 public class CustomerController {
-    private final CustomerGuard guard;
+    private final BranchOpenCheck guard;
     private final CustomerService customerService;
     private final CustomerMenuService menuService;
     private final CustomerOrderService orderService;

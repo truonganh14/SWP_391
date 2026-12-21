@@ -1,7 +1,7 @@
 // WF4 - Moi thu ve don hang ma admin-fe dung, trong 1 file:
 //   1. Kieu du lieu + nhan trang thai
 //   2. orderService: moi ham = 1 endpoint (backend: com/dineaura/order/OrderController.java)
-//   3. useOrderEvents + playBell: nghe socket va rung chuong (backend phat o OrderEvents.java)
+//   3. useOrderEvents: nghe socket de tai lai danh sach (backend phat o OrderEvents.java). Chuong o shared/bell.ts
 import { useEffect, useRef } from "react";
 import { io } from "socket.io-client";
 import { apiBase, authenticatedRequest } from "@/shared/auth";
@@ -166,41 +166,4 @@ export function useOrderEvents(token: string, onEvent: (event: string, data: { s
     }
     return () => { socket.disconnect(); };
   }, [token]);
-}
-
-// Dung chung 1 AudioContext: trinh duyet chi cho phat sau lan bam dau tien vao trang.
-let sound: AudioContext | null = null;
-const soundContext = () => (sound ??= new AudioContext());
-
-/** Mo khoa am thanh o lan bam / go phim dau tien de chuong ve sau kem duoc (BR6-3). Tra ve ham go bo. */
-export function unlockSound() {
-  const unlock = () => {
-    try { void soundContext().resume(); } catch { /* trinh duyet khong ho tro Web Audio */ }
-  };
-  window.addEventListener("pointerdown", unlock, { once: true });
-  window.addEventListener("keydown", unlock, { once: true });
-  return () => {
-    window.removeEventListener("pointerdown", unlock);
-    window.removeEventListener("keydown", unlock);
-  };
-}
-
-/** Chuong bao ngan bang Web Audio (khong can file am thanh). */
-export function playBell() {
-  try {
-    const audio = soundContext();
-    if (audio.state === "suspended") void audio.resume();
-    [0, 0.18].forEach((delay) => {
-      const tone = audio.createOscillator();
-      const volume = audio.createGain();
-      tone.frequency.value = 880;
-      volume.gain.setValueAtTime(0.25, audio.currentTime + delay);
-      volume.gain.exponentialRampToValueAtTime(0.001, audio.currentTime + delay + 0.15);
-      tone.connect(volume).connect(audio.destination);
-      tone.start(audio.currentTime + delay);
-      tone.stop(audio.currentTime + delay + 0.16);
-    });
-  } catch {
-    // Trinh duyet chan am thanh khi chua tuong tac voi trang: bo qua.
-  }
 }

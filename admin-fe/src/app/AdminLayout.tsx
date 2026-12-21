@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { matchPath, Outlet, useLocation } from "react-router-dom";
 import type { AdminProfile } from "@/shared/auth";
-import type { TaskNotifs } from "@/features/notifications/useTaskNotifs";
+import type { Notifications } from "@/features/notifications/useNotifications";
 import { allPages } from "./navigation";
 import { matchBranchDetailPath } from "@/features/branches/branchDetail";
 import Header from "./Header";
@@ -14,7 +14,7 @@ interface Props {
   onLogout: () => void;
   /** WF1 - thong bao goi het han / nha hang bi khoa, hien tren moi trang. */
   banner?: ReactNode;
-  notifications?: TaskNotifs;
+  notifications?: Notifications;
 }
 
 const sidebarKey = "dineaura.admin.sidebar.collapsed";

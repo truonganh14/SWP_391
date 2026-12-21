@@ -47,7 +47,7 @@ Không đổi API, trường dữ liệu hay tên sự kiện. Hợp đồng hi�
 
 ```text
 src/main/java/com/dineaura/inventory/
-src/main/java/com/dineaura/order/CookingService.java   # điểm móc WF4
+src/main/java/com/dineaura/order/OrderStockService.java   # điểm móc WF4
 src/test/java/com/dineaura/inventory/
 admin-fe/src/features/inventory/
 admin-fe/tests/inventory*.test.mjs
@@ -65,7 +65,7 @@ admin-fe/tests/inventory*.test.mjs
 Test tự động (cần biến `DINEAURA_TEST_MONGOD`, xem [README](../../../README.md)):
 
 ```powershell
-.\mvnw.cmd test "-Dtest=InventoryIntegrationTest,CookingServiceTest"
+.\mvnw.cmd test "-Dtest=InventoryIntegrationTest,OrderStockServiceTest"
 ```
 
 Chạy tay:

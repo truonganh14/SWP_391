@@ -25,7 +25,7 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 public class CustomerService {
-    private final CustomerGuard guard;
+    private final BranchOpenCheck guard;
     private final GuestSessionService sessionService;
     private final GuestRepository guestRepository;
     private final GuestSessionRepository sessionRepository;
