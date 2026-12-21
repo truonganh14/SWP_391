@@ -15,6 +15,7 @@ import static com.dineaura.inventory.StockRules.*;
 
 import com.dineaura.branch.Branch;
 import com.dineaura.order.OrderItem;
+import com.dineaura.menu.DefaultMenuItem;
 import com.dineaura.menu.service.BranchMenuItemService;
 import com.dineaura.tasknotif.TaskNotifService;
 import org.springframework.transaction.event.TransactionalEventListener;
@@ -74,6 +75,8 @@ public class InventoryService {
         Branch branch = ledger.branch(stock.branchId);
         var affected = where("restaurantId").is(stock.restaurantId).and("lines.ingredientId").is(stock.ingredientId);
         for (Recipe recipe : db.find(query(affected), Recipe.class)) {
+            // A deleted dish keeps its recipe; asking the menu about it fails and would skip the dishes after it.
+            if (!db.exists(query(where("id").is(recipe.menuItemId).and("isDeleted").ne(true)), DefaultMenuItem.class)) continue;
             menu.updateInventoryStatus(stock.branchId, recipe.menuItemId, servings(branch, recipe) == 0);
         }
     }

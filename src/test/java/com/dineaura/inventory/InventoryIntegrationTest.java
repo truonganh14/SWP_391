@@ -4,6 +4,7 @@ import com.dineaura.activity.AuditLogWriter;
 import com.dineaura.branch.Branch;
 import com.dineaura.common.ApiException;
 import com.dineaura.common.tenant.TenantService;
+import com.dineaura.menu.DefaultMenuItem;
 import com.dineaura.menu.DefaultMenuItemRepository;
 import com.dineaura.menu.service.BranchMenuItemService;
 import com.dineaura.order.OrderItem;
@@ -325,6 +326,15 @@ class InventoryIntegrationTest {
         return db.save(recipe);
     }
 
+    private DefaultMenuItem dish(boolean deleted) {
+        DefaultMenuItem dish = new DefaultMenuItem();
+        dish.setRestaurantId(restaurant);
+        dish.setName("Món");
+        dish.setIsActive(false);
+        dish.setIsDeleted(deleted);
+        return db.save(dish);
+    }
+
     private OrderItem portion(String menuId, int quantity) {
         OrderItem order = new OrderItem();
         order.setId(new ObjectId().toHexString());
@@ -355,12 +365,55 @@ class InventoryIntegrationTest {
         foreign.lines.get(0).ingredientId = new ObjectId().toHexString();
         fails("RECIPE_INVALID", 400, () -> recipes.saveRecipe("dish", foreign));
 
-        Recipe used = recipe("dish", 1);
+        Recipe used = recipe(dish(false).getId(), 1);
         fails("INGREDIENT_IN_USE", 400, () -> catalog.removeIngredient(item.id));
         db.remove(used);
         tickets.opening(branch.getId(), input(2, 10));
         fails("INGREDIENT_IN_USE", 400, () -> catalog.removeIngredient(item.id));
         fails("OPENING_ALREADY_SET", 400, () -> tickets.opening(branch.getId(), input(1, 10)));
+    }
+
+    /** BR5-4, AC5-9. */
+    @Test
+    void deletedDishDoesNotLockItsIngredients() {
+        Ingredient kept = catalog.saveIngredient(null, ingredient("Muối", "1", "0"));
+        String hidden = dish(false).getId();
+        recipe(hidden, 1);
+        String deleted = dish(true).getId();
+        Recipe old = recipe(deleted, 5);
+        Line salt = new Line();
+        salt.ingredientId = kept.id;
+        salt.quantity = BigDecimal.valueOf(2);
+        old.lines = List.of(old.lines.get(0), salt);
+        db.save(old);
+
+        fails("INGREDIENT_IN_USE", 400, () -> catalog.removeIngredient(item.id));
+        assertThat(db.findById(old.id, Recipe.class).lines).hasSize(2);
+
+        db.remove(db.findById(restaurant + ":" + hidden, Recipe.class));
+        assertThat(catalog.removeIngredient(item.id).isDeleted).isTrue();
+        InventoryService service = new InventoryService(db, ledger, tenant, mock(BranchMenuItemService.class),
+                mock(TaskNotifService.class));
+        service.consumeFor(branch, portion(deleted, 3));
+        assertThat(ledger.balance(branch, kept.id).quantity).isEqualByComparingTo("-6");
+    }
+
+    /** BR5-13: mon da xoa dung chung nguyen lieu khong duoc chan viec bao het mon dang ban. */
+    @Test
+    void deletedDishDoesNotStopSoldOutUpdatesOfOthers() {
+        String deleted = dish(true).getId();
+        String live = dish(false).getId();
+        recipe(deleted, 5);
+        recipe(live, 5);
+        BranchMenuItemService menu = mock(BranchMenuItemService.class);
+        doThrow(ApiException.notFound("MENU_ITEM_NOT_FOUND", "")).when(menu)
+                .updateInventoryStatus(any(), eq(deleted), anyBoolean());
+
+        new InventoryService(db, ledger, tenant, menu, mock(TaskNotifService.class))
+                .changed(new StockChange(ledger.balance(branch, item.id), "Bột", false));
+
+        verify(menu).updateInventoryStatus(branch.getId(), live, true);
+        verify(menu, never()).updateInventoryStatus(any(), eq(deleted), anyBoolean());
     }
 
     /** BR5-7, BR5-8. */

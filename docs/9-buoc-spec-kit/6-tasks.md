@@ -140,7 +140,7 @@ Bản gốc: [TASKS.md](../../.sdd/specs/wf4-ordering/TASKS.md)
 - [x] T510 Test mã lỗi và luật còn thiếu trong `inventory/InventoryIntegrationTest.java`: BR5-2 → BR5-5, BR5-7, BR5-8, BR5-11, BR5-12, BR5-15 → BR5-17, BR5-19 → BR5-23
 - [ ] T501 Duyệt phạm vi và hợp đồng với WF3, WF4; ký SPEC mục 9
 - [ ] T509 Chốt mã HTTP cho lỗi xung đột trạng thái (SPEC mục 5.6); đổi thì sửa cả admin-fe
-- [ ] Chạy tay AC5-1 → AC5-8 để nghiệm thu T502 → T508 ✋
+- [ ] Chạy tay AC5-1 → AC5-9 để nghiệm thu T502 → T508 ✋
 
 Bản gốc: [TASKS.md](../../.sdd/specs/wf5-inventory/TASKS.md)
 

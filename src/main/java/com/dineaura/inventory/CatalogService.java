@@ -13,8 +13,10 @@ import static org.springframework.data.mongodb.core.query.Criteria.where;
 import static org.springframework.data.mongodb.core.query.Query.query;
 import static com.dineaura.inventory.StockRules.*;
 
+import com.dineaura.menu.DefaultMenuItem;
 import com.dineaura.menu.DefaultMenuItemRepository;
 import org.springframework.data.mongodb.core.query.Query;
+import org.springframework.data.mongodb.core.query.Update;
 
 @Service
 @RequiredArgsConstructor
@@ -63,12 +65,16 @@ class CatalogService {
     @Transactional
     public Ingredient removeIngredient(String id) {
         Ingredient item = ingredient(id);
-        var own = where("restaurantId").is(item.restaurantId);
-        check(!db.exists(query(own.and("lines.ingredientId").is(id)), Recipe.class), "INGREDIENT_IN_USE");
+        Query using = query(where("restaurantId").is(item.restaurantId).and("lines.ingredientId").is(id));
+        List<String> dishes = db.find(using, Recipe.class).stream().map(recipe -> recipe.menuItemId).toList();
+        check(!db.exists(query(where("id").in(dishes).and("restaurantId").is(item.restaurantId)
+                .and("isDeleted").ne(true)), DefaultMenuItem.class), "INGREDIENT_IN_USE");
         for (Balance stock : db.find(query(where("restaurantId").is(item.restaurantId)
                 .and("ingredientId").is(id)), Balance.class)) {
             check(stock.quantity.signum() == 0, "INGREDIENT_IN_USE");
         }
+        // Only deleted dishes are left here; a portion still waiting to be cooked must not post a deleted ingredient.
+        db.updateMulti(using, new Update().pull("lines", query(where("ingredientId").is(id))), Recipe.class);
         item.isDeleted = true;
         item.isActive = false;
         return db.save(item);
