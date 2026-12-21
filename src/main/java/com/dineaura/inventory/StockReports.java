@@ -120,7 +120,7 @@ class StockReports {
                     result.put(row.ingredientId, amounts);
                 }
                 String type = row.createdAt.isBefore(boundary) ? "begin" : row.type;
-                // RETURN la phan cong tra cua mon da duyet (BR5-29): gop vao xuat; mon huy thi ca hai vao hao hut.
+                // RETURN la phan cong tra cua mon da duyet (BR5-40): gop vao xuat; mon huy thi ca hai vao hao hut.
                 if ("RETURN".equals(type)) type = "CONSUME";
                 if ("CONSUME".equals(type) && cancelled(row.refId)) type = "WASTE";
                 amounts.merge(type, row.quantity, BigDecimal::add);

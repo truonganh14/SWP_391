@@ -168,10 +168,28 @@ export function useOrderEvents(token: string, onEvent: (event: string, data: { s
   }, [token]);
 }
 
+// Dung chung 1 AudioContext: trinh duyet chi cho phat sau lan bam dau tien vao trang.
+let sound: AudioContext | null = null;
+const soundContext = () => (sound ??= new AudioContext());
+
+/** Mo khoa am thanh o lan bam / go phim dau tien de chuong ve sau kem duoc (BR6-3). Tra ve ham go bo. */
+export function unlockSound() {
+  const unlock = () => {
+    try { void soundContext().resume(); } catch { /* trinh duyet khong ho tro Web Audio */ }
+  };
+  window.addEventListener("pointerdown", unlock, { once: true });
+  window.addEventListener("keydown", unlock, { once: true });
+  return () => {
+    window.removeEventListener("pointerdown", unlock);
+    window.removeEventListener("keydown", unlock);
+  };
+}
+
 /** Chuong bao ngan bang Web Audio (khong can file am thanh). */
 export function playBell() {
   try {
-    const audio = new AudioContext();
+    const audio = soundContext();
+    if (audio.state === "suspended") void audio.resume();
     [0, 0.18].forEach((delay) => {
       const tone = audio.createOscillator();
       const volume = audio.createGain();

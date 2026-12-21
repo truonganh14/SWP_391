@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import { apiBase, apiJson, AuthError } from "@/shared/auth";
-import { playBell } from "@/features/orders/orderService";
+import { playBell, unlockSound } from "@/features/orders/orderService";
 import type { TaskNotif } from "./taskNotif";
+
+/** Loai thong bao kem tieng chuong (BR4-26, BR6-3); ton kho thap chi hien, khong kem. */
+const RINGING: TaskNotif["type"][] = ["CUSTOMER_CALL", "NEW_ORDER", "ORDER_READY"];
 
 export interface TaskNotifs {
   items: TaskNotif[];
@@ -36,18 +39,21 @@ export function useTaskNotifs(token?: string): TaskNotifs | undefined {
   useEffect(() => {
     if (!token) return;
     void reload();
+    const relock = unlockSound();
     const socket = io(apiBase, { auth: { token } });
     // Tai lai khi noi lai de khong sot thong bao trong luc mat mang.
     socket.on("connect", () => { void reload(); });
     socket.on("task-notif:taken", () => { void reload(); });
     socket.on("task-notif:created", (event?: { taskNotif?: TaskNotif }) => {
-      if (event?.taskNotif?.type === "CUSTOMER_CALL") playBell();
+      // BR4-26, BR6-3: khach goi, don moi, mon nau xong -> chuong o moi trang (moi thong bao 1 lan).
+      if (event?.taskNotif && RINGING.includes(event.taskNotif.type)) playBell();
       void reload();
     });
     const clock = setInterval(() => setNow(Date.now()), 60_000);
     return () => {
       latest.current++;
       clearInterval(clock);
+      relock();
       socket.disconnect();
       setItems([]);
       setError("");

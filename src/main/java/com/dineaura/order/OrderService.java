@@ -36,7 +36,7 @@ import java.util.stream.Collectors;
  *
  * Nhan vien (trang "Don theo ban", "Lich su don"):
  *   activeOrders  - don chua thanh toan cua chi nhanh
- *   confirm       - duyet don: mon pending -> confirmed, tru kho ngay; kho khong du thi tu choi (BR5-9, BR5-28)
+ *   confirm       - duyet don: mon pending -> confirmed, tru kho ngay; kho khong du thi tu choi (BR5-9, BR5-39)
  *   updateItem    - sua so luong / ghi chu mon chua nau
  *   cancelItem    - huy mon chua nau
  *   history       - lich su don theo ngay, co phan trang
@@ -223,10 +223,11 @@ public class OrderService {
         orderItemRepository.save(item);
         order.recalculate(orderItemRepository.findByOrderId(order.getId()));
         orderRepository.save(order);
-        // Mon da duyet da tru kho: doi so luong thi tru them / cong tra, huy thi cong tra het (BR5-29).
+        // Mon da duyet da tru kho: doi so luong thi tru them / cong tra, huy thi cong tra het (BR5-40).
         if (OrderItemStatus.CONFIRMED.equals(before)) cooking.settle(me, order, item);
 
         events.send(event, order, itemId, null);
+        cooking.announce(order, item);
         return toCards(List.of(order)).get(0);
     }
 

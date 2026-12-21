@@ -52,6 +52,8 @@
     "placeError": "Could not place order. Please try again.",
     "itemSoldOut": "This item just sold out and cannot be added.",
     "removeSoldOut": "An item just sold out. Remove it to place your order.",
+    "onlyLeftLine": "Only {{count}} left",
+    "reduceToLeft": "Some items do not have enough portions left. Lower the quantity to order.",
     "syncError": "Could not update the shared cart. Please try again."
   },
   "orders": {

@@ -488,7 +488,7 @@ Bản gốc: [SPEC.md](../../.sdd/specs/wf4-ordering/SPEC.md)
 - **AC5-6** (BR5-20): **Given** tồn sổ trị giá 10.000.000đ, **When** gửi kiểm kê lệch 800.000đ, **Then** nhận `STOCK_COUNT_NEEDS_APPROVAL`, tồn chưa đổi cho tới khi OWNER duyệt.
 - **AC5-7** (BR5-25): **Given** món giá 65.000đ, giá vốn nguyên liệu 24.000đ, **When** xem báo cáo giá vốn, **Then** lãi gộp 41.000đ.
 - **AC5-8** (BR5-1): **Given** hai OWNER của hai nhà hàng, **When** OWNER A đọc tồn chi nhánh của B, **Then** nhận 404.
-- **AC5-9** (BR5-4): **Given** hành lá tồn 0, chỉ còn trong định lượng của món đã xoá, **When** OWNER xoá hành lá, **Then** xoá được; **Given** món đó chỉ bị ẩn, **Then** nhận `INGREDIENT_IN_USE`.
+- **AC5-20** (BR5-4): **Given** hành lá tồn 0, chỉ còn trong định lượng của món đã xoá, **When** OWNER xoá hành lá, **Then** xoá được; **Given** món đó chỉ bị ẩn, **Then** nhận `INGREDIENT_IN_USE`.
 
 </details>
 

@@ -3,7 +3,7 @@
 | Mục | Nội dung |
 |---|---|
 | Dự án | DineAura: quản lý nhà hàng, gọi món tại bàn qua QR (SWP391) |
-| Phiên bản | **1.7.0** |
+| Phiên bản | **1.7.1** |
 | Trạng thái | **DRAFT**, chờ duyệt ở mục 16. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/system/v1.6.1` |
 | Chủ sở hữu | Trường Anh (trưởng nhóm) |
 | Căn cứ | Đối chiếu API, mã yêu cầu và test với code `main` `8ecd22e` (2026-12-18) |
@@ -325,7 +325,7 @@ Kết nối gửi token trong `auth: { token }`: access token với nhân viên,
 | `order:status` | Bếp đổi trạng thái / mang ra | Như trên | `tableId`, `orderId`, `orderItemId`, `status` |
 | `order:paid` | Có kết quả thanh toán | Staff, KDS, Manager của chi nhánh + Owner + `session` | `sessionId`, `tableId`, `isSuccess`, `amount`, `message` |
 | `session:moved` | Nhân viên chuyển khách sang bàn khác (BR2-23) | `session` được chuyển và `session` trống bị đóng ở bàn đích | `sessionId` (phiên được chuyển), `fromTableId`, `tableId`, `tableName` |
-| `menuItem:soldOut` | Báo hết / còn món, ẩn / hiện món | Staff, KDS, Manager của chi nhánh + Owner + mọi phiên bàn đang mở của chi nhánh | `defaultMenuItemId`, `name`, `isSoldOut` hoặc `hidden` |
+| `menuItem:soldOut` | Báo hết / còn món, ẩn / hiện món; số phần kho còn đặt được thay đổi (BR5-38) | Staff, KDS, Manager của chi nhánh + Owner + mọi phiên bàn đang mở của chi nhánh | `defaultMenuItemId`, `name`, `isSoldOut` hoặc `hidden` |
 | `staff:call` | Khách gọi nhân viên | Staff của chi nhánh + Owner | Bàn, loại yêu cầu, ghi chú |
 | `task-notif:created` | Có thông báo mới (gọi nhân viên, đơn mới, món nấu xong, tồn kho thấp) | Staff, Manager của chi nhánh + Owner (tồn kho thấp không gửi Staff) | `taskNotif` |
 | `task-notif:taken` | Có người nhận thông báo, hoặc hệ thống tự đánh dấu (BR4-28, BR4-29) | Như `task-notif:created` | `branchId` |
@@ -334,7 +334,7 @@ Socket.IO chỉ đi một chiều từ server tới client: backend không nhậ
 
 - **BR6-1 [X]:** IF kết nối socket không có token hợp lệ, THEN THE backend SHALL không cho vào phòng nào.
 - **BR6-2 [U]:** THE frontend SHALL coi sự kiện là **tín hiệu tải lại** dữ liệu qua REST, không dựa hoàn toàn vào payload.
-- **BR6-3 [E]:** WHEN có `order:confirm`, THE màn bếp SHALL kêu chuông. WHEN món chuyển `ready`, THE màn nhân viên SHALL kêu chuông.
+- **BR6-3 [E]:** WHEN có `order:confirm`, THE màn bếp SHALL kêu chuông. WHEN khách đặt đơn mới hoặc món chuyển `ready` (`task-notif:created` loại Đơn mới, Món xong), THE admin-fe của Staff, Manager, Owner SHALL kêu chuông ở **mọi trang**, một lần cho mỗi thông báo. Trình duyệt chặn âm thanh khi người dùng chưa bấm vào trang, nên admin-fe mở âm thanh ở lần bấm đầu tiên sau khi đăng nhập.
 
 ### 9.2 STOMP trạng thái bàn (WF2)
 
@@ -401,7 +401,7 @@ Tiêu chí nghiệm thu từng WF nằm trong spec WF đó (mục 2).
 | 2 | Owner tạo nhà hàng, chi nhánh, phòng, bàn; khai báo ngân hàng mặc định | Bàn hiện ở Sơ đồ bàn, trạng thái `AVAILABLE` |
 | 3 | Owner tạo danh mục, món; tạo tài khoản Staff, KDS | Staff, KDS đăng nhập, đổi mật khẩu lần đầu |
 | 4 | Khách quét QR, nhập tên, thêm món vào giỏ (2 điện thoại cùng bàn) | Giỏ đồng bộ hai máy; bàn chuyển `UNAVAILABLE` (đang giữ) |
-| 5 | Khách đặt đơn | Màn Đơn theo bàn của Staff hiện đơn trong 2 giây; bàn chuyển `OCCUPIED` |
+| 5 | Khách đặt đơn | Màn Đơn theo bàn của Staff hiện đơn trong 2 giây, Staff nghe chuông dù đang ở trang nào; bàn chuyển `OCCUPIED` |
 | 6 | Staff duyệt | Màn bếp có món, có chuông |
 | 7 | Bếp: Bắt đầu nấu → Nấu xong; Staff: Đã mang ra | Trạng thái món bên khách tự đổi; Staff nghe chuông khi `ready` |
 | 8 | Khách thử sửa món đang nấu | Bị từ chối (BR4-9) |
@@ -509,7 +509,7 @@ Mỗi WF ký thêm ở mục 5 trong spec của mình.
 | `AMOUNT_MISMATCH` | 409 | 3 | Tiền chuyển khoản không khớp |
 | `SESSION_ALREADY_PAID` / `PAYMENT_ALREADY_SETTLED` | 409 | 3 | Phiên / yêu cầu đã được thanh toán |
 | `BANK_NOT_CONFIGURED` | 409 | 3 | Chưa khai báo tài khoản nhận tiền |
-| `MENU_ITEM_INSUFFICIENT_STOCK` | 400 | 3/4/5 | Vượt số suất còn lại theo định mức, hoặc vượt số phần kho còn nấu được (BR5-27, BR5-28) |
+| `MENU_ITEM_INSUFFICIENT_STOCK` | 400 | 3/4/5 | Vượt số suất còn lại theo định mức, hoặc vượt số phần kho còn nấu được (BR5-38, BR5-39) |
 | `INVALID_MENU_QUOTA` | 400 | 3 | Định mức ngày / tuần / tháng không hợp lệ |
 | `SUBSCRIPTION_EXPIRED` | 409 | 1 | Gói hết hạn, OWNER và MANAGER không dùng được API quản lý |
 | `RESTAURANT_INACTIVE` | 409 | 1 | Nhà hàng bị ADMIN khoá |

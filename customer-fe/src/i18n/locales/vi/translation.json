@@ -52,6 +52,8 @@
     "placeError": "Không thể đặt món. Vui lòng thử lại.",
     "itemSoldOut": "Món này vừa hết, không thêm được.",
     "removeSoldOut": "Có món vừa hết. Bỏ món đó ra để đặt món.",
+    "onlyLeftLine": "Chỉ còn {{count}} phần",
+    "reduceToLeft": "Có món không còn đủ phần. Giảm số lượng để đặt món.",
     "syncError": "Không cập nhật được giỏ hàng chung. Vui lòng thử lại."
   },
   "orders": {

@@ -18,7 +18,7 @@ import static org.springframework.data.mongodb.core.query.Query.query;
 
 /**
  * Cau noi don hang va kho (WF4 <-> WF5): kiem tra ton truoc khi duyet, ghi so kho khi duyet, doi so luong
- * hoac huy mon da duyet (BR4-25, BR5-9, BR5-29). Ghi so loi thi giu trang thai mon va thu lai moi 30 giay.
+ * hoac huy mon da duyet (BR4-25, BR5-9, BR5-40). Ghi so loi thi giu trang thai mon va thu lai moi 30 giay.
  */
 @Service
 @lombok.extern.slf4j.Slf4j
@@ -31,7 +31,7 @@ public class CookingService {
     private final MongoTemplate db;
     private final UserRepository users;
 
-    /** Tu choi neu kho khong du cho cac mon them vao (BR5-27, BR5-28). */
+    /** Tu choi neu kho khong du cho cac mon them vao (BR5-38, BR5-39). */
     void requireStock(Order order, List<OrderItem> added, boolean afterPending) {
         java.util.Map<String, Integer> portions = new java.util.HashMap<>();
         java.util.Map<String, String> names = new java.util.HashMap<>();
@@ -42,13 +42,18 @@ public class CookingService {
         inventory.requireStock(order.getRestaurantId(), order.getBranchId(), portions, afterPending, names);
     }
 
+    /** BR5-38: bao cac ban tai lai thuc don khi so phan con dat duoc cua mon vua doi. */
+    void announce(Order order, OrderItem item) {
+        inventory.announce(order.getRestaurantId(), order.getBranchId(), List.of(item.getMenuItemId()));
+    }
+
     /** Nhan vien vua duyet, doi so luong, huy hoac bat dau nau mon: ghi so kho cho dung voi mon luc nay. */
     void settle(AuthUser user, Order order, OrderItem item) {
         handOff(user.id(), order, item);
         deliver(user, item);
     }
 
-    /** Khach giam hoac huy mon da duyet: ghi so thay mat nhan vien da duyet don (BR5-29). */
+    /** Khach giam hoac huy mon da duyet: ghi so thay mat nhan vien da duyet don (BR5-40). */
     public void settleForGuest(Order order, OrderItem item) {
         if (order.getStaffId() == null) return;
         handOff(order.getStaffId(), order, item);

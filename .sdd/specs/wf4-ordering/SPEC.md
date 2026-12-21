@@ -2,7 +2,7 @@
 
 | Mục | Nội dung |
 |---|---|
-| Phiên bản | **1.9.0** |
+| Phiên bản | **1.9.1** |
 | Trạng thái | **DRAFT**: chờ người phụ trách ký mục 5. Đủ chữ ký thì đổi thành **APPROVED**, gắn tag git `spec/wf4-ordering/v1.7.0` |
 | Phụ trách | Trường Anh |
 | Căn cứ | Đối chiếu API, mã yêu cầu và test với code `main` `8ecd22e` (2026-12-18), cộng các thay đổi ghi ở CHANGELOG cùng ngày |
@@ -67,7 +67,7 @@ Ghi theo bước `/speckit-clarify`. Câu đã trả lời lấy từ spec và c
 
 - **BR4-1 [E]:** WHEN khách nhập tên ở bàn chưa có phiên mở, THE hệ thống SHALL mở phiên bàn mới và cấp `guestToken` hạn **12 giờ**; nếu bàn đã có phiên mở thì cho khách vào phiên đó. Lúc này bàn mới được giữ (`UNAVAILABLE`), chưa phải `OCCUPIED` (BR2-10).
 - **BR4-24 [E]:** WHEN khách đặt đơn đầu tiên của phiên, THE hệ thống SHALL đánh dấu phiên `hasOrder = true` và chuyển bàn sang `OCCUPIED`.
-- **BR4-25 [E]:** WHEN nhân viên duyệt món, hoặc món đã duyệt bị đổi số lượng hay huỷ, THE hệ thống SHALL gọi WF5 ghi sổ kho theo định lượng (BR5-9, BR5-29). IF ghi sổ lỗi, THEN trạng thái món SHALL vẫn được giữ và hệ thống SHALL thử lại mỗi 30 giây.
+- **BR4-25 [E]:** WHEN nhân viên duyệt món, hoặc món đã duyệt bị đổi số lượng hay huỷ, THE hệ thống SHALL gọi WF5 ghi sổ kho theo định lượng (BR5-9, BR5-40). IF ghi sổ lỗi, THEN trạng thái món SHALL vẫn được giữ và hệ thống SHALL thử lại mỗi 30 giây.
 - **BR4-2 [X]:** IF bàn, chi nhánh hoặc nhà hàng đang tắt, hoặc bàn không thuộc chi nhánh trong link, THEN THE hệ thống SHALL từ chối khách vào bàn.
 - **BR4-3 [U]:** THE giỏ hàng SHALL dùng chung cho mọi khách cùng phiên bàn.
 - **BR4-4 [E]:** WHEN giỏ chung thay đổi, THE hệ thống SHALL phát `cart:updated` tới mọi khách cùng phiên.
@@ -85,13 +85,13 @@ Ghi theo bước `/speckit-clarify`. Câu đã trả lời lấy từ spec và c
 - **BR4-22 [U]:** THE nút "Báo món sai" của khách SHALL dùng lại API gọi nhân viên (`GENERAL_ASSISTANCE`, ghi chú kèm tên món), chịu cùng giới hạn 60 giây ở BR4-15.
 - **BR4-23 [U]:** THE màn "Đơn theo bàn" SHALL cho lọc theo bàn và chỉ đơn còn món chờ duyệt; màn bếp SHALL cho gom món cùng tên và ghi chú trong mỗi cột (lọc, gom ở giao diện, không thêm API).
 - **BR4-12 [E]:** WHEN nhân viên duyệt đơn, THE hệ thống SHALL chuyển mọi món `pending` của đơn sang `confirmed` và phát `order:confirm`.
-- **BR4-31 [X]:** IF khách thêm giỏ hoặc đặt món vượt số phần kho còn đặt được, hoặc nhân viên duyệt món mà kho không đủ, THEN THE hệ thống SHALL trả `MENU_ITEM_INSUFFICIENT_STOCK` (BR5-27, BR5-28). Máy khách SHALL khoá nút "+" khi số trong giỏ bằng số phần còn lại và báo "Món X chỉ còn N phần".
+- **BR4-31 [X]:** IF khách thêm giỏ hoặc đặt món vượt số phần kho còn đặt được, hoặc nhân viên duyệt món mà kho không đủ, THEN THE hệ thống SHALL trả `MENU_ITEM_INSUFFICIENT_STOCK` (BR5-38, BR5-39). Máy khách SHALL khoá nút "+" khi số trong giỏ bằng số phần còn lại và báo "Món X chỉ còn N phần".
 - **BR4-13 [U]:** THE hàng đợi bếp SHALL gồm món `confirmed`, `cooking`, `ready` của chi nhánh, món đặt trước đứng trước.
 - **BR4-14 [U]:** THE hệ thống SHALL phát mọi sự kiện đơn hàng qua **một chỗ duy nhất** là `OrderEvents.send`, trừ `order:paid` do `PaymentLifecycleService` (WF3) phát sau khi thanh toán ([system-arch mục 9.1](../../global/system-arch.md)).
 - **BR4-15 [X]:** IF một phiên gọi nhân viên lần nữa trong vòng **60 giây**, THEN THE hệ thống SHALL từ chối (429). Loại yêu cầu hợp lệ: `WET_TISSUES`, `REFILL_WATER`, `GENERAL_ASSISTANCE`, `CASH_PAYMENT`.
 - **BR4-16 [E]:** WHEN khách gọi nhân viên, THE hệ thống SHALL tạo thông báo và phát `staff:call` tới Staff của chi nhánh và Owner.
 - **BR4-26 [E]:** WHEN có khách gọi, THE màn admin-fe của Staff SHALL rung chuông và hiện thông báo gồm tên bàn, loại yêu cầu, ghi chú và giờ gọi ở **mọi trang**, giữ tới khi có người nhận hoặc quá 60 phút. Yêu cầu `CASH_PAYMENT` có thêm nút mở trang Thanh Toán. Cùng bàn gọi lại cùng yêu cầu thì gộp thành một dòng.
-- **BR4-27 [U]:** THE nút chuông của Owner, Manager, Staff SHALL hiện thông báo thật lấy từ API: khách gọi, đơn mới, món nấu xong, tồn kho thấp; chỉ của chi nhánh mình được phép, và Staff SHALL không thấy tồn kho thấp. Số trên chuông là số thông báo chưa ai nhận.
+- **BR4-27 [U]:** THE nút chuông của Owner, Manager, Staff SHALL hiện thông báo thật lấy từ API: khách gọi, đơn mới, món nấu xong, tồn kho thấp; chỉ của chi nhánh mình được phép, và Staff SHALL không thấy tồn kho thấp. Số trên chuông là số thông báo chưa ai nhận. Khách gọi, đơn mới và món nấu xong SHALL kêu chuông ở mọi trang (BR6-3).
 - **BR4-28 [E]:** WHEN một người nhận thông báo, THE hệ thống SHALL ghi người nhận và phát `task-notif:taken` để các máy khác cập nhật. IF người khác đã nhận trước, THEN trả `TASK_ALREADY_TAKEN` (409); cùng người bấm lại thì trả kết quả cũ. IF thông báo ngoài phạm vi, THEN trả 404.
 - **BR4-29 [E]:** WHEN đơn được duyệt hoặc món được mang ra, THE hệ thống SHALL tự đánh dấu đã nhận cho thông báo "Đơn mới" hoặc "Món đã xong" tương ứng.
 - **BR4-30 [E]:** WHEN phiên được chuyển bàn (BR2-23), THE hệ thống SHALL phát `session:moved` tới khách; máy đang mở SHALL tự sang bàn mới, giữ tên, giỏ và đơn, không phải quét lại QR. Máy lỡ sự kiện SHALL tự sang bàn mới khi kết nối lại, dựa vào `tableId` trong `GET /api/customer/cart`. Khách của phiên trống bị đóng ở bàn đích SHALL được mời nhập lại tên để vào phiên vừa chuyển tới. Màn nhân viên và bếp SHALL hiện tên bàn mới không cần F5.

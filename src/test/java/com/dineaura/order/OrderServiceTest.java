@@ -89,7 +89,7 @@ class OrderServiceTest {
                 e -> assertThat(e.getErrorCode()).isEqualTo("NOTHING_TO_CONFIRM"));
     }
 
-    /** BR5-9, BR5-28 (AC4-14): kho khong du thi khong duyet; duyet duoc thi ghi so kho cho tung mon vua duyet. */
+    /** BR5-9, BR5-39 (AC4-14): kho khong du thi khong duyet; duyet duoc thi ghi so kho cho tung mon vua duyet. */
     @Test
     void confirmChecksStockFirstAndRecordsEveryConfirmedItem() {
         OrderItem first = item("a", OrderItemStatus.PENDING, "01:00");
@@ -111,7 +111,7 @@ class OrderServiceTest {
         verify(cooking).settle(staff, order, second);
     }
 
-    /** BR5-27 -> BR5-29: tang so luong phai du kho; mon da duyet doi so luong hay huy thi ghi lai so kho. */
+    /** BR5-38 -> BR5-40: tang so luong phai du kho; mon da duyet doi so luong hay huy thi ghi lai so kho. */
     @Test
     void staffEditsCheckStockForMoreAndSettleConfirmedItems() {
         order.setRestaurantId("r1");
@@ -133,6 +133,9 @@ class OrderServiceTest {
 
         service.cancelItem(staff, "b1", "a");
         verify(cooking, org.mockito.Mockito.times(2)).settle(staff, order, confirmed);
+        // BR5-38: moi lan sua hay huy deu bao cac ban tai lai thuc don.
+        verify(cooking, org.mockito.Mockito.times(2)).announce(order, confirmed);
+        verify(cooking).announce(order, pending);
     }
 
     @Test

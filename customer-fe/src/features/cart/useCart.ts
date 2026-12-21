@@ -157,7 +157,7 @@ export const useCart = ({
     })
   ), [lines, menuItemById]);
 
-  /** Khoa nut "+" khi gio da bang so suat con dat duoc (BR4-31, BR5-27). */
+  /** Khoa nut "+" khi gio da bang so suat con dat duoc (BR4-31, BR5-38). */
   const reachedLimit = useCallback((item: MenuItem, current: number) => {
     if (item.remainingServings === null || current < item.remainingServings) return false;
     toast.error(t("menu.onlyLeft", { name: item.name, count: item.remainingServings }), { style: toastStyle });

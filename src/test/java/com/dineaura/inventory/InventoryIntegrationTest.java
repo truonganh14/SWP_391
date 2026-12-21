@@ -373,7 +373,7 @@ class InventoryIntegrationTest {
         fails("OPENING_ALREADY_SET", 400, () -> tickets.opening(branch.getId(), input(1, 10)));
     }
 
-    /** BR5-4, AC5-9. */
+    /** BR5-4, AC5-20. */
     @Test
     void deletedDishDoesNotLockItsIngredients() {
         Ingredient kept = catalog.saveIngredient(null, ingredient("Muối", "1", "0"));
@@ -467,7 +467,7 @@ class InventoryIntegrationTest {
         return order;
     }
 
-    /** BR5-27 (AC5-10): khach khong dat qua so phan con lai sau khi tru phan cac ban dang cho duyet. */
+    /** BR5-38 (AC5-18): khach khong dat qua so phan con lai sau khi tru phan cac ban dang cho duyet. */
     @Test
     void guestsCannotOrderMorePortionsThanStockLeftAfterPendingOrders() {
         tickets.opening(branch.getId(), input(100, 10));
@@ -498,13 +498,34 @@ class InventoryIntegrationTest {
                 java.util.Map.of(pho, 4, steak, 1), true, names)).isInstanceOf(ApiException.class);
         // Mon chua co dinh luong khong bi gioi han (BR5-11).
         service.requireStock(restaurant, branch.getId(), java.util.Map.of("no-recipe", 99), true, names);
-        // Nhan vien duyet: khong tru phan cho duyet, chi so voi ton (BR5-28).
+        // Nhan vien duyet: khong tru phan cho duyet, chi so voi ton (BR5-39).
         service.requireStock(restaurant, branch.getId(), java.util.Map.of(pho, 20), false, names);
         assertThatThrownBy(() -> service.requireStock(restaurant, branch.getId(), java.util.Map.of(pho, 21), false, names))
                 .isInstanceOf(ApiException.class);
     }
 
-    /** BR5-9, BR5-29, INV5-2 (AC5-11): duyet tru kho mot lan; giam hoac huy truoc khi nau thi cong tra dung phan bo. */
+    /** BR5-38: dat, sua, huy mon co dinh luong thi bao chi nhanh tai lai thuc don; mon khong dinh luong thi im lang. */
+    @Test
+    void portionChangesAnnounceAMenuRefreshOnlyForDishesWithARecipe() {
+        InventoryService service = new InventoryService(db, ledger, tenant, mock(BranchMenuItemService.class),
+                mock(TaskNotifService.class));
+        var realtime = mock(com.dineaura.menu.service.MenuRealtimePublisher.class);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "realtime", realtime);
+        var dish = new com.dineaura.menu.DefaultMenuItem();
+        dish.setId(new ObjectId().toHexString());
+        dish.setName("Phở bò");
+        db.save(dish);
+
+        service.announce(restaurant, branch.getId(), List.of(dish.getId()));
+        verifyNoInteractions(realtime);
+
+        recipe(dish.getId(), 80);
+        service.announce(restaurant, branch.getId(), List.of("no-recipe", dish.getId()));
+        verify(realtime).publishMenuStatusChange(eq(restaurant), eq(branch.getId()),
+                argThat(d -> dish.getId().equals(d.getId())), isNull(), isNull());
+    }
+
+    /** BR5-9, BR5-40, INV5-2 (AC5-19): duyet tru kho mot lan; giam hoac huy truoc khi nau thi cong tra dung phan bo. */
     @Test
     void confirmDeductsStockOnceRejectsShortageAndCancelReturnsIt() {
         tickets.opening(branch.getId(), input(160, 10));

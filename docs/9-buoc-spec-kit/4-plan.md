@@ -158,7 +158,7 @@ Bản gốc: [PLAN.md](../../.sdd/specs/wf3-menu-payment/PLAN.md)
 |---|---|---|---|
 | 1 | Khách bấm đặt, `POST /api/customer/orders/{restaurantId}/{branchId}` | `CustomerOrderService.createOrder` | Ghi `orders`, `orderitems` ở `pending`, chụp giá |
 | 2 | Báo nhân viên | Socket.IO `order:create` | `StaffOrdersPage.tsx` |
-| 3 | Nhân viên duyệt | `OrderService.confirm` | Kho không đủ thì từ chối (BR5-28). Đủ thì `pending` → `confirmed`, phát `order:confirm`, bếp kêu chuông |
+| 3 | Nhân viên duyệt | `OrderService.confirm` | Kho không đủ thì từ chối (BR5-39). Đủ thì `pending` → `confirmed`, phát `order:confirm`, bếp kêu chuông |
 | 4 | Trừ kho | `CookingService.settle` | Gọi WF5 ngay lúc duyệt (BR5-9). Ghi sổ lỗi thì món vẫn `confirmed`, 30 giây sau thử lại |
 | 5 | Bếp bấm Bắt đầu nấu | `OrderService.moveStatus` | `confirmed` → `cooking`, không trừ kho thêm |
 | 6 | Bếp bấm Nấu xong | `OrderService.moveStatus` | `cooking` → `ready`, báo nhân viên mang ra |

@@ -58,7 +58,7 @@ class CookingServiceTest {
         verify(db).updateFirst(any(Query.class), any(Update.class), eq(OrderItem.class));
     }
 
-    /** BR5-29: khach huy mon da duyet thi ghi so thay mat nhan vien da duyet don; chua ai duyet thi bo qua. */
+    /** BR5-40: khach huy mon da duyet thi ghi so thay mat nhan vien da duyet don; chua ai duyet thi bo qua. */
     @Test
     void guestCancellationIsRecordedAsTheStaffWhoConfirmed() {
         var inventory = mock(InventoryService.class);

@@ -12,7 +12,7 @@ export interface MenuItem {
   categoryId: string;
   /** Het hang hom nay: van hien tren thuc don, khong cho dat. */
   isSoldOut: boolean;
-  /** So suat con dat duoc (dinh muc hoac kho nguyen lieu, BR5-27); null la khong gioi han. */
+  /** So suat con dat duoc (dinh muc hoac kho nguyen lieu, BR5-38); null la khong gioi han. */
   remainingServings: number | null;
 }
 

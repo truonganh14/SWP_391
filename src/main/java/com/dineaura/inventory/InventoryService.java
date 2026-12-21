@@ -30,6 +30,9 @@ public class InventoryService {
     private final TenantService tenant;
     private final BranchMenuItemService menu;
     private final TaskNotifService notifications;
+    /** Khong co trong test don vi: khi do announce khong lam gi. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.dineaura.menu.service.MenuRealtimePublisher realtime;
 
     public Map<String, BigDecimal> plan(String restaurant, String menuId) {
         Recipe recipe = db.findOne(query(where("restaurantId").is(restaurant)
@@ -94,9 +97,9 @@ public class InventoryService {
         }
     }
 
-    // ------------------------------------------------------------ dat va duyet mon theo ton (BR5-27 -> BR5-29)
+    // ------------------------------------------------------------ dat va duyet mon theo ton (BR5-38 -> BR5-40)
 
-    /** So phan con dat duoc cua tung mon co dinh luong: ton tru phan cua cac mon dang cho duyet (BR5-27). */
+    /** So phan con dat duoc cua tung mon co dinh luong: ton tru phan cua cac mon dang cho duyet (BR5-38). */
     public Map<String, Integer> portions(String restaurant, String branch) {
         Map<String, BigDecimal> left = available(restaurant, branch, true);
         Map<String, Integer> result = new HashMap<>();
@@ -107,8 +110,22 @@ public class InventoryService {
     }
 
     /**
+     * BR5-38: so phan con dat duoc vua doi vi dat, sua, huy mon -> phat {@code menuItem:soldOut} mot lan cho chi
+     * nhanh de may khach tai lai thuc don. Bo qua neu khong mon nao co dinh luong (tranh bao thua cho nhan vien).
+     */
+    public void announce(String restaurant, String branch, Collection<String> menuIds) {
+        if (realtime == null || menuIds == null || menuIds.isEmpty()) return;
+        Map<String, Recipe> recipes = recipes(restaurant);
+        menuIds.stream()
+                .filter(id -> recipes.containsKey(id) && recipes.get(id).lines != null && !recipes.get(id).lines.isEmpty())
+                .findFirst()
+                .map(id -> db.findById(id, DefaultMenuItem.class))
+                .ifPresent(dish -> realtime.publishMenuStatusChange(restaurant, branch, dish, null, null));
+    }
+
+    /**
      * Tu choi neu ton khong du cho cac mon them vao. {@code afterPending}: tru truoc phan cua mon dang cho duyet
-     * (khach dat, BR5-27); false khi nhan vien duyet, vi phan duoc duyet da nam trong phan cho duyet (BR5-28).
+     * (khach dat, BR5-38); false khi nhan vien duyet, vi phan duoc duyet da nam trong phan cho duyet (BR5-39).
      */
     public void requireStock(String restaurant, String branch, Map<String, Integer> added, boolean afterPending,
                              Map<String, String> names) {
@@ -129,7 +146,7 @@ public class InventoryService {
 
     /**
      * Ghi so cho mot mon trong don theo trang thai va so luong hien tai: da duyet thi tru du dinh luong x so luong,
-     * cho duyet hoac da huy thi tra lai het (BR5-9, BR5-29, INV5-2). Goi lai nhieu lan khong ghi them.
+     * cho duyet hoac da huy thi tra lai het (BR5-9, BR5-40, INV5-2). Goi lai nhieu lan khong ghi them.
      */
     @Transactional
     public void settle(Branch branch, OrderItem item) {

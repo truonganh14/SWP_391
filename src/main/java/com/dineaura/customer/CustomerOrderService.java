@@ -66,7 +66,7 @@ public class CustomerOrderService {
     public Order create(GuestPrincipal guest, String restaurantId, String branchId, CreateOrderRequest req) {
         return SessionMutationLock.within(guest.sessionId(), () -> {
             requireUnpaidSession(guest);
-            // Cac ban cung chi nhanh dat lan luot de khong cung lay mot phan nguyen lieu (BR5-27).
+            // Cac ban cung chi nhanh dat lan luot de khong cung lay mot phan nguyen lieu (BR5-38).
             return StockLock.within(branchId, () -> createOrder(guest, restaurantId, branchId, req));
         });
     }
@@ -88,7 +88,7 @@ public class CustomerOrderService {
         var previousTableStatus = tableStatus.captureSingleTableStatus(table);
 
         List<OrderItem> items = toOrderItems(guest, session, req);
-        // Tinh tong theo nguyen lieu, ke ca cac mon dung chung nguyen lieu va phan ban khac dang cho duyet (BR5-27).
+        // Tinh tong theo nguyen lieu, ke ca cac mon dung chung nguyen lieu va phan ban khac dang cho duyet (BR5-38).
         Map<String, Integer> portions = new HashMap<>();
         Map<String, String> names = new HashMap<>();
         items.forEach(i -> {
@@ -111,6 +111,7 @@ public class CustomerOrderService {
         items.forEach(i -> i.setOrderId(orderId));
         orderItemRepository.saveAll(items);
         menuService.notifyQuotaStatus(restaurantId, branchId, menuItemIds(items));
+        inventory.announce(restaurantId, branchId, menuItemIds(items));
 
         table.setIsAvailable(false);
         Table updatedTable = tableRepository.save(table);
@@ -245,9 +246,10 @@ public class CustomerOrderService {
         order.recalculate(new ArrayList<>(current.values()));
         Order saved = orderRepository.save(order);
         menuService.notifyQuotaStatus(order.getRestaurantId(), order.getBranchId(), menuItemIds(changed));
-        // Mon da duyet da tru kho: khach giam hoac huy thi cong tra phan bo di (BR5-29).
+        // Mon da duyet da tru kho: khach giam hoac huy thi cong tra phan bo di (BR5-40).
         confirmed.forEach(oi -> stock.settleForGuest(order, oi));
 
+        inventory.announce(order.getRestaurantId(), order.getBranchId(), menuItemIds(changed));
         events.send(SocketEvents.ORDER_UPDATE, saved);
         return saved;
     }

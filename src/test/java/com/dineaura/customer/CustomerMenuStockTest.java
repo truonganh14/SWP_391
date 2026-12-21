@@ -15,7 +15,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
-/** BR5-27: menu khach gioi han so suat theo kho; kho het phan thi hien "Het mon" thay vi an mon. */
+/** BR5-38: menu khach gioi han so suat theo kho; kho het phan thi hien "Het mon" thay vi an mon. */
 class CustomerMenuStockTest {
     private final MenuAvailabilityService availability = mock(MenuAvailabilityService.class);
     private final InventoryService inventory = mock(InventoryService.class);

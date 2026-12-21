@@ -37,6 +37,11 @@ export const clearSharedCart = async () => (
   (await apiClient.delete<CartResponse>("/customer/cart")).data.data
 );
 
+/** Cau bao loi backend (vd "Mon Pho bo chi con 2 phan.") neu co. */
+export const getCartErrorMessage = (error: unknown): string | undefined => (
+  isAxiosError(error) ? error.response?.data?.message : undefined
+);
+
 /** Ma loi backend (vd MENU_ITEM_SOLD_OUT) neu co. */
 export const getCartErrorCode = (error: unknown): string | undefined => (
   isAxiosError(error) ? error.response?.data?.errorCode : undefined

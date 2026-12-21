@@ -36,7 +36,7 @@ public class CustomerMenuService {
     }
 
     /**
-     * BR5-27: so suat con lai cua khach la so nho hon giua dinh muc (BR3-16) va so phan kho con dat duoc;
+     * BR5-38: so suat con lai cua khach la so nho hon giua dinh muc (BR3-16) va so phan kho con dat duoc;
      * kho het phan thi mon hien "Het mon" (khong an), giong mon het do kho o BR5-13.
      */
     private static MenuItemView limitByStock(MenuItemView m, Integer stock) {

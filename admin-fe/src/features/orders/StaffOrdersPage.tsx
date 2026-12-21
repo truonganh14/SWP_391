@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AdminSession } from "@/shared/auth";
 import { BranchPicker, useWorkingBranch } from "./components/BranchPicker";
-import { money, orderService, playBell, statusLabels, time, useOrderEvents } from "./orderService";
+import { money, orderService, statusLabels, time, useOrderEvents } from "./orderService";
 import type { OrderCard, OrderItem } from "./orderService";
 import "./orders.css";
 
@@ -34,11 +34,8 @@ export default function StaffOrdersPage({ session }: { session: AdminSession }) 
 
   useEffect(() => { void load(); }, [load]);
 
-  // 2. Co su kien don hang -> tai lai; don moi hoac mon xong -> rung chuong.
-  useOrderEvents(token, (event, data) => {
-    if (event === "order:create" || (event === "order:status" && data.status === "ready")) playBell();
-    void load();
-  });
+  // 2. Co su kien don hang -> tai lai. Chuong don moi / mon xong kem o moi trang qua thong bao (useTaskNotifs, BR6-3).
+  useOrderEvents(token, () => { void load(); });
 
   // 3. Moi nut bam goi 1 API roi tai lai danh sach.
   const run = async (action: () => Promise<unknown>) => {
