@@ -89,7 +89,7 @@ Mỗi người nói phần mình theo bốn câu: **phần này giải quyết g
 | [WF2 Nhà hàng, bàn](../.sdd/specs/wf2-restaurant/SPEC.md) | Đức | Chi nhánh, nhân sự, phòng bàn, QR, trạng thái bàn | BR2-10: hai khách quét cùng lúc chỉ mở một phiên |
 | [WF3 Thực đơn, thanh toán](../.sdd/specs/wf3-menu-payment/SPEC.md) | Tùng | Thực đơn theo chi nhánh, thu tiền, doanh thu | BR3-21: đã trả rồi thì không tạo thanh toán thứ hai |
 | [WF4 Gọi món, bếp](../.sdd/specs/wf4-ordering/SPEC.md) | Trường Anh | Giỏ chung, đặt món, duyệt, bếp | BR4-7: không cho nhảy cóc trạng thái |
-| [WF5 Kho](../.sdd/specs/wf5-inventory/SPEC.md) | Linh | Nhập kho, tự trừ khi nấu, tự báo hết món | BR5-10: mỗi món chỉ trừ kho một lần |
+| [WF5 Kho](../.sdd/specs/wf5-inventory/SPEC.md) | Linh | Nhập kho, trừ kho khi duyệt món, chặn đặt quá tồn, tự báo hết món | BR5-10: mỗi món chỉ trừ kho một lần |
 
 **Nối các phần bằng một câu chuyện:** Owner mở tài khoản (WF1) → tạo chi nhánh và bàn (WF2) → tạo món (WF3) → khách gọi món, bếp nấu (WF4) → kho tự trừ (WF5) → khách trả tiền, chủ xem doanh thu (WF3).
 

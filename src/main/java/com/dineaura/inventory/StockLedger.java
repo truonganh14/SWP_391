@@ -48,6 +48,11 @@ class StockLedger {
     }
 
     void post(Branch branch, String type, String ref, Line line, BigDecimal delta, String reason) {
+        post(branch, type, ref, line, delta, reason, "");
+    }
+
+    /** {@code suffix} phan biet cac dong dieu chinh sau cua cung mot mon trong don (INV5-2). */
+    void post(Branch branch, String type, String ref, Line line, BigDecimal delta, String reason, String suffix) {
         Ingredient item = required(db.findOne(query(where("restaurantId").is(branch.getRestaurantId())
                 .and("id").is(line.ingredientId).and("isDeleted").is(false)), Ingredient.class));
         Balance stock = balance(branch, item.id);
@@ -63,6 +68,7 @@ class StockLedger {
         check(delta.stripTrailingZeros().scale() <= 3, "INVALID_FIELDS");
         stock.quantity = before.add(delta);
         Movement entry = movement(stock, type, ref, delta, reason);
+        entry.id = type + ":" + ref + suffix + ":" + stock.ingredientId;
         if ("IMPORT".equals(type)) {
             entry.unitCost = BigDecimal.valueOf(line.unitPrice)
                     .divide(item.purchaseFactor, 0, java.math.RoundingMode.HALF_UP).longValueExact();
@@ -86,7 +92,7 @@ class StockLedger {
         entry.type = type;
         entry.quantity = delta;
         entry.unitCost = stock.avgCost;
-        entry.refType = "CONSUME".equals(type) ? "ORDER_ITEM" : type;
+        entry.refType = "CONSUME".equals(type) || "RETURN".equals(type) ? "ORDER_ITEM" : type;
         entry.refId = ref;
         entry.reason = reason;
         entry.createdBy = tenant.getCurrentUserId();

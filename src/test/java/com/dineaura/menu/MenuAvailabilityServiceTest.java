@@ -43,7 +43,7 @@ class MenuAvailabilityServiceTest {
         availabilityService = new MenuAvailabilityServiceImpl(
                 restaurantRepository, defaultMenuItemRepository, branchMenuItemRepository,
                 soldOutRepository, categoryRepository);
-        customerMenuService = new CustomerMenuService(availabilityService);
+        customerMenuService = new CustomerMenuService(availabilityService, org.mockito.Mockito.mock(com.dineaura.inventory.InventoryService.class));
     }
 
     @Test

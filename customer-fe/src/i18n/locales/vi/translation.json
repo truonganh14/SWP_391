@@ -21,6 +21,8 @@
     "cart": "Giỏ hàng"
   },
   "menu": {
+    "onlyLeft": "Món {{name}} chỉ còn {{count}} phần.",
+    "notEnoughLeft": "Món này không còn đủ phần, giỏ đã được cập nhật.",
     "noItems": "Không có món nào phù hợp với bộ lọc.",
     "viewDetailsFor": "Xem chi tiết {{name}}",
     "dishNotFound": "Không tìm thấy món",

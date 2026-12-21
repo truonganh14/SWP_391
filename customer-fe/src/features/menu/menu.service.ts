@@ -18,11 +18,11 @@ interface ApiMenuItem {
   remainingServings?: number | null;
 }
 
-/** GET /customer/menu/{restaurantId}/{branchId} - bo mon bi an va mon het suat. */
+/** GET /customer/menu/{restaurantId}/{branchId} - bo mon bi an va mon het suat dinh muc; mon het phan kho hien "Het mon". */
 export const getMenu = async (restaurantId: string, branchId: string): Promise<MenuItem[]> => {
   const response = await apiClient.get<{ data: ApiMenuItem[] }>(`/customer/menu/${restaurantId}/${branchId}`);
   return response.data.data
-    .filter((item) => !item.hidden && !item.quotaExhausted && (item.remainingServings ?? 1) > 0)
+    .filter((item) => !item.hidden && !item.quotaExhausted)
     .map((item) => ({
       id: item._id,
       name: item.name,
@@ -34,5 +34,6 @@ export const getMenu = async (restaurantId: string, branchId: string): Promise<M
       categoryId: item.category?._id ?? "",
       category: item.category?.name ?? "",
       isSoldOut: item.isSoldOut,
+      remainingServings: item.remainingServings ?? null,
     }));
 };

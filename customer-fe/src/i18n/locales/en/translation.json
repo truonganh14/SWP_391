@@ -21,6 +21,8 @@
     "cart": "Cart"
   },
   "menu": {
+    "onlyLeft": "Only {{count}} portions of {{name}} left.",
+    "notEnoughLeft": "Not enough portions left; the cart has been updated.",
     "noItems": "No dishes match your filters.",
     "viewDetailsFor": "View details for {{name}}",
     "dishNotFound": "Dish not found",

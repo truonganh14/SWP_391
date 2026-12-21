@@ -111,7 +111,8 @@ export const useCart = ({
     } catch (error) {
       failed = true;
       const code = getCartErrorCode(error);
-      toast.error(t(code === "MENU_ITEM_SOLD_OUT" ? "cart.itemSoldOut" : "cart.syncError"), { style: toastStyle });
+      toast.error(t(code === "MENU_ITEM_SOLD_OUT" ? "cart.itemSoldOut"
+        : code === "MENU_ITEM_INSUFFICIENT_STOCK" ? "menu.notEnoughLeft" : "cart.syncError"), { style: toastStyle });
       return false;
     } finally {
       pendingRef.current -= 1;
@@ -156,6 +157,13 @@ export const useCart = ({
     })
   ), [lines, menuItemById]);
 
+  /** Khoa nut "+" khi gio da bang so suat con dat duoc (BR4-31, BR5-27). */
+  const reachedLimit = useCallback((item: MenuItem, current: number) => {
+    if (item.remainingServings === null || current < item.remainingServings) return false;
+    toast.error(t("menu.onlyLeft", { name: item.name, count: item.remainingServings }), { style: toastStyle });
+    return true;
+  }, [t]);
+
   const addToCart = useCallback((item: MenuItem) => {
     if (item.isSoldOut) {
       toast.error(t("menu.soldOutCannotOrder", { name: item.name }), { style: toastStyle });
@@ -164,6 +172,7 @@ export const useCart = ({
 
     const current = linesRef.current.find((line) => line.menuItemId === item.id)?.quantity ?? 0;
     if (current >= MAX_QUANTITY) return;
+    if (reachedLimit(item, current)) return;
 
     void runMutation(
       setLineQuantity(linesRef.current, item.id, current + 1),
@@ -172,18 +181,20 @@ export const useCart = ({
       if (!ok) return;
       toast.success(t("cart.addedToOrder", { name: item.name }), { style: toastStyle });
     });
-  }, [runMutation, t]);
+  }, [reachedLimit, runMutation, t]);
 
   const updateQuantity = useCallback((itemId: string, change: number) => {
     const current = linesRef.current.find((line) => line.menuItemId === itemId)?.quantity ?? 0;
     const next = Math.min(Math.max(current + change, 0), MAX_QUANTITY);
     if (next === current) return;
+    const item = menuItemById.get(itemId);
+    if (change > 0 && item && reachedLimit(item, current)) return;
 
     void runMutation(
       setLineQuantity(linesRef.current, itemId, next),
       () => setSharedCartQuantity(itemId, next),
     );
-  }, [runMutation]);
+  }, [menuItemById, reachedLimit, runMutation]);
 
   /** Huy ca gio chung cua ban (nut "Huy don" trong gio). */
   const clearCart = useCallback(() => {
