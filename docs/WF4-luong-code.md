@@ -3,6 +3,8 @@
 Tài liệu để trả lời nhanh khi hội đồng chỉ vào một nút và hỏi "code chạy từ đâu đến đâu".
 Mỗi dòng đi theo đúng thứ tự: **Giao diện → hàm gọi API → Controller → Service → Socket báo cho ai**.
 
+Cần tìm nhanh một hàm theo việc nó làm (gõ tiếng Việt): xem [TIM-CODE.md](TIM-CODE.md).
+
 ## Các file cần biết để giải thích (theo thứ tự nên show)
 
 Chỉ cần nắm 15 file này là giải thích được toàn bộ WF4. Các file khác trong `customer-fe` là giao diện (nút, thẻ món) hoặc phần thanh toán (nay thuộc WF3, trước là WF5).

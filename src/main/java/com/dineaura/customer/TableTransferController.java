@@ -25,9 +25,11 @@ import java.util.Map;
 public class TableTransferController {
     private final TableTransferService transfers;
 
+    // Than request chuyen ban: ban hien tai, phien ban, ban dich
     public record TransferRequest(@NotBlank String tableId, @NotBlank String guestSessionId,
                                   @NotBlank String targetTableId) {}
 
+    // API nut Chuyen ban (Staff, So do ban)
     @Operation(summary = "Move an open guest session to another table",
             description = "Keeps the session, cart, orders and item statuses. The target must have no active order items.")
     @PutMapping("/transfer-session")

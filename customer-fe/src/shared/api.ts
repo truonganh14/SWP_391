@@ -15,6 +15,7 @@ export const apiClient = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
+// Lay guest token dang luu de gan vao API
 const readGuestToken = () => {
   try {
     const raw = localStorage.getItem(CUSTOMER_AUTH_STORAGE_KEY);

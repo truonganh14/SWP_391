@@ -3,10 +3,12 @@
 
 // Dung chung 1 AudioContext: trinh duyet chi cho phat sau lan bam dau tien vao trang.
 let sound: AudioContext | null = null;
+// Lay bo phat am thanh dung chung (tao lan dau)
 const soundContext = () => (sound ??= new AudioContext());
 
 /** Mo khoa am thanh o lan bam / go phim dau tien de chuong ve sau kem duoc (BR6-3). Tra ve ham go bo. */
 export function unlockSound() {
+  // Lan bam dau tien: mo khoa am thanh cho chuong
   const unlock = () => {
     try { void soundContext().resume(); } catch { /* trinh duyet khong ho tro Web Audio */ }
   };

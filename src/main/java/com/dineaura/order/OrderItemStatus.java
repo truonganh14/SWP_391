@@ -13,6 +13,7 @@ import java.util.Map;
  * Mon chua nau (pending/confirmed) co the bi huy -> cancelled.
  */
 public final class OrderItemStatus {
+    // Chi chua hang so trang thai mon, khong tao doi tuong
     private OrderItemStatus() {
     }
 

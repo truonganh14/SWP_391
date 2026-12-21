@@ -10,6 +10,7 @@ import GuestLayout from "@/shared/GuestLayout";
 import { formatCurrency } from "@/shared/utils";
 import MenuItemCard from "./MenuItemCard";
 
+// Trang Thuc don: o tim mon, nut danh muc, danh sach the mon
 export default function MenuPage() {
   const { t } = useTranslation();
   const { menu, cart } = useGuestApp();

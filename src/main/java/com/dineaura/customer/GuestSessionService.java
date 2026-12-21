@@ -16,6 +16,7 @@ public class GuestSessionService {
     private final GuestSessionRepository sessionRepository;
     private final TableStatusService tableStatus;
 
+    // Mo phien ban moi khi khach dau tien quet QR, hoac lay phien dang mo
     public GuestSession openOrGet(String restaurantId, String branchId, Table table) {
         var exact = sessionRepository
                 .findFirstByRestaurantIdAndBranchIdAndTableIdAndEndedAtIsNull(restaurantId, branchId, table.getId());

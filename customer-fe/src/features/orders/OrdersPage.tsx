@@ -15,6 +15,7 @@ import CheckoutDialog from "@/features/payment/CheckoutDialog";
 import EditOrderDialog from "./EditOrderDialog";
 import OrderCard from "./OrderCard";
 
+// Trang Don hang cua khach: danh sach don, xem hoa don, thanh toan
 export default function OrdersPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -28,11 +29,13 @@ export default function OrdersPage() {
   const canCheckout = canCheckoutOrders(orders);
   const editingOrder = orders.find((order) => order.id === editingOrderId && canEditCustomerOrder(order));
 
+  // Nut Thanh toan: mo hop thoai chon cach tra tien
   const openCheckout = () => {
     payment.clearCheckout();
     setBillOpen(false);
     setCheckoutOpen(true);
   };
+  // Tra tien xong: quay ve trang thuc don
   const goHomeAfterPayment = async () => {
     await loadOrders();
     guest.clearGuestAuth();

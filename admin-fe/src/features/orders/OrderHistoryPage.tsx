@@ -11,11 +11,14 @@ import type { HistoryFilter, OrderCard, OrderDetail, TableOption } from "./order
 import "./orders.css";
 
 const timeZone = "Asia/Ho_Chi_Minh";
+// Ngay hom nay theo gio Viet Nam (yyyy-mm-dd)
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone });
+// Gio phut theo gio Viet Nam
 const time = (iso: string) => new Date(iso).toLocaleTimeString("vi-VN", {
   timeZone, hour: "2-digit", minute: "2-digit",
 });
 
+// Trang Lich su don: chon ngay, loc ban / da tra / ten khach, xem chi tiet
 export default function OrderHistoryPage({ session }: { session: AdminSession }) {
   const token = session.accessToken;
   const { branchId, setBranchId, branches } = useWorkingBranch(session);
@@ -33,6 +36,7 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
   const [selectedId, setSelectedId] = useState("");
   const [error, setError] = useState("");
 
+  // Doi bo loc lich su don thi ve trang 1
   const changeFilter = (next: HistoryFilter) => { setFilter(next); setPage(1); };
 
   // Danh sach ban cho o loc; doi chi nhanh thi bo loc ban cu.
@@ -98,6 +102,7 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
     return () => { active = false; };
   }, [token, branchId, selectedId]);
 
+  // Doi chi nhanh dang xem lich su
   function changeBranch(id: string) {
     setSelectedId("");
     setDetail(null);
@@ -197,6 +202,7 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
   );
 }
 
+// Gio cua 1 moc (dat, nau, mang ra), khong co thi gach ngang
 const clock = (iso?: string | null) => iso ? time(iso) : "–";
 
 /** Hop thoai chi tiet don: tung mon, ai dat, ai sua, khach da nhan chua, tien truoc thue / thue / tong. */

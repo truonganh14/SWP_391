@@ -47,10 +47,12 @@ public class OrderItem extends BaseDocument {
         }
     }
 
+    // Thanh tien 1 mon (gia x so luong)
     public double lineSubtotal() {
         return (priceSnapshot == null ? 0 : priceSnapshot) * (quantity == null ? 0 : quantity);
     }
 
+    // Tien thue 1 mon
     public double lineTax() {
         return lineSubtotal() * ((taxRateSnapshot == null ? 0 : taxRateSnapshot) / 100);
     }

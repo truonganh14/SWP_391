@@ -7,6 +7,7 @@ import { useSocketListener, CUSTOMER_SOCKET_EVENTS, ORDER_CHANGED_EVENTS } from 
 import type { CustomerOrder } from "@/shared/types";
 import { getCustomerOrders } from "./order.service";
 
+// Hook danh sach don cua ban, tu tai lai khi co su kien don hang
 export const useCustomerOrders = (
   tableId: string,
   enabled: boolean,
@@ -16,6 +17,7 @@ export const useCustomerOrders = (
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
 
+  // Tai danh sach don cua ban tu API
   const loadOrders = useCallback(async () => {
     if (!enabled) {
       setOrders([]);

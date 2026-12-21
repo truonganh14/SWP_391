@@ -38,6 +38,7 @@ export function openCalls(items: TaskNotif[], now: number): StaffCall[] {
   return [...calls.values()];
 }
 
+// Doi gio tao thanh "x phut truoc"
 export function timeAgo(createdAt: string, now: number): string {
   const minutes = Math.floor((now - Date.parse(createdAt)) / 60_000);
   if (minutes < 1) return "Vừa xong";

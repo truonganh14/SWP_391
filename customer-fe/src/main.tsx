@@ -1,3 +1,4 @@
+// Diem bat dau app khach: gan socket, router, thong bao (toast), ngon ngu roi ve App.
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Toaster } from "react-hot-toast";

@@ -32,6 +32,7 @@ interface TicketGroup {
   tickets: KitchenTicket[];
 }
 
+// Gop the bep cung ban cung don de bep nau mot lan
 function groupTickets(list: KitchenTicket[]): TicketGroup[] {
   const groups = new Map<string, TicketGroup>();
   for (const ticket of list) {
@@ -47,8 +48,10 @@ function groupTickets(list: KitchenTicket[]): TicketGroup[] {
   return [...groups.values()]; // giu thu tu mon dat truoc len truoc
 }
 
+// So phut tu luc dat (hien "x phut" tren the bep)
 const minutesAgo = (iso: string) => Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
 
+// Man bep (KDS): cot Mon moi / Dang nau / Nau xong, nut Bat dau nau, Nau xong
 export default function KitchenPage({ session }: { session: AdminSession }) {
   const token = session.accessToken;
   const { branchId, setBranchId, branches } = useWorkingBranch(session);

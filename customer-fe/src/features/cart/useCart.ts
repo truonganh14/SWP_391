@@ -26,6 +26,7 @@ const toastStyle = {
   fontWeight: "700",
 };
 
+// Doi so luong 1 dong trong gio (0 thi xoa dong)
 const setLineQuantity = (lines: SharedCartLine[], menuItemId: string, quantity: number) => {
   if (quantity <= 0) return lines.filter((line) => line.menuItemId !== menuItemId);
   if (lines.some((line) => line.menuItemId === menuItemId)) {
@@ -34,6 +35,7 @@ const setLineQuantity = (lines: SharedCartLine[], menuItemId: string, quantity: 
   return [...lines, { menuItemId, quantity }];
 };
 
+// Tong so mon trong gio (so tren nut gio hang)
 const totalQuantity = (lines: SharedCartLine[]) => lines.reduce((sum, line) => sum + line.quantity, 0);
 
 /**
@@ -61,6 +63,7 @@ export const useCart = ({
   const latestServerRef = useRef<SharedCart | null>(null);
   const orderingToastRef = useRef<Record<string, number>>({});
 
+  // Cap nhat gio tren may ngay (truoc khi server tra loi)
   const updateLines = useCallback((next: SharedCartLine[]) => {
     linesRef.current = next;
     setLines(next);
@@ -82,6 +85,7 @@ export const useCart = ({
     updateLines(next.items);
   }, [updateLines]);
 
+  // Tai lai gio chung tu server (khi may khac cung ban sua gio)
   const syncCart = useCallback(async () => {
     if (!enabled) return;
     try {
@@ -164,6 +168,7 @@ export const useCart = ({
     return true;
   }, [t]);
 
+  // Nut them vao gio: chan het mon, chan vuot so phan, bao "da them"
   const addToCart = useCallback((item: MenuItem) => {
     if (item.isSoldOut) {
       toast.error(t("menu.soldOutCannotOrder", { name: item.name }), { style: toastStyle });
@@ -183,6 +188,7 @@ export const useCart = ({
     });
   }, [reachedLimit, runMutation, t]);
 
+  // Nut + / - trong gio: chan vuot so phan con lai
   const updateQuantity = useCallback((itemId: string, change: number) => {
     const current = linesRef.current.find((line) => line.menuItemId === itemId)?.quantity ?? 0;
     const next = Math.min(Math.max(current + change, 0), MAX_QUANTITY);

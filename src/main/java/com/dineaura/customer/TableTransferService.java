@@ -51,8 +51,10 @@ public class TableTransferService {
     private final OrderEvents orderEvents;
     private final RealtimeNotifier realtime;
 
+    // Ket qua chuyen ban gui cho khach (session:moved)
     public record Result(String sessionId, String fromTableId, String tableId, String tableName) {}
 
+    // Chuyen ban: kiem tra quyen, ban dich trong, roi doi ban cua phien + don
     public Result transfer(String tableId, String guestSessionId, String targetTableId) {
         TenantContext tenant = access.context("manage_table");
         Table from = access.table(tableId);
@@ -70,6 +72,7 @@ public class TableTransferService {
                 () -> move(tenant, from.getId(), to.getId(), sessionId, waiting));
     }
 
+    // Doi ban cua phien, don, dong phien trong o ban dich, cap nhat trang thai 2 ban
     private Result move(TenantContext tenant, String fromId, String toId, String sessionId, List<String> waiting) {
         try (var lease = mutations.acquire(tenant.restaurantId())) {
             // Doc lai sau khi giu khoa: nguoi khac co the vua doi ban hoac phien.
@@ -116,6 +119,7 @@ public class TableTransferService {
         }
     }
 
+    // Ban phai dang hoat dong va thuoc chi nhanh duoc phep
     private Branch requireUsable(Table table) {
         Branch branch = access.branch(table.getBranchId());
         if (!Boolean.TRUE.equals(branch.getIsActive())) {
@@ -130,10 +134,12 @@ public class TableTransferService {
         return branch;
     }
 
+    // Cac phien dang mo cua ban
     private List<String> openSessionIds(Table table) {
         return sessions.findByTableIdAndEndedAtIsNull(table.getId()).stream().map(GuestSession::getId).toList();
     }
 
+    // Phien con mon chua huy (de biet ban dich co khach that hay khong)
     private boolean hasActiveItems(String sessionId) {
         List<String> orderIds = orders.findByGuestSessionIdOrderByCreatedAtAsc(sessionId).stream()
                 .map(Order::getId).toList();
@@ -141,11 +147,13 @@ public class TableTransferService {
                 .and("status").ne(OrderItemStatus.CANCELLED)), OrderItem.class);
     }
 
+    // Dong phien ban (giai phong ban)
     private void close(String sessionId) {
         mongo.updateFirst(query(where("id").is(sessionId).and("endedAt").is(null)),
                 Update.update("endedAt", Instant.now()).currentDate("updatedAt"), GuestSession.class);
     }
 
+    // Dat ban trong / co khach
     private void setAvailable(String tableId, boolean available) {
         mongo.updateFirst(query(where("id").is(tableId)),
                 Update.update("isAvailable", available).currentDate("updatedAt"), Table.class);

@@ -6,6 +6,7 @@ import type { CustomerOrder } from "@/shared/types";
 import { canEditCustomerOrder, formatCurrency, formatOrderTime } from "@/shared/utils";
 import OrderItemRow from "./OrderItemRow";
 
+// The 1 don: bam mo ra xem mon, tong tien, nut Sua don
 export default function OrderCard({ order, onEdit }: { order: CustomerOrder; onEdit: () => void }) {
   const { t, i18n } = useTranslation();
 

@@ -4,6 +4,7 @@ import type { CustomerSession } from "./useGuestApp";
 // Trang thai mon giong backend (OrderItemStatus.java):
 // pending -> confirmed -> cooking -> ready -> served, hoac cancelled.
 
+// Dinh dang tien VND
 export const formatCurrency = (value: number) => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(value) + "đ";
 
 /** Ngay gio hien tren don, theo ngon ngu khach chon; khong co gio thi tra chuoi rong. */

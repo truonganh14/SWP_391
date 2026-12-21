@@ -29,6 +29,7 @@ const defaultSession: CustomerSession = {
   tableLoading: true,
 };
 
+// Kho du lieu chung app khach: ban, gio, thuc don, don, nghe chuyen ban
 export function GuestAppProvider({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -40,6 +41,7 @@ export function GuestAppProvider({ children }: { children: ReactNode }) {
   const guestTableId = guest.session?.tableId;
   const { moveToTable } = guest;
 
+  // Staff chuyen ban: doi sang ban moi, giu nguyen phien
   const followTable = useCallback((tableId: string, fromTableId = guestTableId) => {
     if (!fromTableId || fromTableId === tableId) return;
     setLeftTables((current) => [...current.filter((id) => id !== tableId && id !== fromTableId), fromTableId]);
@@ -77,6 +79,7 @@ export function GuestAppProvider({ children }: { children: ReactNode }) {
     onTable: followTable,
   });
   const { syncCart } = cart;
+  // Dat mon xong: tai lai gio va don
   const handleOrderCreated = useCallback(() => {
     // Server da tru cac mon vua dat khoi gio chung; mon khach khac vua them van giu lai.
     void syncCart();
@@ -86,6 +89,7 @@ export function GuestAppProvider({ children }: { children: ReactNode }) {
     onOrderCreated: handleOrderCreated,
   });
 
+  // Cap nhat ban dang ngoi khi link QR doi
   const syncSession = useCallback((nextSession: CustomerSession) => {
     setSession((currentSession) => {
       if (

@@ -39,6 +39,7 @@ public class OrderController {
 
     private final OrderService service;
 
+    // API trang Don theo ban: don chua thanh toan
     @Operation(summary = "Don chua thanh toan cua chi nhanh")
     @PreAuthorize(FLOOR)
     @GetMapping("/orders/active")
@@ -47,6 +48,7 @@ public class OrderController {
         return ApiResponse.ok(service.activeOrders(me, branchId));
     }
 
+    // API nut Duyet don
     @Operation(summary = "Duyet don: mon pending -> confirmed")
     @PreAuthorize(FLOOR)
     @PutMapping("/orders/{orderId}/confirm")
@@ -56,6 +58,7 @@ public class OrderController {
         return ApiResponse.ok(service.confirm(me, branchId, orderId), "Da duyet don.");
     }
 
+    // API Staff sua so luong / ghi chu mon
     @Operation(summary = "Sua so luong / ghi chu mon chua nau")
     @PreAuthorize(FLOOR)
     @PutMapping("/orders/items/{itemId}")
@@ -66,6 +69,7 @@ public class OrderController {
         return ApiResponse.ok(service.updateItem(me, branchId, itemId, req), "Da cap nhat mon.");
     }
 
+    // API Staff huy mon chua nau
     @Operation(summary = "Huy mon chua nau")
     @PreAuthorize(FLOOR)
     @PutMapping("/orders/items/{itemId}/cancel")
@@ -75,6 +79,7 @@ public class OrderController {
         return ApiResponse.ok(service.cancelItem(me, branchId, itemId), "Da huy mon.");
     }
 
+    // API lich su don theo ngay, loc ban / da tra / ten khach
     @Operation(summary = "Lich su don theo ngay (yyyy-MM-dd, mac dinh hom nay); loc them tableId, paid, guest")
     @PreAuthorize(FLOOR)
     @GetMapping("/orders")
@@ -91,6 +96,7 @@ public class OrderController {
                 page, limit));
     }
 
+    // API chi tiet 1 don (lich su don)
     @Operation(summary = "Chi tiet 1 don: mon, nguoi dat, tien truoc thue, thue, tong")
     @PreAuthorize(FLOOR)
     @GetMapping("/orders/{orderId}")
@@ -100,6 +106,7 @@ public class OrderController {
         return ApiResponse.ok(service.detail(me, branchId, orderId));
     }
 
+    // API man bep: mon da duyet / dang nau / nau xong
     @Operation(summary = "Hang doi bep: mon confirmed / cooking / ready, dat truoc len truoc")
     @PreAuthorize(FLOOR_AND_KITCHEN)
     @GetMapping("/kitchen/items")
@@ -108,6 +115,7 @@ public class OrderController {
         return ApiResponse.ok(service.kitchenQueue(me, branchId));
     }
 
+    // API nut Bat dau nau / Nau xong / Da mang ra
     @Operation(summary = "Chuyen mon sang buoc tiep theo: cooking, ready hoac served")
     @PreAuthorize(FLOOR_AND_KITCHEN)
     @PutMapping("/kitchen/items/{itemId}/status")

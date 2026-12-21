@@ -15,6 +15,7 @@ export const useMenuCatalog = (restaurantId: string, branchId: string, enabled: 
   const [revision, setRevision] = useState(0);
   const [search, setSearch] = useState("");
   const [category, setSelectedCategory] = useState("");
+  // Tai lai thuc don (khi het mon / doi so phan / mo lai trang)
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
 
   useEffect(() => {

@@ -19,6 +19,7 @@ import org.springframework.stereotype.Component;
 public class BranchAccess {
     private final BranchRepository branchRepository;
 
+    // Kiem tra quyen chi nhanh: Staff/KDS/Manager chi chi nhanh duoc gan, Owner chi nha hang minh
     public Branch check(AuthUser me, String branchId) {
         Branch branch = branchRepository.findById(branchId)
                 .filter(b -> !Boolean.TRUE.equals(b.getIsDeleted()))

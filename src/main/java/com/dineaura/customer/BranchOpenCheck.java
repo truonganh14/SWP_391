@@ -15,6 +15,7 @@ public class BranchOpenCheck {
     private final BranchRepository branchRepository;
     private final RestaurantRepository restaurantRepository;
 
+    // Kiem tra chi nhanh ton tai va dang hoat dong (chi nhanh dong cua -> chan khach)
     public Branch activeBranch(String branchId) {
         Branch branch = branchRepository.findById(branchId)
                 .filter(b -> !Boolean.TRUE.equals(b.getIsDeleted()))

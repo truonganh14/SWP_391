@@ -47,6 +47,7 @@ public class CustomerController {
     private final CustomerBillService billService;
     private final SessionCartService cartService;
 
+    // API khach nhap ten vao ban (quet QR): tao khach + guest token
     @Operation(summary = "Create new guest (khach nhap ten sau khi quet QR ban), tra ve guestToken")
     @PostMapping("/auth/{restaurantId}/{branchId}/{tableId}")
     public ResponseEntity<Map<String, Object>> createGuest(@PathVariable String restaurantId,
@@ -58,6 +59,7 @@ public class CustomerController {
                         Ids.require(branchId, "branchId"), Ids.require(tableId, "tableId"), req.name()));
     }
 
+    // API lay ten, logo nha hang, chi nhanh, ban cho dau trang app khach
     @Operation(summary = "Get current restaurant and branch for customer; them ?tableId= de lay ten ban va phong cua khach")
     @GetMapping("/restaurants/{restaurantId}/{branchId}")
     public ResponseEntity<Map<String, Object>> restaurant(@PathVariable String restaurantId,
@@ -69,6 +71,7 @@ public class CustomerController {
     }
 
 
+    // API thuc don cua chi nhanh cho khach (so phan con lai, het mon)
     @Operation(summary = "Get menu for customer")
     @GetMapping("/menu/{restaurantId}/{branchId}")
     public ResponseEntity<Map<String, Object>> menu(@PathVariable String restaurantId,
@@ -86,6 +89,7 @@ public class CustomerController {
         return ApiResponse.ok(menuService.branchMenu(rId, bId, true, filter), "Menu fetched successfully");
     }
 
+    // API xem gio chung cua ban
     @Operation(summary = "Get shared cart of the table (gio hang chung cua phien)")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/cart")
@@ -94,6 +98,7 @@ public class CustomerController {
         return ApiResponse.ok(cartService.get(guest), "Cart fetched successfully");
     }
 
+    // API them mon vao gio chung (nut them vao gio)
     @Operation(summary = "Add item to shared cart (cong them quantity, mac dinh 1); phat cart:updated cho ca ban")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/cart/items")
@@ -104,6 +109,7 @@ public class CustomerController {
                 "Cart updated successfully");
     }
 
+    // API doi so luong mon trong gio (nut + / -)
     @Operation(summary = "Set quantity of an item in shared cart (0 = remove)")
     @SecurityRequirement(name = "bearerAuth")
     @PutMapping("/cart/items/{menuItemId}")
@@ -115,6 +121,7 @@ public class CustomerController {
                 "Cart updated successfully");
     }
 
+    // API huy ca gio (nut Huy don trong gio)
     @Operation(summary = "Clear shared cart")
     @SecurityRequirement(name = "bearerAuth")
     @DeleteMapping("/cart")
@@ -123,6 +130,7 @@ public class CustomerController {
         return ApiResponse.ok(cartService.clear(guest), "Cart cleared successfully");
     }
 
+    // API dat mon (nut Dat mon): tao don cho duyet
     @Operation(summary = "Create new order (muon tang so luong mon thi cung dat don moi)")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/orders/{restaurantId}/{branchId}")
@@ -135,6 +143,7 @@ public class CustomerController {
                 Ids.require(branchId, "branchId"), req), "Order created successfully");
     }
 
+    // API danh sach don cua ban (trang Don hang cua khach)
     @Operation(summary = "Get order items of table at current session")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/orders/{tableId}")
@@ -147,6 +156,7 @@ public class CustomerController {
                 : ApiResponse.ok(data, "Order items fetched successfully");
     }
 
+    // API khach sua / huy mon chua duyet (nut Sua don)
     @Operation(summary = "Update order items: giam so luong / sua ghi chu mon chua nau; quantity = 0 la huy mon (xoa mem)")
     @SecurityRequirement(name = "bearerAuth")
     @PutMapping("/orders/{orderId}")
@@ -158,6 +168,7 @@ public class CustomerController {
                 "Order items updated successfully");
     }
 
+    // API nut Da nhan mon
     @Operation(summary = "Khach xac nhan da nhan mon da mang ra (served); khong doi trang thai mon")
     @SecurityRequirement(name = "bearerAuth")
     @PutMapping("/orders/items/{orderItemId}/received")
@@ -181,6 +192,7 @@ public class CustomerController {
                 + ". Please wait a moment.");
     }
 
+    // API hoa don tam tinh cua ban (nut Xem hoa don)
     @Operation(summary = "View bill: hoa don tam tinh cua phien hien tai (mon da xac nhan / dang cho, thue, tong)")
     @SecurityRequirement(name = "bearerAuth")
     @GetMapping("/bill")
@@ -189,6 +201,7 @@ public class CustomerController {
         return ApiResponse.ok(billService.currentBill(guest), "Bill fetched successfully");
     }
 
+    // API thanh toan online cua khach (WF3)
     @Operation(summary = "Create payment online (tra ve du lieu tao QR VietQR)")
     @SecurityRequirement(name = "bearerAuth")
     @PostMapping("/payment/pay-online")

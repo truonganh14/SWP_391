@@ -9,6 +9,7 @@ import { useGuestNavigation } from "@/shared/useGuestNavigation";
 import GuestLayout from "@/shared/GuestLayout";
 import { formatCurrency } from "@/shared/utils";
 
+// Trang chi tiet mon: anh, gia, nguyen lieu, nut them vao gio
 export default function MenuDetailPage() {
   const { t } = useTranslation();
   const navigate = useNavigate();

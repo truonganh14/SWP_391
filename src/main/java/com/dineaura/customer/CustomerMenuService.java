@@ -21,10 +21,12 @@ public class CustomerMenuService {
     private final MenuAvailabilityService menuAvailabilityService;
     private final InventoryService inventory;
 
+    // Bo loc thuc don: tu khoa, danh muc, mon chay, khoang gia
     public record Filter(String search, String categoryId, Boolean isVegetarian, Double minPrice, Double maxPrice) {
         public static final Filter NONE = new Filter(null, null, null, null, null);
     }
 
+    // Thuc don chi nhanh; khach xem thi gioi han so phan theo kho (het mon)
     public List<MenuItemView> branchMenu(String restaurantId, String branchId, boolean customerView, Filter f) {
         MenuFilter mapped = f == null
                 ? MenuFilter.NONE
@@ -49,10 +51,12 @@ public class CustomerMenuService {
                 m.soldThisMonth(), remaining, m.quotaExhausted());
     }
 
+    // Danh sach mon het hom nay cua chi nhanh
     public Set<String> soldOutToday(String branchId) {
         return menuAvailabilityService.soldOutToday(branchId);
     }
 
+    // Bao het suat dinh muc (realtime) sau khi dat / sua don
     public void notifyQuotaStatus(String restaurantId, String branchId, Set<String> menuItemIds) {
         menuAvailabilityService.notifyQuotaStatus(restaurantId, branchId, menuItemIds);
     }

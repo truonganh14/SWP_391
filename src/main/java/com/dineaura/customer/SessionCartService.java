@@ -33,6 +33,7 @@ public class SessionCartService {
     private final CustomerMenuService menuService;
     private final RealtimeNotifier notifier;
 
+    // Xem gio chung cua ban
     public Map<String, Object> get(GuestPrincipal guest) {
         GuestSession session = currentSession(guest);
         Map<String, Object> cart = view(cartRepository.findById(session.getId()).orElseGet(() -> empty(session.getId())));
@@ -83,6 +84,7 @@ public class SessionCartService {
         });
     }
 
+    // Huy ca gio chung
     public Map<String, Object> clear(GuestPrincipal guest) {
         GuestSession session = currentSession(guest);
         return mutate(session.getId(), guest.guestName(), cart -> cart.getItems().clear());
@@ -109,6 +111,7 @@ public class SessionCartService {
 
     // ---------------------------------------------------------------- internals
 
+    // Sua gio co khoa theo phien ban, tang version, phat cart:updated cho moi may cung ban
     private Map<String, Object> mutate(String sessionId, String actor, Consumer<SessionCart> change) {
         for (int attempt = 1; ; attempt++) {
             SessionCart cart = cartRepository.findById(sessionId).orElseGet(() -> empty(sessionId));
@@ -128,6 +131,7 @@ public class SessionCartService {
         }
     }
 
+    // Mon phai con ban (khong het mon) moi them vao gio
     private MenuItemView requireOrderable(GuestSession session, String menuItemId) {
         MenuItemView item = menuService
                 .branchMenu(session.getRestaurantId(), session.getBranchId(), true, CustomerMenuService.Filter.NONE)
@@ -139,6 +143,7 @@ public class SessionCartService {
         return item;
     }
 
+    // Chan them gio vuot so suat con lai
     private static void requireEnoughStock(MenuItemView item, int requestedQuantity) {
         if (item.remainingServings() != null && requestedQuantity > item.remainingServings()) {
             throw ApiException.badRequest(
@@ -147,22 +152,26 @@ public class SessionCartService {
         }
     }
 
+    // Lay phien ban dang mo cua khach
     private GuestSession currentSession(GuestPrincipal guest) {
         return sessionRepository.findById(guest.sessionId())
                 .filter(GuestSession::open)
                 .orElseThrow(() -> ApiException.notFound("TABLE_NOT_FOUND", CustomerService.INVALID_TABLE_MESSAGE));
     }
 
+    // Gio trong cua phien ban
     private static SessionCart empty(String sessionId) {
         SessionCart cart = new SessionCart();
         cart.setId(sessionId);
         return cart;
     }
 
+    // Tim dong mon trong gio
     private static SessionCart.Line find(SessionCart cart, String menuItemId) {
         return cart.getItems().stream().filter(l -> menuItemId.equals(l.getMenuItemId())).findFirst().orElse(null);
     }
 
+    // Tao dong mon moi trong gio
     private static SessionCart.Line newLine(String menuItemId, String addedBy) {
         SessionCart.Line line = new SessionCart.Line();
         line.setMenuItemId(menuItemId);
@@ -170,6 +179,7 @@ public class SessionCartService {
         return line;
     }
 
+    // Du lieu gio tra ve app khach
     private static Map<String, Object> view(SessionCart cart) {
         List<Map<String, Object>> items = new ArrayList<>();
         int total = 0;

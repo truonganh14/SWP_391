@@ -10,6 +10,7 @@ import GuestLayout from "@/shared/GuestLayout";
 import { formatCurrency } from "@/shared/utils";
 import { usePlaceOrder } from "./usePlaceOrder";
 
+// Trang Gio hang: dong mon, nut + / -, het mon, chi con N phan, ghi chu, nut Dat mon, Huy don
 export default function CartPage() {
   const { t } = useTranslation();
   const { cart: { cart, totalPrice, updateQuantity, clearCart } } = useGuestApp();

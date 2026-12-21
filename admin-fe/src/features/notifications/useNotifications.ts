@@ -22,6 +22,7 @@ export function useNotifications(token?: string): Notifications | undefined {
   const [now, setNow] = useState(() => Date.now());
   const latest = useRef(0);
 
+  // Tai lai danh sach thong bao tu API
   const reload = useCallback(async () => {
     if (!token) return;
     const request = ++latest.current;
@@ -60,6 +61,7 @@ export function useNotifications(token?: string): Notifications | undefined {
     };
   }, [token, reload]);
 
+  // Nut Nhan thong bao (danh dau da co nguoi xu ly)
   const take = useCallback(async (ids: string[]) => {
     const results = await Promise.allSettled(
       ids.map((id) => apiJson(`/api/task-notifs/${id}/take`, token, { method: "PUT" })));

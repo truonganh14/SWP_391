@@ -38,6 +38,7 @@ interface ApiOrder {
   orderItems: ApiOrderItem[];
 }
 
+// Doi du lieu mon tu API sang kieu cua app
 const toItem = (item: ApiOrderItem): CustomerOrderItem => ({
   id: item.id,
   menuItemId: item.menuItemId,
@@ -51,6 +52,7 @@ const toItem = (item: ApiOrderItem): CustomerOrderItem => ({
   receivedAt: item.receivedAt ?? null,
 });
 
+// Doi du lieu don tu API sang kieu cua app
 const toOrder = (order: ApiOrder): CustomerOrder => ({
   ...order,
   createdBy: order.orderItems.find((item) => item.createdBy)?.createdBy,

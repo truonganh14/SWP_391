@@ -5,6 +5,7 @@ import { openCalls, timeAgo } from "./notification";
 import type { Notifications } from "./useNotifications";
 import "./notifications.css";
 
+// Bang khach goi nhan vien hien o moi trang cua Staff (ten ban, loai yeu cau, nut Nhan)
 export default function StaffCallAlerts({ notifications }: { notifications?: Notifications }) {
   if (!notifications) return null;
   const { items, now, take } = notifications;

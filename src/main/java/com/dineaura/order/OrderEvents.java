@@ -20,10 +20,12 @@ import java.util.Map;
 public class OrderEvents {
     private final RealtimeNotifier notifier;
 
+    // Phat su kien don hang (socket) cho nhan vien, bep, quan ly, chu va khach cung ban
     public void send(String event, Order order) {
         send(event, order, null, null);
     }
 
+    // Phat su kien don hang kem id mon va trang thai moi
     public void send(String event, Order order, String orderItemId, String status) {
         Map<String, Object> payload = new HashMap<>();
         payload.put("tableId", order.getTableId());

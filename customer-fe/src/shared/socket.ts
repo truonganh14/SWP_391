@@ -3,8 +3,10 @@ import { createContext, useContext, useEffect, useRef } from "react";
 
 // Socket.IO cua khach: ket noi, ten su kien va hook nghe su kien (useSocketListener).
 
+// Bo dau / cuoi dia chi
 const trimTrailingSlash = (value: string) => value.trim().replace(/\/+$/, "");
 
+// Dia chi socket server (tu .env hoac cung trang)
 const resolveSocketUrl = () => {
   const socketUrl = trimTrailingSlash(import.meta.env.VITE_APP_SOCKET_URL || "");
   if (socketUrl) return socketUrl.replace(/\/api$/, "");
@@ -66,6 +68,7 @@ export const SocketContext = createContext<SocketContextType>({
   isConnected: false,
 });
 
+// Lay ket noi socket hien tai
 export const useSocketContext = () => useContext(SocketContext);
 
 // Ten su kien socket khach can nghe (giong SocketEvents.java o backend) va vai ham doc payload.
@@ -107,6 +110,7 @@ export type CustomerPaymentSocketPayload = {
   message?: string;
 };
 
+// Doc ket qua thanh toan tu su kien socket
 export const getSocketPaymentResult = (payload: CustomerPaymentSocketPayload) => {
   const amount = Number(payload.amount);
   return {
@@ -121,6 +125,7 @@ export const isPayloadForTable = (payload: { tableId?: string }, tableId: string
   !payload.tableId || payload.tableId === tableId
 );
 
+// Ghi log socket khi dev
 export const logCustomerSocket = (message: string, data?: unknown) => {
   if (!import.meta.env.DEV) return;
   console.info("[customer-socket] " + message, data ?? "");

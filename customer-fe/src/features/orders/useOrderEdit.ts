@@ -36,11 +36,13 @@ export function useOrderEdit() {
     }
   };
 
+  // Goi API luu sua don
   const updateOrder = (orderId: string, payload: UpdateOrderPayload) => (
     updatingOrderId ? Promise.resolve(false) : runOrderEdit(setUpdatingOrderId, orderId,
       () => updateCustomerOrder(orderId, payload), "orders.updateSuccess", "orders.updateError")
   );
 
+  // Goi API xoa 1 mon trong don
   const deleteOrderItem = (orderId: string, orderItemId: string, updatedBy: string) => (
     deletingOrderItemId ? Promise.resolve(false) : runOrderEdit(setDeletingOrderItemId, orderItemId,
       () => deleteCustomerOrderItem(orderId, orderItemId, updatedBy), "orders.deleteItemSuccess", "orders.deleteItemError")

@@ -29,6 +29,7 @@ export interface GuestAppValue {
 
 export const GuestAppContext = createContext<GuestAppValue | null>(null);
 
+// Lay du lieu chung app khach (gio, don, thuc don, ban)
 export const useGuestApp = () => {
   const context = useContext(GuestAppContext);
   if (!context) throw new Error("useGuestApp must be used inside GuestAppProvider");

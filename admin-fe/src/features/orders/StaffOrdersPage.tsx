@@ -11,8 +11,10 @@ import { money, orderService, statusLabels, time, useOrderEvents } from "./order
 import type { OrderCard, OrderItem } from "./orderService";
 import "./orders.css";
 
+// Mon con sua / huy duoc: cho duyet hoac da duyet chua nau
 const editable = (item: OrderItem) => item.status === "pending" || item.status === "confirmed";
 
+// Trang Don theo ban cua Staff: nut Duyet don, + / -, Huy mon, Da mang ra
 export default function StaffOrdersPage({ session }: { session: AdminSession }) {
   const token = session.accessToken;
   const { branchId, setBranchId, branches } = useWorkingBranch(session);

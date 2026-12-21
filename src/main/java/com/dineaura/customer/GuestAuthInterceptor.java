@@ -18,6 +18,7 @@ public class GuestAuthInterceptor implements HandlerInterceptor {
     private final GuestSessionRepository sessionRepository;
     private final BranchOpenCheck guard;
 
+    // Doc guest token tren header, phien ban phai con mo; sai thi tra 401
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
         if ("OPTIONS".equalsIgnoreCase(request.getMethod())) {

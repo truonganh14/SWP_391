@@ -16,6 +16,7 @@ export const usePlaceOrder = () => {
   const { session, cart, orders, guest, menu } = useGuestApp();
   const [placingOrder, setPlacingOrder] = useState(false);
 
+  // Nut Dat mon: gui don, het mon / het phan thi bao ro ten mon va tai lai thuc don
   const placeOrder = async (note?: string) => {
     if (cart.cart.length === 0 || placingOrder) return;
 

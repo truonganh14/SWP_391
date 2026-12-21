@@ -11,6 +11,7 @@ export interface CustomerAuthSession {
   sessionId: string;
 }
 
+// Doc phien khach (ten + token) da luu trong may
 export const readCustomerAuthSession = (): CustomerAuthSession | null => {
   try {
     const session = JSON.parse(localStorage.getItem(CUSTOMER_AUTH_STORAGE_KEY) || "null") as CustomerAuthSession | null;
@@ -20,10 +21,12 @@ export const readCustomerAuthSession = (): CustomerAuthSession | null => {
   }
 };
 
+// Luu phien khach vao may
 export const saveCustomerAuthSession = (session: CustomerAuthSession) => {
   localStorage.setItem(CUSTOMER_AUTH_STORAGE_KEY, JSON.stringify(session));
 };
 
+// Xoa phien khach (het han hoac ra ban)
 export const clearCustomerAuthSession = () => {
   localStorage.removeItem(CUSTOMER_AUTH_STORAGE_KEY);
 };

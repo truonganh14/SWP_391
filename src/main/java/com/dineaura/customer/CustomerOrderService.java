@@ -63,6 +63,7 @@ public class CustomerOrderService {
     private final InventoryService inventory;
     private final OrderStockService orderStock;
 
+    // Khach dat mon: khoa phien ban + khoa kho chi nhanh roi tao don (2 ban dat cung luc chay lan luot)
     public Order create(GuestPrincipal guest, String restaurantId, String branchId, CreateOrderRequest req) {
         return SessionMutationLock.within(guest.sessionId(), () -> {
             requireUnpaidSession(guest);
@@ -71,6 +72,7 @@ public class CustomerOrderService {
         });
     }
 
+    // Tao don cho duyet: kiem tra het mon, du kho, luu don, xoa mon da dat khoi gio, bao Staff don moi
     private Order createOrder(GuestPrincipal guest, String restaurantId, String branchId, CreateOrderRequest req) {
         guard.activeBranchOf(restaurantId, branchId);
         // Ban lay tu phien cua token, khong tin ban client gui len.
@@ -152,6 +154,7 @@ public class CustomerOrderService {
         return items;
     }
 
+    // Chan mon het mon / het suat / vuot so suat con lai
     private static void requireAvailable(MenuItemView m, Set<String> soldOut, int requested) {
         if (soldOut.contains(m.id()) || m.isSoldOut() || m.quotaExhausted()) {
             throw ApiException.badRequest("MENU_ITEM_SOLD_OUT", "Menu item " + m.name() + " is sold out");
@@ -162,6 +165,7 @@ public class CustomerOrderService {
         }
     }
 
+    // Tao 1 mon trong don, chup ten / gia / thue luc dat (snapshot)
     private static OrderItem newItem(MenuItemView m, CreateOrderRequest.Item it, String createdBy, boolean seeding) {
         OrderItem oi = new OrderItem();
         oi.setMenuItemId(m.id());
@@ -175,6 +179,7 @@ public class CustomerOrderService {
         return oi;
     }
 
+    // Lay danh sach id mon cua cac dong don
     private static Set<String> menuItemIds(List<OrderItem> items) {
         return items.stream().map(OrderItem::getMenuItemId)
                 .filter(id -> id != null && !id.isBlank())
@@ -212,6 +217,7 @@ public class CustomerOrderService {
         });
     }
 
+    // Khach sua so luong / huy mon: chi mon chua nau; mon da duyet thi cong tra kho
     private Order updateOrderItems(GuestPrincipal guest, String orderId, UpdateOrderItemsRequest req) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> ApiException.notFound("NOT_FOUND", "Order not found"));
@@ -286,18 +292,21 @@ public class CustomerOrderService {
         return trimmed;
     }
 
+    // Lay phien ban dang mo cua khach
     private GuestSession currentSession(GuestPrincipal guest) {
         return sessionRepository.findById(guest.sessionId())
                 .filter(GuestSession::open)
                 .orElseThrow(() -> ApiException.notFound("TABLE_NOT_FOUND", CustomerService.INVALID_TABLE_MESSAGE));
     }
 
+    // Chan sua don khi ban da thanh toan
     private void requireUnpaidSession(GuestPrincipal guest) {
         if (payments.existsBySessionIdAndPaymentSuccessTrue(guest.sessionId())) {
             throw ApiException.badRequest("NOT_ALLOW_UPDATE", "Order has been paid");
         }
     }
 
+    // Chi sua duoc don cua ban minh (khac ban -> 404)
     private static void requireOwnSession(GuestPrincipal guest, Order order) {
         if (!guest.sessionId().equals(order.getGuestSessionId())) {
             throw new ApiException(HttpStatus.FORBIDDEN, "NOT_ALLOW_UPDATE", "Order is not in your table");

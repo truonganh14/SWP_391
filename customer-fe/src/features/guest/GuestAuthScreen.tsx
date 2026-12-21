@@ -13,6 +13,7 @@ export default function GuestAuthScreen({ session }: { session: CustomerSession 
   const { guest } = useGuestApp();
   const [name, setName] = useState("");
 
+  // Nut vao ban: gui ten khach, nhan guest token
   const submitGuestName = async (event: FormEvent) => {
     event.preventDefault();
     if (!name.trim() || guest.authenticating) return;

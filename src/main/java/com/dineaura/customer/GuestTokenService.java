@@ -27,6 +27,7 @@ public class GuestTokenService {
 
     private final SecretKey key;
 
+    // Tao khoa ky token khach tu JWT_SECRET
     public GuestTokenService(AppProperties props) {
         String secret = props.jwt().secret();
         // Giong security.JwtService: JWT_SECRET trong (dev) thi dung khoa tam, token khach het hieu luc khi restart.
@@ -34,6 +35,7 @@ public class GuestTokenService {
                 : Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
+    // Tao guest token (JWT) cho khach vua nhap ten
     public String generate(Guest guest, boolean seeding) {
         return Jwts.builder()
                 .subject(guest.getId())
@@ -55,6 +57,7 @@ public class GuestTokenService {
                 .getExpiration().toInstant();
     }
 
+    // Giai ma guest token -> khach, phien ban; token sai / het han thi loi
     public GuestPrincipal parse(String token) {
         Claims claims;
         try {

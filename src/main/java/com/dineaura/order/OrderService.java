@@ -64,16 +64,19 @@ public class OrderService {
 
     // ================================================================ nhan vien
 
+    // Trang Don theo ban: don chua thanh toan cua chi nhanh
     public List<OrderCard> activeOrders(AuthUser me, String branchId) {
         branchAccess.check(me, branchId);
         return toCards(orderRepository.findByBranchIdAndIsPaidFalseOrderByCreatedAtAsc(branchId));
     }
 
+    // Nut Duyet don: khoa phien ban + khoa kho roi duyet
     public OrderCard confirm(AuthUser me, String branchId, String orderId) {
         branchAccess.check(me, branchId);
         return withSession(branchId, orderId, () -> StockLock.within(branchId, () -> confirmOrder(me, branchId, orderId)));
     }
 
+    // Duyet don: kiem tra du kho, mon pending -> confirmed, tru kho, bao bep (chuong)
     private OrderCard confirmOrder(AuthUser me, String branchId, String orderId) {
         Order order = openOrder(branchId, orderId);
         List<OrderItem> items = orderItemRepository.findByOrderId(orderId);
@@ -97,6 +100,7 @@ public class OrderService {
         return toCards(List.of(order)).get(0);
     }
 
+    // Staff sua so luong / ghi chu mon chua nau
     public OrderCard updateItem(AuthUser me, String branchId, String itemId, StaffUpdateItemRequest req) {
         return changeItem(me, branchId, itemId, SocketEvents.ORDER_UPDATE, item -> {
             if (req.quantity() != null) item.setQuantity(req.quantity());
@@ -110,6 +114,7 @@ public class OrderService {
                 item -> item.setStatus(OrderItemStatus.CANCELLED));
     }
 
+    // Lich su don theo ngay (khong loc)
     public PageResult<OrderCard> history(AuthUser me, String branchId, LocalDate date, Integer page, Integer limit) {
         return history(me, branchId, date, HistoryFilter.NONE, page, limit);
     }
@@ -149,6 +154,7 @@ public class OrderService {
 
     // ================================================================ bep
 
+    // Man bep: mon da duyet / dang nau / nau xong, cu nhat truoc
     public List<KitchenTicket> kitchenQueue(AuthUser me, String branchId) {
         branchAccess.check(me, branchId);
         return toCards(orderRepository.findByBranchIdAndIsPaidFalseOrderByCreatedAtAsc(branchId)).stream()
@@ -202,6 +208,7 @@ public class OrderService {
                 () -> StockLock.within(branchId, () -> changeItemOfOrder(me, branchId, itemId, event, change)));
     }
 
+    // Sua / huy mon: kiem tra kho khi tang, ghi so kho mon da duyet, bao cac ban tai lai thuc don
     private OrderCard changeItemOfOrder(AuthUser me, String branchId, String itemId, String event,
                                         Consumer<OrderItem> change) {
         OrderItem item = findItem(itemId);
@@ -237,11 +244,13 @@ public class OrderService {
         return sessionId == null ? work.get() : SessionMutationLock.within(sessionId, work);
     }
 
+    // Tim mon trong don, khong co thi 404
     private OrderItem findItem(String itemId) {
         return orderItemRepository.findById(itemId)
                 .orElseThrow(() -> ApiException.notFound("ORDER_ITEM_NOT_FOUND", "Order item not found"));
     }
 
+    // Tim don thuoc chi nhanh, khac chi nhanh thi 404
     private Order findOrder(String branchId, String orderId) {
         return orderRepository.findById(orderId)
                 .filter(o -> branchId.equals(o.getBranchId()))
@@ -268,11 +277,13 @@ public class OrderService {
                 .toList();
     }
 
+    // Ten ban cua cac don (hien tren the don)
     private Map<String, String> tableNames(List<Order> orders) {
         return tableRepository.findAllById(orders.stream().map(Order::getTableId).distinct().toList()).stream()
                 .collect(Collectors.toMap(Table::getId, Table::getName));
     }
 
+    // Doi 1 mon thanh the bep
     private static KitchenTicket ticket(OrderItem item, String orderId, String tableName, Instant orderCreatedAt) {
         return new KitchenTicket(item.getId(), orderId, tableName, item.getNameSnapshot(), item.getQuantity(),
                 item.getNote(), item.getStatus(), item.getCreatedAt() != null ? item.getCreatedAt() : orderCreatedAt);

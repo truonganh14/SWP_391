@@ -21,18 +21,22 @@ type CartResponse = { data: SharedCart };
 
 export const CART_UPDATED_EVENT = "cart:updated";
 
+// Goi API xem gio chung cua ban
 export const getSharedCart = async () => (
   (await apiClient.get<CartResponse>("/customer/cart")).data.data
 );
 
+// Goi API them mon vao gio chung
 export const addSharedCartItem = async (menuItemId: string, quantity = 1) => (
   (await apiClient.post<CartResponse>("/customer/cart/items", { menuItemId, quantity })).data.data
 );
 
+// Goi API doi so luong mon trong gio
 export const setSharedCartQuantity = async (menuItemId: string, quantity: number) => (
   (await apiClient.put<CartResponse>("/customer/cart/items/" + menuItemId, { quantity })).data.data
 );
 
+// Goi API huy ca gio
 export const clearSharedCart = async () => (
   (await apiClient.delete<CartResponse>("/customer/cart")).data.data
 );

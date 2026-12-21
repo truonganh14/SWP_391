@@ -14,6 +14,7 @@ interface EditOrderDialogProps {
   onClose: () => void;
 }
 
+// Hop thoai Sua don: doi so luong, ghi chu, xoa mon chua nau, nut Luu
 export default function EditOrderDialog({ order, onClose }: EditOrderDialogProps) {
   const { t } = useTranslation();
   const { guest } = useGuestApp();
@@ -25,10 +26,12 @@ export default function EditOrderDialog({ order, onClose }: EditOrderDialogProps
     .filter((item) => isEditableItemStatus(item.status))
     .map((item) => ({ ...item, originalQuantity: item.quantity })));
 
+  // Sua tam so luong / ghi chu 1 mon trong hop thoai
   const change = (id: string, patch: { quantity?: number; note?: string }) => {
     setItems((current) => current.map((item) => (item.id === id ? { ...item, ...patch } : item)));
   };
 
+  // Nut thung rac: huy 1 mon chua nau
   const deleteItem = async (id: string) => {
     if (!(await deleteOrderItem(order.id, id, updatedBy))) return;
     if (items.length <= 1) onClose();

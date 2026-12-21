@@ -6,6 +6,9 @@ import { DEFAULT_BRANCH_ID, DEFAULT_RESTAURANT_ID, DEFAULT_ROOM_ID, DEFAULT_TABL
 import type { CustomerSession } from "@/shared/useGuestApp";
 import { getCustomerTable } from "@/shared/restaurant.service";
 
+// Doc nha hang, chi nhanh, phong, ban tu link QR (URL) roi tai thong tin ban; trong luc tai hien ban tam.
+
+// Ban tam hien trong luc tai ten ban that
 const createFallbackTable = (roomId: string, tableId: string): Table => ({
   roomId,
   roomName: "Loading room...",
@@ -15,6 +18,7 @@ const createFallbackTable = (roomId: string, tableId: string): Table => ({
   isAvailable: false,
 });
 
+// Doc nha hang / chi nhanh / ban tu link QR roi tai ten ban
 export const useCustomerSession = (): CustomerSession => {
   const params = useParams<{ restaurantId?: string; branchId?: string }>();
   const [searchParams] = useSearchParams();

@@ -17,6 +17,7 @@ function linkFor(item: TaskNotif, role?: string) {
   return canAccessPage(item.link.split("?")[0], role) ? item.link : undefined;
 }
 
+// Bang danh sach thong bao khi bam nut chuong (don moi, mon xong, khach goi, ton kho thap)
 export function NotificationPanel({ notifications, role, close }: { notifications: Notifications; role?: string; close: () => void }) {
   const [pendingOnly, setPendingOnly] = useState(true);
   const { items, now, error, reload, take } = notifications;
@@ -78,6 +79,7 @@ export function NotificationPanel({ notifications, role, close }: { notification
   );
 }
 
+// Nut chuong thong bao tren thanh tren cung, so do = thong bao chua ai nhan
 export default function NotificationBell({ notifications, role }: { notifications: Notifications; role?: string }) {
   const count = notifications.items.filter((item) => !item.isTaken).length;
   return (

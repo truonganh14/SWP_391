@@ -78,7 +78,9 @@ export const statusLabels: Record<ItemStatus, string> = {
   cancelled: "Đã hủy",
 };
 
+// Dinh dang tien VND (vd 50.000d)
 export const money = (value: number) => value.toLocaleString("vi-VN") + "đ";
+// Dinh dang gio phut
 export const time = (iso: string) => new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 
 /** Goi API, tra ve ca body { data, pagination... }; loi thi nem Error voi message tu backend. */
@@ -96,7 +98,9 @@ async function request(token: string, path: string, method = "GET", body?: unkno
 const call = async <T>(token: string, path: string, method = "GET", body?: unknown): Promise<T> =>
   (await request(token, path, method, body)).data as T;
 
+// Duong dan API don hang cua chi nhanh
 const orders = (branchId: string) => `/api/branches/${branchId}/orders`;
+// Duong dan API man bep cua chi nhanh
 const kitchen = (branchId: string) => `/api/branches/${branchId}/kitchen`;
 
 export const orderService = {

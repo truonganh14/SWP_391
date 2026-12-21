@@ -37,18 +37,22 @@ export function useCallStaffRequest() {
 const STORAGE_KEY = "dineaura.callStaffCooldownUntil";
 const listeners = new Set<() => void>();
 
+// Doc moc het thoi gian cho goi lai (luu trong may)
 const readUntil = () => {
   const value = Number(sessionStorage.getItem(STORAGE_KEY));
   return Number.isFinite(value) ? value : 0;
 };
 
+// Bat dem nguoc cho goi nhan vien lan sau
 export const startCallStaffCooldown = (seconds: number) => {
   sessionStorage.setItem(STORAGE_KEY, String(Date.now() + seconds * 1000));
   listeners.forEach((listener) => listener());
 };
 
+// So giay con phai cho truoc khi goi lai
 const secondsLeft = () => Math.max(0, Math.ceil((readUntil() - Date.now()) / 1000));
 
+// Hook dem nguoc tren nut goi nhan vien
 export function useCallStaffCooldown() {
   const [remaining, setRemaining] = useState(secondsLeft);
 

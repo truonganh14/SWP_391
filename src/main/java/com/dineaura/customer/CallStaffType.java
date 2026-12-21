@@ -14,6 +14,7 @@ public enum CallStaffType {
         this.label = label;
     }
 
+    // Ten tieng Viet cua loai goi nhan vien (khan uot, them nuoc, ho tro, tra tien mat)
     public String label() {
         return label;
     }

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { AdminSession } from "@/shared/auth";
 import { branchService } from "@/features/branches/branch";
 
+// Chi nhanh dang lam viec: nhan vien dung chi nhanh duoc gan, chu nha hang tu chon
 export function useWorkingBranch(session: AdminSession) {
   const assigned = session.profile.branchId || "";
   const [branchId, setBranchId] = useState(assigned);
@@ -31,6 +32,7 @@ interface Props {
   onChange: (branchId: string) => void;
 }
 
+// O chon chi nhanh tren man don hang / bep (chi chu nha hang thay)
 export function BranchPicker({ branchId, branches, onChange }: Props) {
   if (branches.length === 0) return null;
   return (

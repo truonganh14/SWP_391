@@ -9,6 +9,7 @@ import type { CustomerOrderItem } from "@/shared/types";
 import { formatCurrency, formatOrderTime, getStatusClasses } from "@/shared/utils";
 import { markOrderItemReceived } from "./order.service";
 
+// 1 mon trong don: trang thai, nut Da nhan, nut Bao mon sai
 export default function OrderItemRow({ item }: { item: CustomerOrderItem }) {
   const { t, i18n } = useTranslation();
   const { orders } = useGuestApp();

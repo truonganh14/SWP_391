@@ -18,6 +18,7 @@ export default function CallStaffButton({ lifted }: { lifted?: boolean }) {
   const [requestType, setRequestType] = useState<CallStaffRequestType>("GENERAL_ASSISTANCE");
   const [note, setNote] = useState("");
 
+  // Bam nut goi nhan vien: gui yeu cau, bao thanh cong hoac phai cho
   const handleCallStaff = async () => {
     if (calling || cooldown > 0) return;
 

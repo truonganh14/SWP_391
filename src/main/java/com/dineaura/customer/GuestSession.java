@@ -27,6 +27,7 @@ public class GuestSession extends BaseDocument {
     private Boolean hasOrder = false;
     private Instant endedAt;
 
+    // Phien ban con mo (chua thanh toan xong)
     public boolean open() {
         return endedAt == null;
     }

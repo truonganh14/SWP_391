@@ -17,6 +17,7 @@ const routes = [
   { path: URL.CustomerMenuDetail, element: <MenuDetailPage /> },
 ];
 
+// Cac trang app khach: thuc don, chi tiet mon, gio hang, don hang
 export default function App() {
   return (
     <GuestAppProvider>

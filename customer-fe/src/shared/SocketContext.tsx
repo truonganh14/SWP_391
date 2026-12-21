@@ -7,8 +7,10 @@ import { CUSTOMER_AUTH_CHANGED_EVENT } from "@/features/guest/useCustomerGuestAu
 import { readCustomerAuthSession } from "@/features/guest/customer-auth.service";
 import { socketService, SocketContext } from "./socket";
 
+// Lay guest token dang luu de ket noi socket
 const readToken = () => readCustomerAuthSession()?.accessToken ?? null;
 
+// Ket noi socket cua khach, doi token thi ket noi lai
 export const SocketProvider = ({ children }: { children: ReactNode }) => {
   const [token, setToken] = useState(readToken);
   const [socket, setSocket] = useState<Socket | null>(null);

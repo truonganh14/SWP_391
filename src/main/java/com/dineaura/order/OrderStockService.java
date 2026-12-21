@@ -60,6 +60,7 @@ public class OrderStockService {
         retry(item);
     }
 
+    // Chup dinh luong mon lan dau va danh dau mon cho ghi so kho
     private void handOff(String by, Order order, OrderItem item) {
         // Chup dinh luong lan dau de lan cong tra sau dung dung dinh luong da tru (BR5-15).
         if (item.getStockPlan() == null) {
@@ -76,6 +77,7 @@ public class OrderStockService {
         items.save(item);
     }
 
+    // Ghi so kho trong khoa chi nhanh; loi thi giu danh dau de thu lai
     private void deliver(AuthUser user, OrderItem item) {
         String branchId = item.getStockPendingBranch();
         try {
@@ -92,6 +94,7 @@ public class OrderStockService {
         }
     }
 
+    // Moi 30 giay thu lai cac mon ghi so kho bi loi
     @Scheduled(fixedDelay = 30000)
     void retryPending() {
         var pending = where("stockPendingBranch").ne(null);
@@ -100,6 +103,7 @@ public class OrderStockService {
         }
     }
 
+    // Thu ghi so kho lai cho 1 mon thay mat nhan vien da duyet
     private void retry(OrderItem item) {
         var account = users.findById(item.getStockPendingBy()).orElse(null);
         if (account == null || !account.accountActive() || account.temporarilyLocked()) return;
