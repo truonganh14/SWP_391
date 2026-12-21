@@ -16,9 +16,9 @@ Chỉ cần nắm 15 file này là giải thích được toàn bộ WF4. Các f
 **B. Phía khách đặt món**
 5. `src/main/java/com/dineaura/customer/CustomerOrderService.java`: đặt món (giá lấy từ menu DB, bàn lấy từ phiên), sửa, xóa.
 6. `src/main/java/com/dineaura/customer/SessionCartService.java`: giỏ hàng chung của bàn, đồng bộ qua `cart:updated`.
-7. `customer-fe/src/features/home/services/order.service.ts`: 4 hàm gọi API đơn của khách.
-8. `customer-fe/src/features/home/hooks/useCustomerOrders.ts`: tải đơn và tự tải lại khi có socket.
-9. `customer-fe/src/features/orders/index.tsx` + `OrderCard.tsx` (một đơn), `OrderItemRow.tsx` (một món, nút Đã nhận / Báo món sai), `EditOrderDialog.tsx`: màn theo dõi món, sửa đơn.
+7. `customer-fe/src/features/orders/order.service.ts`: 4 hàm gọi API đơn của khách.
+8. `customer-fe/src/features/orders/useCustomerOrders.ts`: tải đơn và tự tải lại khi có socket.
+9. `customer-fe/src/features/orders/OrdersPage.tsx` + `OrderCard.tsx` (một đơn), `OrderItemRow.tsx` (một món, nút Đã nhận / Báo món sai), `EditOrderDialog.tsx`: màn theo dõi món, sửa đơn.
 
 **C. Phía nhà hàng (nhân viên + bếp)**
 10. `src/main/java/com/dineaura/order/OrderController.java`: toàn bộ API nhân viên (`/orders`) và bếp (`/kitchen`), phân quyền theo role.
@@ -59,14 +59,14 @@ Khách đặt         Nhân viên duyệt     Bếp bấm            Bếp bấm
 
 | Nút / màn hình | File giao diện | API | Backend |
 |---|---|---|---|
-| **Place Order** (giỏ hàng) | `customer-fe/src/features/cart/index.tsx` → `features/home/hooks/usePlaceOrder.ts` → `features/home/services/order.service.ts` | `POST /api/customer/orders/{restaurantId}/{branchId}` | `CustomerController` → `CustomerOrderService.create` → socket `order:create` |
-| **Theo dõi trạng thái món** (tab Orders) | `customer-fe/src/features/orders/index.tsx` → `OrderCard.tsx` → `OrderItemRow.tsx` | `GET /api/customer/orders/{tableId}` | `CustomerOrderService.ordersOfTable` |
-| **Sửa đơn** → nút **−** / ghi chú → **Lưu** | `features/orders/EditOrderDialog.tsx` → `features/home/hooks/useOrderEdit.ts` | `PUT /api/customer/orders/{orderId}` (chỉ gửi món có thay đổi, chỉ được giảm số lượng) | `CustomerOrderService.updateItems` → socket `order:update` |
-| **Sửa đơn** → nút thùng rác | `features/orders/EditOrderDialog.tsx` → `features/home/hooks/useOrderEdit.ts` | `PUT /api/customer/orders/{orderId}` (số lượng 0) | `CustomerOrderService.updateItems` → món `cancelled` (xoá mềm) → socket `order:update` |
-| **Thanh toán** (phần WF3, trước là WF5) | `features/orders/CheckoutDialog.tsx` → `features/home/hooks/useOrderPayment.ts` | xem [`WF3-thanh-toan.md`](WF3-thanh-toan.md) | |
-| Tự cập nhật không cần F5 | `features/home/hooks/useCustomerOrders.ts` nghe danh sách `ORDER_CHANGED_EVENTS` (`customer-socket.service.ts`) | Socket.IO | `OrderEvents.send` gửi vào phòng của phiên khách |
+| **Place Order** (giỏ hàng) | `customer-fe/src/features/cart/CartPage.tsx` → `features/cart/usePlaceOrder.ts` → `features/orders/order.service.ts` | `POST /api/customer/orders/{restaurantId}/{branchId}` | `CustomerController` → `CustomerOrderService.create` → socket `order:create` |
+| **Theo dõi trạng thái món** (tab Orders) | `customer-fe/src/features/orders/OrdersPage.tsx` → `OrderCard.tsx` → `OrderItemRow.tsx` | `GET /api/customer/orders/{tableId}` | `CustomerOrderService.ordersOfTable` |
+| **Sửa đơn** → nút **−** / ghi chú → **Lưu** | `features/orders/EditOrderDialog.tsx` → `features/orders/useOrderEdit.ts` | `PUT /api/customer/orders/{orderId}` (chỉ gửi món có thay đổi, chỉ được giảm số lượng) | `CustomerOrderService.updateItems` → socket `order:update` |
+| **Sửa đơn** → nút thùng rác | `features/orders/EditOrderDialog.tsx` → `features/orders/useOrderEdit.ts` | `PUT /api/customer/orders/{orderId}` (số lượng 0) | `CustomerOrderService.updateItems` → món `cancelled` (xoá mềm) → socket `order:update` |
+| **Thanh toán** (phần WF3, trước là WF5) | `features/payment/CheckoutDialog.tsx` → `features/payment/useOrderPayment.ts` | xem [`WF3-thanh-toan.md`](WF3-thanh-toan.md) | |
+| Tự cập nhật không cần F5 | `features/orders/useCustomerOrders.ts` nghe danh sách `ORDER_CHANGED_EVENTS` (`shared/socket.ts`) | Socket.IO | `OrderEvents.send` gửi vào phòng của phiên khách |
 
-Kiểu dữ liệu đơn ở FE khớp đúng backend: `features/home/services/order.service.ts` (ánh xạ `nameSnapshot`, `priceSnapshot`...). Tổng tiền lấy thẳng `subtotal / taxAmount / total` backend đã tính.
+Kiểu dữ liệu đơn ở FE khớp đúng backend: `features/orders/order.service.ts` (ánh xạ `nameSnapshot`, `priceSnapshot`...). Tổng tiền lấy thẳng `subtotal / taxAmount / total` backend đã tính.
 
 ## 3. Phía nhân viên (admin-fe)
 

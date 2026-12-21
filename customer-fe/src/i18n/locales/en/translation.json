@@ -21,6 +21,8 @@
     "cart": "Cart"
   },
   "menu": {
+    "onlyLeft": "Only {{count}} portions of {{name}} left.",
+    "notEnoughLeft": "Not enough portions left; the cart has been updated.",
     "noItems": "No dishes match your filters.",
     "viewDetailsFor": "View details for {{name}}",
     "dishNotFound": "Dish not found",
@@ -33,6 +35,7 @@
     "searchPlaceholder": "Search dishes..."
   },
   "cart": {
+    "viewCart": "View cart",
     "addToOrder": "Add to Order",
     "addItemToOrder": "Add {{name}} to order",
     "addedToOrder": "Added {{name}} to order!",
@@ -47,7 +50,8 @@
     "cancelOrder": "Cancel Order",
     "placedSuccess": "Order placed successfully!",
     "placeError": "Could not place order. Please try again.",
-    "itemSoldOut": "This item just sold out and was removed from the cart.",
+    "itemSoldOut": "This item just sold out and cannot be added.",
+    "removeSoldOut": "An item just sold out. Remove it to place your order.",
     "syncError": "Could not update the shared cart. Please try again."
   },
   "orders": {

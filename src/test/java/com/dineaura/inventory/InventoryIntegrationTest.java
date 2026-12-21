@@ -400,6 +400,98 @@ class InventoryIntegrationTest {
         assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("-10");
     }
 
+    private com.dineaura.order.Order openOrder(String dish, int quantity, String status) {
+        var order = new com.dineaura.order.Order();
+        order.setRestaurantId(restaurant);
+        order.setBranchId(branch.getId());
+        order.setTableId(new ObjectId().toHexString());
+        db.insert(order);
+        OrderItem portion = portion(dish, quantity);
+        portion.setOrderId(order.getId());
+        portion.setStatus(status);
+        portion.setNameSnapshot("Phở bò");
+        db.insert(portion);
+        return order;
+    }
+
+    /** BR5-27 (AC5-10): khach khong dat qua so phan con lai sau khi tru phan cac ban dang cho duyet. */
+    @Test
+    void guestsCannotOrderMorePortionsThanStockLeftAfterPendingOrders() {
+        tickets.opening(branch.getId(), input(100, 10));
+        InventoryService service = new InventoryService(db, ledger, tenant, mock(BranchMenuItemService.class),
+                mock(TaskNotifService.class));
+        String pho = new ObjectId().toHexString();
+        String steak = new ObjectId().toHexString();
+        recipe(pho, 5);
+        recipe(steak, 10);
+        assertThat(service.portions(restaurant, branch.getId())).containsEntry(pho, 20).containsEntry(steak, 10);
+
+        openOrder(pho, 15, "pending");
+        var paid = openOrder(pho, 50, "pending");
+        paid.setIsPaid(true);
+        db.save(paid);
+        openOrder(pho, 50, "cancelled");
+        assertThat(service.portions(restaurant, branch.getId())).containsEntry(pho, 5).containsEntry(steak, 2);
+        var names = java.util.Map.of(pho, "Phở bò", steak, "Bít tết");
+        assertThatThrownBy(() -> service.requireStock(restaurant, branch.getId(), java.util.Map.of(pho, 6), true, names))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo("MENU_ITEM_INSUFFICIENT_STOCK");
+                    assertThat(e.getMessage()).contains("Phở bò").contains("5 phần");
+                });
+        service.requireStock(restaurant, branch.getId(), java.util.Map.of(pho, 5), true, names);
+        // Hai mon dung chung nguyen lieu: kiem tra tong (3 x 5 + 1 x 10 = 25 vua du, 4 x 5 + 10 thi thieu).
+        service.requireStock(restaurant, branch.getId(), java.util.Map.of(pho, 3, steak, 1), true, names);
+        assertThatThrownBy(() -> service.requireStock(restaurant, branch.getId(),
+                java.util.Map.of(pho, 4, steak, 1), true, names)).isInstanceOf(ApiException.class);
+        // Mon chua co dinh luong khong bi gioi han (BR5-11).
+        service.requireStock(restaurant, branch.getId(), java.util.Map.of("no-recipe", 99), true, names);
+        // Nhan vien duyet: khong tru phan cho duyet, chi so voi ton (BR5-28).
+        service.requireStock(restaurant, branch.getId(), java.util.Map.of(pho, 20), false, names);
+        assertThatThrownBy(() -> service.requireStock(restaurant, branch.getId(), java.util.Map.of(pho, 21), false, names))
+                .isInstanceOf(ApiException.class);
+    }
+
+    /** BR5-9, BR5-29, INV5-2 (AC5-11): duyet tru kho mot lan; giam hoac huy truoc khi nau thi cong tra dung phan bo. */
+    @Test
+    void confirmDeductsStockOnceRejectsShortageAndCancelReturnsIt() {
+        tickets.opening(branch.getId(), input(160, 10));
+        InventoryService service = new InventoryService(db, ledger, tenant, mock(BranchMenuItemService.class),
+                mock(TaskNotifService.class));
+        String pho = new ObjectId().toHexString();
+        recipe(pho, 80);
+        OrderItem portion = portion(pho, 2);
+        portion.setStatus("confirmed");
+        portion.setNameSnapshot("Phở bò");
+        db.insert(portion);
+
+        service.settle(branch, portion);
+        service.settle(branch, portion);
+        assertThat(ledger.balance(branch, item.id).quantity).isZero();
+        assertThatThrownBy(() -> service.requireStock(restaurant, branch.getId(), java.util.Map.of(pho, 1), false,
+                java.util.Map.of())).isInstanceOf(ApiException.class);
+
+        // Doi dinh luong sau khi duyet khong lam lech phan cong tra (BR5-15): mon giu dinh luong da chup.
+        portion.setStockPlan(java.util.Map.of(item.id, BigDecimal.valueOf(80)));
+        recipe(pho, 30);
+        portion.setQuantity(1);
+        service.settle(branch, portion);
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("80");
+        portion.setStatus("cancelled");
+        db.save(portion);
+        service.settle(branch, portion);
+        service.settle(branch, portion);
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("160");
+        assertThat(db.findAll(Movement.class).stream().filter(m -> portion.getId().equals(m.refId))
+                .map(m -> m.type).toList()).containsExactlyInAnyOrder("CONSUME", "RETURN", "RETURN");
+        var reports = new StockReports(db, catalog, ledger, tenant, service,
+                mock(com.dineaura.menu.DefaultMenuItemRepository.class), mock(com.dineaura.menu.BranchMenuItemRepository.class),
+                mock(com.dineaura.menu.service.MenuAvailabilityService.class));
+        var day = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        var report = reports.report(branch.getId(), day, day).get(item.id);
+        assertThat(report.get("WASTE")).isEqualByComparingTo("0");
+        assertThat(report.get("end")).isEqualByComparingTo("160");
+    }
+
     /** BR5-16 (AC5-5), BR5-17, BR5-23. */
     @Test
     void lowStockAlertsOncePerDropAndEveryWriteIsAudited() {

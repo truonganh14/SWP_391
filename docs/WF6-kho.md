@@ -31,7 +31,7 @@ Mở màn hình cần nhập, chọn **Tải Excel mẫu**, thay các dòng ví 
 
 1. OWNER tạo nguyên liệu thịt bò, đơn vị gốc g, đơn vị mua kg, hệ số 1000, tồn tối thiểu 500. Thêm nhà cung cấp và chọn Định lượng món từ Thực đơn gốc. Gán 80 g cho một phần phở đã bán tại chi nhánh.
 2. Nhập tồn đầu kỳ 160 g, đơn giá 200 ₫ mỗi g. Có thể dùng tệp xlsx với ba cột bên dưới. Kiểm tra đúng chi nhánh trước khi ghi. Tồn đầu kỳ chỉ ghi một lần cho mỗi nguyên liệu.
-3. Khách đặt hai phần. Nhân viên xác nhận rồi bếp bấm Bắt đầu nấu. Kiểm tra thẻ kho có tổng xuất 160 g, tồn bằng 0, khách thấy hết món mà không tải lại trang.
+3. Khách đặt hai phần. Trước khi nhân viên duyệt, máy khách khác chỉ thêm được tối đa số phần còn lại. Nhân viên bấm Duyệt: thẻ kho có tổng xuất 160 g ngay lúc duyệt, tồn bằng 0, khách thấy hết món mà không tải lại trang; bếp bấm Bắt đầu nấu không trừ thêm. Huỷ một phần trước khi nấu thì thẻ kho có dòng cộng trả 80 g.
 4. Tạo phiếu nhập 1 kg giá 260.000 ₫ rồi xác nhận. Kiểm tra tồn 1.000 g, giá vốn 260 ₫ mỗi g, số phần còn nấu được là 12. Nếu Manager đã chủ động báo hết thì việc nhập hàng phải giữ nguyên lựa chọn đó.
 5. Bắt đầu kiểm kê. Ghi hủy 10 g sau thời điểm bắt đầu. Nhập số đếm tại thời điểm bắt đầu là 900 g. Gửi kiểm kê, kiểm tra tồn vẫn là 990 g khi chờ duyệt. OWNER duyệt xong thì tồn là 890 g.
 6. Chuyển 100 g sang chi nhánh khác, xác nhận nhận 95 g. Chi nhánh gửi còn 790 g, nơi nhận tăng 95 g. Thẻ kho nơi gửi ghi hao hụt 5 g, số tồn không bị trừ lần hai.

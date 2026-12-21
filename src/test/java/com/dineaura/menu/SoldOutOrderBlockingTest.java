@@ -92,12 +92,14 @@ class SoldOutOrderBlockingTest {
         availabilityService = new MenuAvailabilityServiceImpl(
                 restaurantRepository, defaultMenuItemRepository, branchMenuItemRepository,
                 soldOutRepository, categoryRepository);
-        customerMenuService = new CustomerMenuService(availabilityService);
+        customerMenuService = new CustomerMenuService(availabilityService, org.mockito.Mockito.mock(com.dineaura.inventory.InventoryService.class));
         sessionCartService = new SessionCartService(cartRepository, sessionRepository, customerMenuService, notifier);
         customerOrderService = new CustomerOrderService(
                 customerGuard, customerService, customerMenuService, sessionRepository, guestRepository,
                 orderRepository, orderItemRepository, tableRepository, taskNotifService, orderEvents,
-                new ObjectMapper(), sessionCartService, paymentRepository, tableStatusService);
+                new ObjectMapper(), sessionCartService, paymentRepository, tableStatusService,
+                org.mockito.Mockito.mock(com.dineaura.inventory.InventoryService.class),
+                org.mockito.Mockito.mock(com.dineaura.order.CookingService.class));
 
         guest = new GuestPrincipal("guest-1", "Minh", SESSION_ID, false);
         openSession = new GuestSession();

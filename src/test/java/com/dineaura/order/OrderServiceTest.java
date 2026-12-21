@@ -24,6 +24,9 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -35,8 +38,9 @@ class OrderServiceTest {
     private final OrderRepository orders = mock(OrderRepository.class);
     private final OrderItemRepository items = mock(OrderItemRepository.class);
     private final OrderEvents events = mock(OrderEvents.class);
+    private final CookingService cooking = mock(CookingService.class);
     private final OrderService service = new OrderService(mock(BranchAccess.class), orders, items,
-            mock(TableRepository.class), mock(TaskNotifService.class), events, mock(CookingService.class));
+            mock(TableRepository.class), mock(TaskNotifService.class), events, cooking);
     private final AuthUser staff = new AuthUser("u1", "u1@x.test", "Bình", Role.STAFF, "r1", "b1");
     private final Order order = order("o1");
 
@@ -83,6 +87,52 @@ class OrderServiceTest {
 
         assertThatThrownBy(() -> service.confirm(staff, "b1", "o1")).isInstanceOfSatisfying(ApiException.class,
                 e -> assertThat(e.getErrorCode()).isEqualTo("NOTHING_TO_CONFIRM"));
+    }
+
+    /** BR5-9, BR5-28 (AC4-14): kho khong du thi khong duyet; duyet duoc thi ghi so kho cho tung mon vua duyet. */
+    @Test
+    void confirmChecksStockFirstAndRecordsEveryConfirmedItem() {
+        OrderItem first = item("a", OrderItemStatus.PENDING, "01:00");
+        OrderItem second = item("b", OrderItemStatus.PENDING, "01:00");
+        when(items.findByOrderId("o1")).thenReturn(List.of(first, second));
+        doThrow(new ApiException(org.springframework.http.HttpStatus.BAD_REQUEST, "MENU_ITEM_INSUFFICIENT_STOCK", "het"))
+                .when(cooking).requireStock(eq(order), anyList(), eq(false));
+
+        assertThatThrownBy(() -> service.confirm(staff, "b1", "o1")).isInstanceOfSatisfying(ApiException.class,
+                e -> assertThat(e.getErrorCode()).isEqualTo("MENU_ITEM_INSUFFICIENT_STOCK"));
+        assertThat(List.of(first, second)).extracting(OrderItem::getStatus).containsOnly(OrderItemStatus.PENDING);
+        verify(items, never()).saveAll(any());
+        verify(cooking, never()).settle(any(), any(), any());
+
+        org.mockito.Mockito.reset(cooking);
+        service.confirm(staff, "b1", "o1");
+        verify(cooking).requireStock(order, List.of(first, second), false);
+        verify(cooking).settle(staff, order, first);
+        verify(cooking).settle(staff, order, second);
+    }
+
+    /** BR5-27 -> BR5-29: tang so luong phai du kho; mon da duyet doi so luong hay huy thi ghi lai so kho. */
+    @Test
+    void staffEditsCheckStockForMoreAndSettleConfirmedItems() {
+        order.setRestaurantId("r1");
+        OrderItem confirmed = item("a", OrderItemStatus.CONFIRMED, "01:00");
+        OrderItem pending = item("b", OrderItemStatus.PENDING, "01:00");
+        when(items.findById("a")).thenReturn(Optional.of(confirmed));
+        when(items.findById("b")).thenReturn(Optional.of(pending));
+        when(items.findByOrderId("o1")).thenReturn(List.of(confirmed, pending));
+
+        service.updateItem(staff, "b1", "a", new StaffUpdateItemRequest(5, null));
+        verify(cooking).requireStock(eq(order), org.mockito.ArgumentMatchers.argThat(list ->
+                list.size() == 1 && list.get(0).getQuantity() == 3), eq(false));
+        verify(cooking).settle(staff, order, confirmed);
+
+        service.updateItem(staff, "b1", "b", new StaffUpdateItemRequest(4, null));
+        verify(cooking).requireStock(eq(order), org.mockito.ArgumentMatchers.argThat(list ->
+                list.size() == 1 && list.get(0).getQuantity() == 2), eq(true));
+        verify(cooking, never()).settle(staff, order, pending);
+
+        service.cancelItem(staff, "b1", "a");
+        verify(cooking, org.mockito.Mockito.times(2)).settle(staff, order, confirmed);
     }
 
     @Test

@@ -21,6 +21,8 @@
     "cart": "Giỏ hàng"
   },
   "menu": {
+    "onlyLeft": "Món {{name}} chỉ còn {{count}} phần.",
+    "notEnoughLeft": "Món này không còn đủ phần, giỏ đã được cập nhật.",
     "noItems": "Không có món nào phù hợp với bộ lọc.",
     "viewDetailsFor": "Xem chi tiết {{name}}",
     "dishNotFound": "Không tìm thấy món",
@@ -28,11 +30,12 @@
     "goBack": "Quay lại",
     "whatsInside": "Thành phần",
     "taxRate": "Thuế {{rate}}%",
-    "soldOut": "Sold out",
+    "soldOut": "Hết món",
     "soldOutCannotOrder": "{{name}} đã hết hàng, không thể đặt.",
     "searchPlaceholder": "Tìm món..."
   },
   "cart": {
+    "viewCart": "Xem giỏ hàng",
     "addToOrder": "Thêm vào đơn",
     "addItemToOrder": "Thêm {{name}} vào đơn",
     "addedToOrder": "Đã thêm {{name}} vào đơn!",
@@ -47,7 +50,8 @@
     "cancelOrder": "Hủy đơn",
     "placedSuccess": "Đặt món thành công!",
     "placeError": "Không thể đặt món. Vui lòng thử lại.",
-    "itemSoldOut": "Món này vừa hết hàng, đã bỏ khỏi giỏ.",
+    "itemSoldOut": "Món này vừa hết, không thêm được.",
+    "removeSoldOut": "Có món vừa hết. Bỏ món đó ra để đặt món.",
     "syncError": "Không cập nhật được giỏ hàng chung. Vui lòng thử lại."
   },
   "orders": {

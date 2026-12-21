@@ -25,7 +25,7 @@
 
 ## 3. customer-fe: đã theo quy ước
 
-Xem [`customer-fe/README.md`](../customer-fe/README.md). Phần lớn code nằm trong `src/features/home/`; `cart`, `orders`, `menu-detail` là các trang mỏng dùng lại component của `home`.
+Xem [`customer-fe/README.md`](../customer-fe/README.md). Code chia theo việc khách làm: `features/{guest,menu,cart,orders,payment,call-staff}/` để phẳng, phần dùng chung ở `shared/`, route ở `App.tsx`.
 
 ## 4. admin-fe: bản đồ tìm code
 
@@ -82,3 +82,4 @@ Khi thêm tính năng mới: tạo `features/<tên>/`, khai báo route trong `ap
 | 2026-12-10 | Bản đầu: quy ước, bản đồ admin-fe. Cùng PR: xoá 8 file sao chép `-DESKTOP-FKG2HN3`, đổi tên hai `TableQrDialog`, thêm alias `@/` cho admin-fe, viết lại `customer-fe/README.md` |
 | 2026-12-10 | Chuyển admin-fe sang `app/`, `shared/`, `features/` (131 file, chỉ đổi chỗ và import, không đổi logic); cập nhật test và tài liệu |
 | 2026-12-10 | Bỏ import component con chéo tính năng: tách `useBranchDetail` ra `branches/useBranchDetail.ts`, chuyển `TablePagination` (kèm CSS) sang `shared/`, chuyển `branchListPath` từ `tables/roomTable.ts` về `branches/branch.ts` |
+| 2026-12-19 | customer-fe: tách `features/home` thành `guest`, `menu`, `cart`, `orders`, `payment`, `call-staff`; gom file dùng chung vào `shared/`; không đổi logic |

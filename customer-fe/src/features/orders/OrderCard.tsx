@@ -2,8 +2,8 @@
 import { ChevronDown, Pencil } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
-import type { CustomerOrder } from "@/features/home/types/menu.type";
-import { canEditCustomerOrder, formatCurrency, formatOrderTime } from "@/features/home/utils/order.utils";
+import type { CustomerOrder } from "@/shared/types";
+import { canEditCustomerOrder, formatCurrency, formatOrderTime } from "@/shared/utils";
 import OrderItemRow from "./OrderItemRow";
 
 export default function OrderCard({ order, onEdit }: { order: CustomerOrder; onEdit: () => void }) {

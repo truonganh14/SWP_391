@@ -1,6 +1,7 @@
 package com.dineaura.order;
 
 import com.dineaura.inventory.InventoryService;
+import com.dineaura.inventory.StockLock;
 import com.dineaura.security.AuthUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -15,10 +16,14 @@ import java.util.List;
 import static org.springframework.data.mongodb.core.query.Criteria.where;
 import static org.springframework.data.mongodb.core.query.Query.query;
 
+/**
+ * Cau noi don hang va kho (WF4 <-> WF5): kiem tra ton truoc khi duyet, ghi so kho khi duyet, doi so luong
+ * hoac huy mon da duyet (BR4-25, BR5-9, BR5-29). Ghi so loi thi giu trang thai mon va thu lai moi 30 giay.
+ */
 @Service
 @lombok.extern.slf4j.Slf4j
 @RequiredArgsConstructor
-class CookingService {
+public class CookingService {
     private final InventoryService inventory;
     private final BranchAccess access;
     private final OrderItemRepository items;
@@ -26,30 +31,56 @@ class CookingService {
     private final MongoTemplate db;
     private final UserRepository users;
 
-    void start(AuthUser user, Order order, OrderItem item) {
-        try {
-            item.setStockPlan(inventory.plan(order.getRestaurantId(), item.getMenuItemId()));
-        } catch (RuntimeException unavailable) {
-            log.warn("Recipe unavailable for order item {}", item.getId());
+    /** Tu choi neu kho khong du cho cac mon them vao (BR5-27, BR5-28). */
+    void requireStock(Order order, List<OrderItem> added, boolean afterPending) {
+        java.util.Map<String, Integer> portions = new java.util.HashMap<>();
+        java.util.Map<String, String> names = new java.util.HashMap<>();
+        for (OrderItem item : added) {
+            portions.merge(item.getMenuItemId(), item.getQuantity(), Integer::sum);
+            names.put(item.getMenuItemId(), item.getNameSnapshot());
         }
-        if (item.getStockPlan() != null && item.getStockPlan().isEmpty()) {
-            item.setStockPlan(null);
-            items.save(item);
-            return;
-        }
-        // Save the handoff together with the kitchen status, before attempting the ledger.
-        item.setStockPendingBranch(order.getBranchId());
-        item.setStockPendingBy(user.id());
-        items.save(item);
+        inventory.requireStock(order.getRestaurantId(), order.getBranchId(), portions, afterPending, names);
+    }
+
+    /** Nhan vien vua duyet, doi so luong, huy hoac bat dau nau mon: ghi so kho cho dung voi mon luc nay. */
+    void settle(AuthUser user, Order order, OrderItem item) {
+        handOff(user.id(), order, item);
         deliver(user, item);
+    }
+
+    /** Khach giam hoac huy mon da duyet: ghi so thay mat nhan vien da duyet don (BR5-29). */
+    public void settleForGuest(Order order, OrderItem item) {
+        if (order.getStaffId() == null) return;
+        handOff(order.getStaffId(), order, item);
+        retry(item);
+    }
+
+    private void handOff(String by, Order order, OrderItem item) {
+        // Chup dinh luong lan dau de lan cong tra sau dung dung dinh luong da tru (BR5-15).
+        if (item.getStockPlan() == null) {
+            try {
+                var plan = inventory.plan(order.getRestaurantId(), item.getMenuItemId());
+                item.setStockPlan(plan.isEmpty() ? null : plan);
+            } catch (RuntimeException unavailable) {
+                log.warn("Recipe unavailable for order item {}", item.getId());
+            }
+        }
+        // Save the handoff together with the item status, before attempting the ledger.
+        item.setStockPendingBranch(order.getBranchId());
+        item.setStockPendingBy(by);
+        items.save(item);
     }
 
     private void deliver(AuthUser user, OrderItem item) {
         String branchId = item.getStockPendingBranch();
         try {
-            inventory.consumeFor(access.check(user, branchId), item);
+            var branch = access.check(user, branchId);
+            StockLock.within(branchId, () -> {
+                inventory.settle(branch, item);
+                return null;
+            });
             var pending = where("id").is(item.getId()).and("stockPendingBranch").is(branchId);
-            var clear = new Update().unset("stockPendingBranch").unset("stockPendingBy").unset("stockPlan");
+            var clear = new Update().unset("stockPendingBranch").unset("stockPendingBy");
             db.updateFirst(query(pending), clear, OrderItem.class);
         } catch (RuntimeException error) {
             log.warn("Stock handoff pending for order item {} ({})", item.getId(), error.getClass().getSimpleName());

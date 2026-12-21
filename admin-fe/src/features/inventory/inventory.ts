@@ -55,7 +55,7 @@ export const labels = {
 };
 export type Tab = keyof typeof labels;
 export const movementLabels: Record<string, string> = {
-  begin: "Tồn đầu", OPENING: "Khởi tạo", IMPORT: "Nhập", CONSUME: "Nấu", WASTE: "Hao hụt",
+  begin: "Tồn đầu", OPENING: "Khởi tạo", IMPORT: "Nhập", CONSUME: "Xuất cho món", RETURN: "Cộng trả", WASTE: "Hao hụt",
   ADJUST: "Điều chỉnh", TRANSFER_IN: "Nhận", TRANSFER_OUT: "Chuyển", end: "Tồn cuối",
 };
 export const statuses: Record<string, string> = {

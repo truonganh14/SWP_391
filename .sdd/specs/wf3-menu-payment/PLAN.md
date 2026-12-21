@@ -49,7 +49,7 @@ Không đổi API, trường dữ liệu hay tên sự kiện. Hợp đồng hi�
 src/main/java/com/dineaura/{menu,payment}/
 src/test/java/com/dineaura/{menu,payment}/
 admin-fe/src/features/{menu,payments,analytics,dashboard}/
-customer-fe/src/features/{home,menu-detail,orders}/
+customer-fe/src/features/{menu,payment}/
 ```
 
 ## Rủi ro
