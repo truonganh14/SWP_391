@@ -34,7 +34,10 @@ class TicketService {
         if (TRANSFERS.equals(collection)) {
             filter.orOperator(where("branchId").is(branch), where("toBranchId").is(branch));
         } else filter.and("branchId").is(branch);
-        return db.find(query(filter), Ticket.class, collection);
+        if (COUNTS.equals(collection)) filter.and("status").ne("CANCELLED");
+        List<Ticket> result = db.find(query(filter), Ticket.class, collection);
+        if (!RECEIPTS.equals(collection)) StockUnits.labelHistory(db, own.getRestaurantId(), result);
+        return result;
     }
 
     private Ticket create(Branch branch, String status) {
@@ -64,6 +67,7 @@ class TicketService {
     }
 
     public String opening(String id, Ticket input) {
+        StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Branch branch = ledger.branch(id);
         priced(input.lines);
         String ref = UUID.randomUUID().toString();
@@ -74,9 +78,17 @@ class TicketService {
     }
 
     public String waste(String id, Ticket input) {
+        StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Branch branch = ledger.branch(id);
         validate(input.lines, "INVALID_FIELDS");
         String reason = name(input.reason);
+        for (Line line : input.lines) {
+            Balance balance = ledger.balance(branch, line.ingredientId);
+            if (line.quantity.compareTo(balance.quantity) > 0) {
+                throw ApiException.badRequest("INVALID_FIELDS", "Số lượng hủy vượt tồn kho của "
+                        + catalog.ingredient(line.ingredientId).name + ".");
+            }
+        }
         String ref = UUID.randomUUID().toString();
         for (Line line : input.lines) {
             ledger.post(branch, "WASTE", ref, line, line.quantity.negate(), reason);
@@ -89,44 +101,73 @@ class TicketService {
     }
 
     public Ticket receipt(String branch, String id, Ticket input) {
+        StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Ticket ticket = id == null ? create(ledger.branch(branch), "DRAFT") : draft(branch, id);
         ticket.supplierId = catalog.supplier(input.supplierId).id;
         priced(input.lines);
+        Map<String, Line> previous = new HashMap<>();
+        if (ticket.lines != null) {
+            for (Line old : ticket.lines) previous.put(old.ingredientId, old);
+        }
+        for (Line line : input.lines) {
+            Ingredient item = catalog.ingredient(line.ingredientId);
+            Line old = previous.get(item.id);
+            line.purchaseFactor = old == null || old.purchaseFactor == null ? item.purchaseFactor : old.purchaseFactor;
+            line.unit = old == null || old.unit == null ? item.purchaseUnit : old.unit;
+            check(line.quantity.multiply(line.purchaseFactor).stripTrailingZeros().scale() <= 3, "INVALID_FIELDS");
+        }
         ticket.lines = input.lines;
         return db.save(ticket, RECEIPTS);
     }
 
     public Ticket finishReceipt(String id, String ref, boolean confirm) {
+        StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Ticket ticket = draft(id, ref);
         ticket.status = confirm ? "CONFIRMED" : "CANCELLED";
         if (confirm) {
             Branch branch = ledger.branch(id);
             ticket.confirmedAt = Instant.now();
             for (Line line : ticket.lines) {
-                Ingredient item = catalog.ingredient(line.ingredientId);
-                ledger.post(branch, "IMPORT", ref, line, line.quantity.multiply(item.purchaseFactor), null);
+                if (line.purchaseFactor == null || line.purchaseFactor.signum() <= 0) {
+                    throw ApiException.badRequest("INVALID_FIELDS", "Hãy kiểm tra hệ số quy đổi và lưu lại nháp cũ trước khi xác nhận.");
+                }
+                ledger.post(branch, "IMPORT", ref, line, line.quantity.multiply(line.purchaseFactor), null);
             }
         }
         return db.save(ticket, RECEIPTS);
     }
 
-    public Ticket start(String id) {
+    public synchronized Ticket start(String id) {
+        StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Branch branch = ledger.branch(id);
+        var active = where("restaurantId").is(branch.getRestaurantId()).and("branchId").is(id)
+                .and("status").in("DRAFT", "PENDING_APPROVAL");
+        if (db.exists(query(active), COUNTS)) throw openCount();
         Ticket ticket = create(branch, "DRAFT");
         ticket.lines = new ArrayList<>();
         for (Ingredient item : catalog.ingredients()) {
             Line line = new Line();
             line.ingredientId = item.id;
             Balance stock = ledger.balance(branch, item.id);
+            line.unit = item.baseUnit;
             line.bookQty = stock.quantity;
             line.unitPrice = stock.avgCost;
             ticket.lines.add(line);
         }
         check(!ticket.lines.isEmpty(), "INVALID_FIELDS");
-        return db.insert(ticket, COUNTS);
+        try {
+            return db.insert(ticket, COUNTS);
+        } catch (org.springframework.dao.DuplicateKeyException duplicate) {
+            throw openCount();
+        }
+    }
+
+    private ApiException openCount() {
+        return ApiException.conflict("COUNT_ALREADY_OPEN", "Chi nhánh đã có phiếu đang kiểm kê hoặc chờ duyệt. Mở mục Kiểm kê để xử lý phiếu hiện có.");
     }
 
     public Ticket count(String id, String ref, Ticket input) {
+        StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Ticket ticket = find(id, ref, COUNTS, "DRAFT", "COUNT_CLOSED");
         ticket.reason = name(input.reason);
         check(input.lines != null && input.lines.size() == ticket.lines.size(), "INVALID_FIELDS");
@@ -142,17 +183,30 @@ class TicketService {
         return db.save(ticket, COUNTS);
     }
 
+    public Ticket cancelCount(String id, String ref) {
+        StockWriteGuard.lock(tenant.getCurrentRestaurantId());
+        Ticket ticket = find(id, ref, COUNTS, "DRAFT", "COUNT_CLOSED");
+        ticket.status = "CANCELLED";
+        db.save(ticket, COUNTS);
+        ledger.auditCountCancellation(ticket);
+        return ticket;
+    }
+
     public Ticket submit(String id, String ref, boolean approve) {
+        StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Ticket ticket = find(id, ref, COUNTS, approve ? "PENDING_APPROVAL" : "DRAFT", "COUNT_CLOSED");
         BigDecimal book = BigDecimal.ZERO;
         BigDecimal difference = BigDecimal.ZERO;
+        boolean unpriced = false;
         for (Line line : ticket.lines) {
             check(line.quantity != null, "INVALID_FIELDS");
             BigDecimal cost = BigDecimal.valueOf(line.unitPrice);
             book = book.add(line.bookQty.multiply(cost));
-            difference = difference.add(line.quantity.subtract(line.bookQty).abs().multiply(cost));
+            BigDecimal change = line.quantity.subtract(line.bookQty).abs();
+            if (change.signum() != 0 && cost.signum() == 0) unpriced = true;
+            difference = difference.add(change.multiply(cost));
         }
-        if (!approve && needsApproval(difference, book)) {
+        if (!approve && (unpriced || needsApproval(difference, book))) {
             ticket.status = "PENDING_APPROVAL";
             return db.save(ticket, COUNTS);
         }
@@ -168,6 +222,7 @@ class TicketService {
     }
 
     public Ticket transfer(String id, Ticket input) {
+        StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Branch branch = ledger.branch(id);
         Ticket ticket = create(branch, "IN_TRANSIT");
         check(!id.equals(input.toBranchId), "INVALID_FIELDS");
@@ -184,6 +239,7 @@ class TicketService {
                         + stock.quantity.toPlainString() + " " + item.baseUnit + ", không đủ để chuyển.");
             }
             line.unitPrice = stock.avgCost;
+            line.unit = catalog.ingredient(line.ingredientId).baseUnit;
             line.receivedQty = null;
             ledger.post(branch, "TRANSFER_OUT", ticket.id, line, line.quantity.negate(), null);
         }
@@ -191,6 +247,7 @@ class TicketService {
     }
 
     public Ticket receive(String ref, Ticket input, boolean cancel) {
+        StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         String own = tenant.getCurrentRestaurantId();
         Ticket ticket = required(db.findOne(query(where("restaurantId").is(own).and("id").is(ref)),
                 Ticket.class, TRANSFERS));

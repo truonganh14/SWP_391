@@ -27,7 +27,7 @@
 - Trạng thái món: `order/OrderItemStatus.canMove` và `OrderItem.requireEditable()`. Đừng viết lại luật này chỗ khác.
 - Thanh toán: chỉ đi qua `payment/PaymentLifecycleService`; có khoá theo phiên và index duy nhất chống trả tiền hai lần.
 - admin-fe: quyền trang ở `admin-fe/src/app/roleAccess.ts`, gọi API qua `authenticatedRequest` trong `admin-fe/src/shared/auth.ts`; code chia theo `app/`, `shared/`, `features/<tính năng>/` (xem `docs/FRONTEND_STRUCTURE.md`).
-- customer-fe: gọi API qua `customer-fe/src/services/api.ts`; dev server proxy `/api` và `/socket.io` về backend.
+- customer-fe: gọi API qua `customer-fe/src/shared/api.ts`; dev server proxy `/api` và `/socket.io` về backend.
 - Tiền VND số nguyên; thời gian UTC; xoá mềm, không xoá cứng.
 
 ## Cách làm việc

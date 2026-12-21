@@ -3,11 +3,27 @@ import { authenticatedRequest, type AdminSession } from "@/shared/auth";
 export interface Ingredient {
   id: string; name: string; baseUnit: string; purchaseUnit: string; purchaseFactor: number; minStock: number;
 }
+type ArchivedIngredient = Pick<Ingredient, "id" | "name" | "baseUnit" | "purchaseUnit">;
+
+export function inventoryNames(items: Ingredient[], archived: ArchivedIngredient[] = []) {
+  const names = new Map(items.map(item => [item.id, item.name + " (" + item.baseUnit + ")"]));
+  for (const item of archived) names.set(item.id, item.name + " (" + item.baseUnit + ") · Đã xóa");
+  return names;
+}
+
+export function ticketName(data: Data, id: string, purchase: boolean, savedUnit?: string) {
+  const active = data.items.find(item => item.id === id);
+  const item = active ?? data.archived?.find(entry => entry.id === id);
+  if (!item) return "Nguyên liệu không còn trong danh mục · " + id;
+  const unit = savedUnit || (purchase ? item.purchaseUnit : item.baseUnit);
+  return item.name + " (" + unit + ")" + (active ? "" : " · Đã xóa");
+}
+
 export interface Supplier { id: string; name: string; phone: string; address: string }
 export interface Location { id: string; name: string; accessible: boolean }
 export interface Line {
   ingredientId: string; quantity?: number; unitPrice?: number; expiryDate?: string;
-  bookQty?: number; receivedQty?: number;
+  bookQty?: number; receivedQty?: number; purchaseFactor?: number; unit?: string;
 }
 export interface Ticket {
   id: string; status: string; branchId: string; supplierId?: string; toBranchId?: string;
@@ -16,6 +32,20 @@ export interface Ticket {
 export interface Dish { id: string; name: string; price: number; cost?: number; margin?: number }
 export interface Movement { refId?: string; id: string; createdAt: string; type: string; quantity: number; unitCost: number; reason?: string }
 interface Stock { ingredientId: string; quantity: number; avgCost?: number; low: boolean }
+
+export const stockFilters = ["Tất cả", "Hết hàng", "Tồn thấp", "Âm kho", "Đủ hàng"] as const;
+export type StockFilterName = typeof stockFilters[number];
+
+export function stockStatus(row: Stock) {
+  if (row.quantity < 0) return "Âm kho";
+  if (row.quantity === 0) return "Hết hàng";
+  return row.low ? "Tồn thấp" : "Đủ hàng";
+}
+
+export function matchesStock(row: Stock, name: string, search: string, status: StockFilterName = "Tất cả") {
+  return (status === "Tất cả" || stockStatus(row) === status)
+    && name.toLowerCase().includes(search.trim().toLowerCase());
+}
 interface Stocks { rows: Stock[]; portions: Record<string, number> }
 export type Report = Record<string, Record<string, number>>;
 export const labels = {
@@ -25,7 +55,7 @@ export const labels = {
 };
 export type Tab = keyof typeof labels;
 export const movementLabels: Record<string, string> = {
-  begin: "Tồn đầu", OPENING: "Khởi tạo", IMPORT: "Nhập", CONSUME: "Nấu", WASTE: "Hao hụt",
+  begin: "Tồn đầu", OPENING: "Khởi tạo", IMPORT: "Nhập", CONSUME: "Xuất cho món", RETURN: "Cộng trả", WASTE: "Hao hụt",
   ADJUST: "Điều chỉnh", TRANSFER_IN: "Nhận", TRANSFER_OUT: "Chuyển", end: "Tồn cuối",
 };
 export const statuses: Record<string, string> = {
@@ -47,6 +77,15 @@ export function tabs(role?: string) {
   return result;
 }
 
+export const ingredientPageSize = 10;
+
+export function ingredientPage(total: number, requested = 1) {
+  const pages = Math.max(1, Math.ceil(total / ingredientPageSize));
+  const page = Math.min(pages, Math.max(1, requested));
+  const start = (page - 1) * ingredientPageSize;
+  return { page, pages, start, end: Math.min(start + ingredientPageSize, total), total };
+}
+
 export function inventoryRoute(params: URLSearchParams, role: string, assigned: string, locations: Location[]) {
   const tab = tabs(role).find(t => t === params.get("tab")) ?? "stocks";
   if (!manageable(role)) return { tab, branch: assigned };
@@ -66,7 +105,11 @@ export function inventoryParams(params: URLSearchParams, tab: Tab, branch: strin
 export async function request<T>(token: string, path: string, method = "GET", body?: unknown): Promise<T> {
   const response = await authenticatedRequest("/api" + path, token, { method, body: JSON.stringify(body) });
   const json = await response.json();
-  if (!response.ok) throw new Error(json.message || "Không thể cập nhật kho.");
+  if (!response.ok) {
+    const error = new Error(json.message || "Không thể cập nhật kho.");
+    error.name = json.errorCode || "Error";
+    throw error;
+  }
   return json.data;
 }
 
@@ -74,12 +117,14 @@ export async function load(session: AdminSession, branch: string, tab: Tab, comp
   const token = session.accessToken;
   const root = base(branch);
   const manage = manageable(session.profile.role);
-  const [items, stocks, suppliers, dishes, tickets] = await Promise.all([
+  const needsArchive = manage && ["counts", "receipts", "transfers", "history", "report"].includes(tab);
+  const [items, stocks, suppliers, dishes, tickets, archived] = await Promise.all([
     request<Ingredient[]>(token, "/ingredients"),
     request<Stocks>(token, root + "/stocks"),
     manage ? request<Supplier[]>(token, "/suppliers") : [],
     tab === "recipes" ? request<Dish[]>(token, "/inventory/menu-costs?branchId=" + branch) : [],
     ["receipts", "counts", "transfers"].includes(tab) ? request<Ticket[]>(token, root + "/stock-" + tab) : [],
+    needsArchive ? request<ArchivedIngredient[]>(token, "/ingredients/archived") : [],
   ]);
   const branches = compare.filter(location => location.accessible && manage && tab === "recipes");
   const availability = await Promise.all(branches.map(async location => {
@@ -90,7 +135,7 @@ export async function load(session: AdminSession, branch: string, tab: Tab, comp
       return { location, portions: null };
     }
   }));
-  return { items, stocks, suppliers, dishes, tickets: tickets.reverse(), availability };
+  return { items, archived, stocks, suppliers, dishes, tickets: tickets.reverse(), availability };
 }
 
 export type Data = Awaited<ReturnType<typeof load>>;

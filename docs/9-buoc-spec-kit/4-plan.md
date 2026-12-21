@@ -158,9 +158,9 @@ Bản gốc: [PLAN.md](../../.sdd/specs/wf3-menu-payment/PLAN.md)
 |---|---|---|---|
 | 1 | Khách bấm đặt, `POST /api/customer/orders/{restaurantId}/{branchId}` | `CustomerOrderService.createOrder` | Ghi `orders`, `orderitems` ở `pending`, chụp giá |
 | 2 | Báo nhân viên | Socket.IO `order:create` | `StaffOrdersPage.tsx` |
-| 3 | Nhân viên duyệt | `OrderService.confirm` | `pending` → `confirmed`, phát `order:confirm`, bếp kêu chuông |
-| 4 | Bếp bấm Bắt đầu nấu | `OrderService.moveStatus` | `confirmed` → `cooking` |
-| 5 | Trừ kho | `CookingService.start` | Gọi WF5. Kho lỗi thì món vẫn `cooking`, 30 giây sau thử lại |
+| 3 | Nhân viên duyệt | `OrderService.confirm` | Kho không đủ thì từ chối (BR5-28). Đủ thì `pending` → `confirmed`, phát `order:confirm`, bếp kêu chuông |
+| 4 | Trừ kho | `CookingService.settle` | Gọi WF5 ngay lúc duyệt (BR5-9). Ghi sổ lỗi thì món vẫn `confirmed`, 30 giây sau thử lại |
+| 5 | Bếp bấm Bắt đầu nấu | `OrderService.moveStatus` | `confirmed` → `cooking`, không trừ kho thêm |
 | 6 | Bếp bấm Nấu xong | `OrderService.moveStatus` | `cooking` → `ready`, báo nhân viên mang ra |
 | 7 | Nhân viên mang ra | `OrderService.moveStatus` | `ready` → `served` |
 
@@ -197,13 +197,13 @@ Bản gốc: [PLAN.md](../../.sdd/specs/wf4-ordering/PLAN.md)
 
 ## WF5 Kho
 
-### Luồng chính: Bếp nấu thì kho tự trừ
+### Luồng chính: Nhân viên duyệt món thì kho tự trừ
 
 | # | Việc | Chạy ở đâu | Dữ liệu, sự kiện |
 |---|---|---|---|
-| 1 | Bếp bấm Bắt đầu nấu | `KitchenPage.tsx` |  |
-| 2 | Lấy định lượng món | `CookingService.start` | Đọc `recipes` |
-| 3 | Món này đã trừ chưa? Rồi thì dừng | `InventoryService.consumeFor` | Tìm dòng `CONSUME` của món trong `stock_movements` |
+| 1 | Nhân viên bấm Duyệt đơn | `StaffOrdersPage.tsx` → `OrderService.confirm` | Kiểm tra tồn đủ (`InventoryService.requireStock`) |
+| 2 | Lấy và chụp định lượng món | `CookingService.settle` | Đọc `recipes`, lưu vào món (`stockPlan`) |
+| 3 | Món đã trừ đủ chưa? Đủ thì dừng; giảm hoặc huỷ thì cộng trả | `InventoryService.settle` | Cộng các dòng `CONSUME`, `RETURN` của món trong `stock_movements` |
 | 4 | Ghi sổ và trừ tồn | `StockLedger.post` | Ghi `stock_movements`, `branch_stocks`, `audit_logs` |
 | 5 | Tính số phần còn nấu được | `InventoryService.servings` | Lấy nguyên liệu ít phần nhất |
 | 6 | Về 0 thì báo hết món | `InventoryService.changed` | Qua service WF3, phát `menuItem:soldOut`, nguồn `INVENTORY` |

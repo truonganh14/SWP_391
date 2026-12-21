@@ -2,7 +2,7 @@ package com.dineaura.inventory;
 
 import com.dineaura.common.ApiException;
 import com.dineaura.common.tenant.TenantService;
-import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,11 +19,26 @@ import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.data.mongodb.core.query.Update;
 
 @Service
-@RequiredArgsConstructor
 class CatalogService {
     private final MongoTemplate db;
     private final TenantService tenant;
     private final DefaultMenuItemRepository menu;
+
+    private final ApplicationEventPublisher events;
+
+    CatalogService(MongoTemplate db, TenantService tenant, DefaultMenuItemRepository menu,
+                   ApplicationEventPublisher events) {
+        this.db = db;
+        this.tenant = tenant;
+        this.menu = menu;
+        this.events = events;
+    }
+
+    @Transactional
+    public Ingredient convertUnit(String id, String from, String to) {
+        StockWriteGuard.lock(tenant.getCurrentRestaurantId());
+        return StockUnits.convert(db, ingredient(id), name(from), name(to));
+    }
 
     Query active() {
         return query(where("restaurantId").is(tenant.getCurrentRestaurantId()).and("isDeleted").is(false));
@@ -31,6 +46,18 @@ class CatalogService {
 
     List<Ingredient> ingredients() {
         return db.find(active(), Ingredient.class);
+    }
+
+    record ArchivedIngredient(String id, String name, String baseUnit, String purchaseUnit) {}
+
+    List<ArchivedIngredient> archivedIngredients() {
+        Query archived = query(where("restaurantId").is(tenant.getCurrentRestaurantId()).and("isDeleted").is(true));
+        archived.fields().include("name", "baseUnit", "purchaseUnit");
+        List<ArchivedIngredient> result = new ArrayList<>();
+        for (Ingredient item : db.find(archived, Ingredient.class)) {
+            result.add(new ArchivedIngredient(item.id, item.name, item.baseUnit, item.purchaseUnit));
+        }
+        return result;
     }
 
     Ingredient ingredient(String id) {
@@ -47,6 +74,7 @@ class CatalogService {
 
     @Transactional
     public Ingredient saveIngredient(String id, Ingredient input) {
+        StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Ingredient item = id == null ? new Ingredient() : ingredient(id);
         item.restaurantId = tenant.getCurrentRestaurantId();
         item.name = name(input.name);
@@ -55,15 +83,21 @@ class CatalogService {
         check(!db.exists(duplicate, Ingredient.class), "INGREDIENT_DUPLICATE");
         check(input.purchaseFactor != null && input.purchaseFactor.signum() > 0, "INVALID_FIELDS");
         check(input.minStock != null && input.minStock.signum() >= 0, "INVALID_FIELDS");
+        StockUnits.guardEdit(db, item, name(input.baseUnit));
         item.baseUnit = name(input.baseUnit);
         item.purchaseUnit = name(input.purchaseUnit);
         item.purchaseFactor = input.purchaseFactor;
         item.minStock = input.minStock;
-        return db.save(item);
+        try {
+            return db.save(item);
+        } catch (org.springframework.dao.DuplicateKeyException duplicateKey) {
+            throw ApiException.badRequest("INGREDIENT_DUPLICATE", "Tên nguyên liệu đã tồn tại.");
+        }
     }
 
     @Transactional
     public Ingredient removeIngredient(String id) {
+        StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Ingredient item = ingredient(id);
         Query using = query(where("restaurantId").is(item.restaurantId).and("lines.ingredientId").is(id));
         List<String> dishes = db.find(using, Recipe.class).stream().map(recipe -> recipe.menuItemId).toList();
@@ -80,16 +114,37 @@ class CatalogService {
         return db.save(item);
     }
 
-    Supplier saveSupplier(String id, Supplier input) {
+    @Transactional
+    public Supplier saveSupplier(String id, Supplier input) {
+        StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Supplier item = id == null ? new Supplier() : supplier(id);
         item.restaurantId = tenant.getCurrentRestaurantId();
         item.name = name(input.name);
         item.phone = input.phone;
         item.address = input.address;
-        return db.save(item);
+        item.supplierKey = supplierKey(item);
+        for (Supplier other : suppliers()) {
+            if (!Objects.equals(other.id, id) && supplierKey(other).equals(item.supplierKey)) throw duplicateSupplier();
+        }
+        try {
+            return db.save(item);
+        } catch (org.springframework.dao.DuplicateKeyException duplicateKey) {
+            throw duplicateSupplier();
+        }
     }
 
-    Supplier removeSupplier(String id) {
+    private String supplierKey(Supplier supplier) {
+        String phone = Objects.toString(supplier.phone, "").replaceAll("[^0-9]", "");
+        return Objects.toString(supplier.name, "").strip().toLowerCase(Locale.ROOT) + ":" + phone;
+    }
+
+    private ApiException duplicateSupplier() {
+        return ApiException.badRequest("INVALID_FIELDS", "Nhà cung cấp đã có cùng tên và số điện thoại.");
+    }
+
+    @Transactional
+    public Supplier removeSupplier(String id) {
+        StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Supplier item = supplier(id);
         item.isDeleted = true;
         return db.save(item);
@@ -110,6 +165,7 @@ class CatalogService {
 
     @Transactional
     public Recipe saveRecipe(String menuId, Recipe input) {
+        StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Recipe recipe = recipe(menuId);
         check(input.lines != null, "RECIPE_INVALID");
         if (!input.lines.isEmpty()) validate(input.lines, "RECIPE_INVALID");
@@ -117,6 +173,10 @@ class CatalogService {
             check(db.exists(active().addCriteria(where("id").is(line.ingredientId)), Ingredient.class), "RECIPE_INVALID");
         }
         recipe.lines = input.lines;
-        return db.save(recipe);
+        Recipe saved = db.save(recipe);
+        events.publishEvent(new RecipeChanged(saved));
+        return saved;
     }
 }
+
+record RecipeChanged(Recipe recipe) {}

@@ -73,6 +73,11 @@ function catalogRow(sheet: Sheet, row: unknown[]): CatalogRow {
     purchaseFactor: numeric(row[3], "Hệ số quy đổi", 0.001), minStock: numeric(row[4], "Tồn tối thiểu", 0) };
 }
 
+export function validConversion(quantity: number, factor: number) {
+  const scaled = quantity * factor * 1000;
+  return Math.abs(scaled - Math.round(scaled)) <= 1e-7;
+}
+
 function parseLine(sheet: Sheet, row: unknown[], item?: Ingredient): Line {
   if (!item) throw new Error("Chưa có nguyên liệu trong danh mục: " + text(row[0]));
   if (sheet === "counts" && !text(row[1])) return { ingredientId: item.id };
@@ -81,8 +86,7 @@ function parseLine(sheet: Sheet, row: unknown[], item?: Ingredient): Line {
   if (sheet === "receipts" || sheet === "opening") line.unitPrice = numeric(row[2], "Đơn giá", 0, true);
   if (sheet === "receipts") {
     line.expiryDate = expiry(row[3]);
-    const scaled = quantity * item.purchaseFactor * 1000;
-    if (Math.abs(scaled - Math.round(scaled)) > 1e-7) throw new Error("Sau quy đổi phải có tối đa 3 chữ số thập phân.");
+    if (!validConversion(quantity, item.purchaseFactor)) throw new Error("Sau quy đổi phải có tối đa 3 chữ số thập phân.");
   }
   return line;
 }
@@ -171,10 +175,12 @@ export function parseRows(rows: unknown[][], sheet: Sheet, data: Data, draft: Dr
       }
       else {
         const item = byName.get(name);
-        const line = parseLine(sheet, row, item);
-        if (sheet === "transfers" && item) {
+        const saved = sheet === "receipts" && draft.id && draft.lines.find(l => l.ingredientId === item?.id);
+        const line = parseLine(sheet, row, saved && saved.purchaseFactor && item
+          ? { ...item, purchaseFactor: saved.purchaseFactor } : item);
+        if ((sheet === "transfers" || sheet === "wastes") && item) {
           const available = data.stocks.rows.find(stock => stock.ingredientId === item.id)?.quantity ?? 0;
-          if (available <= 0) throw new Error(item.name + ": không còn hàng để chuyển.");
+          if (available <= 0) throw new Error(item.name + (sheet === "wastes" ? ": không còn hàng để hủy." : ": không còn hàng để chuyển."));
           if (line.quantity != null && line.quantity > available) {
             throw new Error(item.name + ": chỉ còn " + available + " " + item.baseUnit + " trong kho.");
           }

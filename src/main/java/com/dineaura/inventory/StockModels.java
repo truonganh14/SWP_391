@@ -12,6 +12,7 @@ class Entry {
 
 @Document("ingredients")
 class Ingredient extends Entry {
+    public String originalUnit;
     public String name, baseUnit, purchaseUnit, key;
     public BigDecimal purchaseFactor, minStock;
     public boolean isDeleted;
@@ -20,6 +21,7 @@ class Ingredient extends Entry {
 
 @Document("suppliers")
 class Supplier extends Entry {
+    public String supplierKey;
     public String name, phone, address;
     public boolean isDeleted;
 }
@@ -29,6 +31,8 @@ class Line {
     public BigDecimal quantity, bookQty, receivedQty;
     public Long unitPrice;
     public LocalDate expiryDate;
+    public BigDecimal purchaseFactor;
+    public String unit;
 }
 
 @Document("recipes")
@@ -51,6 +55,7 @@ class Movement extends Entry {
     public Instant createdAt;
     public BigDecimal quantity;
     public long unitCost;
+    public String unit;
 }
 
 class Ticket extends Entry {

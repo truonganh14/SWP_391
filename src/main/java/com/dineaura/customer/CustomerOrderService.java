@@ -5,6 +5,9 @@ import com.dineaura.common.Ids;
 import com.dineaura.customer.dto.CreateOrderRequest;
 import com.dineaura.customer.dto.MenuItemView;
 import com.dineaura.customer.dto.UpdateOrderItemsRequest;
+import com.dineaura.inventory.InventoryService;
+import com.dineaura.inventory.StockLock;
+import com.dineaura.order.CookingService;
 import com.dineaura.order.Order;
 import com.dineaura.order.OrderItem;
 import com.dineaura.order.OrderItemStatus;
@@ -57,11 +60,14 @@ public class CustomerOrderService {
     private final SessionCartService cartService;
     private final PaymentRepository payments;
     private final TableStatusService tableStatus;
+    private final InventoryService inventory;
+    private final CookingService stock;
 
     public Order create(GuestPrincipal guest, String restaurantId, String branchId, CreateOrderRequest req) {
         return SessionMutationLock.within(guest.sessionId(), () -> {
             requireUnpaidSession(guest);
-            return createOrder(guest, restaurantId, branchId, req);
+            // Cac ban cung chi nhanh dat lan luot de khong cung lay mot phan nguyen lieu (BR5-27).
+            return StockLock.within(branchId, () -> createOrder(guest, restaurantId, branchId, req));
         });
     }
 
@@ -82,6 +88,14 @@ public class CustomerOrderService {
         var previousTableStatus = tableStatus.captureSingleTableStatus(table);
 
         List<OrderItem> items = toOrderItems(guest, session, req);
+        // Tinh tong theo nguyen lieu, ke ca cac mon dung chung nguyen lieu va phan ban khac dang cho duyet (BR5-27).
+        Map<String, Integer> portions = new HashMap<>();
+        Map<String, String> names = new HashMap<>();
+        items.forEach(i -> {
+            portions.merge(i.getMenuItemId(), i.getQuantity(), Integer::sum);
+            names.put(i.getMenuItemId(), i.getNameSnapshot());
+        });
+        inventory.requireStock(restaurantId, branchId, portions, true, names);
 
         Order order = new Order();
         order.setRestaurantId(restaurantId);
@@ -206,6 +220,7 @@ public class CustomerOrderService {
                 .collect(Collectors.toMap(OrderItem::getId, Function.identity()));
         Set<String> checkedNames = new HashSet<>();
         List<OrderItem> changed = new ArrayList<>();
+        List<OrderItem> confirmed = new ArrayList<>();
         // Kiem tra het truoc roi moi luu, de khong sua mot nua khi gap loi.
         for (UpdateOrderItemsRequest.Item it : req.orderItems()) {
             String updatedBy = requireGuestName(guest.sessionId(), it.updatedBy(), checkedNames);
@@ -214,6 +229,7 @@ public class CustomerOrderService {
                 throw ApiException.notFound("NOT_FOUND", "Order item with ID " + it.orderItemId() + " not found");
             }
             oi.requireEditable();
+            if (OrderItemStatus.CONFIRMED.equals(oi.getStatus())) confirmed.add(oi);
             if (it.quantity() != null && it.quantity() >= oi.getQuantity()) {
                 throw ApiException.badRequest("INVALID_FIELDS", "Quantity for order item " + oi.getId()
                         + " can only be decreased (current: " + oi.getQuantity() + ", requested: " + it.quantity() + ")");
@@ -229,6 +245,8 @@ public class CustomerOrderService {
         order.recalculate(new ArrayList<>(current.values()));
         Order saved = orderRepository.save(order);
         menuService.notifyQuotaStatus(order.getRestaurantId(), order.getBranchId(), menuItemIds(changed));
+        // Mon da duyet da tru kho: khach giam hoac huy thi cong tra phan bo di (BR5-29).
+        confirmed.forEach(oi -> stock.settleForGuest(order, oi));
 
         events.send(SocketEvents.ORDER_UPDATE, saved);
         return saved;

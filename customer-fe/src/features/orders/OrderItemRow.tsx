@@ -3,11 +3,11 @@ import { useState } from "react";
 import toast from "react-hot-toast";
 import { useTranslation } from "react-i18next";
 
-import { useHomeFeature } from "@/features/home/context/home-feature.context";
-import { useCallStaffRequest } from "@/features/home/hooks/useCallStaffRequest";
-import { markOrderItemReceived } from "@/features/home/services/order.service";
-import type { CustomerOrderItem } from "@/features/home/types/menu.type";
-import { formatCurrency, formatOrderTime, getStatusClasses } from "@/features/home/utils/order.utils";
+import { useHomeFeature } from "@/shared/useHomeFeature";
+import { useCallStaffRequest } from "@/features/call-staff/useCallStaffRequest";
+import type { CustomerOrderItem } from "@/shared/types";
+import { formatCurrency, formatOrderTime, getStatusClasses } from "@/shared/utils";
+import { markOrderItemReceived } from "./order.service";
 
 export default function OrderItemRow({ item }: { item: CustomerOrderItem }) {
   const { t, i18n } = useTranslation();

@@ -3,6 +3,7 @@ package com.dineaura.order;
 import com.dineaura.common.ApiException;
 import com.dineaura.common.PageResult;
 import com.dineaura.customer.SessionMutationLock;
+import com.dineaura.inventory.StockLock;
 import com.dineaura.order.dto.KitchenTicket;
 import com.dineaura.order.dto.HistoryFilter;
 import com.dineaura.order.dto.OrderCard;
@@ -35,7 +36,7 @@ import java.util.stream.Collectors;
  *
  * Nhan vien (trang "Don theo ban", "Lich su don"):
  *   activeOrders  - don chua thanh toan cua chi nhanh
- *   confirm       - duyet don: mon pending -> confirmed
+ *   confirm       - duyet don: mon pending -> confirmed, tru kho ngay; kho khong du thi tu choi (BR5-9, BR5-28)
  *   updateItem    - sua so luong / ghi chu mon chua nau
  *   cancelItem    - huy mon chua nau
  *   history       - lich su don theo ngay, co phan trang
@@ -70,7 +71,7 @@ public class OrderService {
 
     public OrderCard confirm(AuthUser me, String branchId, String orderId) {
         branchAccess.check(me, branchId);
-        return withSession(branchId, orderId, () -> confirmOrder(me, branchId, orderId));
+        return withSession(branchId, orderId, () -> StockLock.within(branchId, () -> confirmOrder(me, branchId, orderId)));
     }
 
     private OrderCard confirmOrder(AuthUser me, String branchId, String orderId) {
@@ -81,6 +82,7 @@ public class OrderService {
         if (pending.isEmpty()) {
             throw ApiException.badRequest("NOTHING_TO_CONFIRM", "Don khong con mon nao cho duyet.");
         }
+        cooking.requireStock(order, pending, false);
         pending.forEach(i -> {
             i.setStatus(OrderItemStatus.CONFIRMED);
             i.setUpdatedBy(me.name());
@@ -88,6 +90,7 @@ public class OrderService {
         orderItemRepository.saveAll(pending);
         order.setStaffId(me.id());
         orderRepository.save(order);
+        pending.forEach(i -> cooking.settle(me, order, i));
 
         events.send(SocketEvents.ORDER_CONFIRM, order);
         taskNotifService.resolve(TaskNotifType.NEW_ORDER, orderId, me);
@@ -170,7 +173,8 @@ public class OrderService {
         item.setStatus(status);
         item.setUpdatedBy(me.name());
         if (OrderItemStatus.COOKING.equals(status)) {
-            cooking.start(me, order, item);
+            // Mon duyet truoc khi doi luat thi tru kho luc nay; mon da tru luc duyet thi khong ghi them.
+            cooking.settle(me, order, item);
         } else {
             orderItemRepository.save(item);
         }
@@ -195,7 +199,7 @@ public class OrderService {
                                  Consumer<OrderItem> change) {
         branchAccess.check(me, branchId);
         return withSession(branchId, findItem(itemId).getOrderId(),
-                () -> changeItemOfOrder(me, branchId, itemId, event, change));
+                () -> StockLock.within(branchId, () -> changeItemOfOrder(me, branchId, itemId, event, change)));
     }
 
     private OrderCard changeItemOfOrder(AuthUser me, String branchId, String itemId, String event,
@@ -204,11 +208,23 @@ public class OrderService {
         item.requireEditable();
         Order order = openOrder(branchId, item.getOrderId());
 
+        String before = item.getStatus();
+        int quantity = item.getQuantity();
         change.accept(item);
+        int added = OrderItemStatus.CANCELLED.equals(item.getStatus()) ? 0 : item.getQuantity() - quantity;
+        if (added > 0) {
+            OrderItem extra = new OrderItem();
+            extra.setMenuItemId(item.getMenuItemId());
+            extra.setNameSnapshot(item.getNameSnapshot());
+            extra.setQuantity(added);
+            cooking.requireStock(order, List.of(extra), OrderItemStatus.PENDING.equals(before));
+        }
         item.setUpdatedBy(me.name());
         orderItemRepository.save(item);
         order.recalculate(orderItemRepository.findByOrderId(order.getId()));
         orderRepository.save(order);
+        // Mon da duyet da tru kho: doi so luong thi tru them / cong tra, huy thi cong tra het (BR5-29).
+        if (OrderItemStatus.CONFIRMED.equals(before)) cooking.settle(me, order, item);
 
         events.send(event, order, itemId, null);
         return toCards(List.of(order)).get(0);

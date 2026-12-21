@@ -4,10 +4,10 @@ import { Loader2, Minus, Save, Trash2, X } from "lucide-react";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useHomeFeature } from "@/features/home/context/home-feature.context";
-import { useOrderEdit } from "@/features/home/hooks/useOrderEdit";
-import type { CustomerOrder } from "@/features/home/types/menu.type";
-import { getStatusClasses, isEditableItemStatus } from "@/features/home/utils/order.utils";
+import { useHomeFeature } from "@/shared/useHomeFeature";
+import type { CustomerOrder } from "@/shared/types";
+import { getStatusClasses, isEditableItemStatus } from "@/shared/utils";
+import { useOrderEdit } from "./useOrderEdit";
 
 interface EditOrderDialogProps {
   order: CustomerOrder;

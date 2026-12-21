@@ -25,6 +25,12 @@ public class InventoryController {
         return ApiResponse.ok(catalog.ingredients());
     }
 
+    @GetMapping("/ingredients/archived")
+    @PreAuthorize(MANAGEMENT)
+    public Object archivedIngredients() {
+        return ApiResponse.ok(catalog.archivedIngredients());
+    }
+
     @PostMapping("/ingredients")
     @PreAuthorize(OWNER)
     public Object createIngredient(@RequestBody Ingredient input) {
@@ -35,6 +41,14 @@ public class InventoryController {
     @PreAuthorize(OWNER)
     public Object editIngredient(@PathVariable String id, @RequestBody Ingredient input) {
         return ApiResponse.ok(catalog.saveIngredient(id, input));
+    }
+
+    record UnitChange(String fromUnit, String toUnit) {}
+
+    @PostMapping("/ingredients/{id}/convert-unit")
+    @PreAuthorize(OWNER)
+    public Object convertUnit(@PathVariable String id, @RequestBody UnitChange input) {
+        return ApiResponse.ok(catalog.convertUnit(id, input.fromUnit(), input.toUnit()));
     }
 
     @DeleteMapping("/ingredients/{id}")
@@ -161,6 +175,12 @@ public class InventoryController {
     @PreAuthorize(MANAGEMENT)
     public Object count(@PathVariable String branch, @PathVariable String id, @RequestBody Ticket input) {
         return ApiResponse.ok(tickets.count(branch, id, input));
+    }
+
+    @PostMapping("/branches/{branch}/stock-counts/{id}/cancel")
+    @PreAuthorize(MANAGEMENT)
+    public Object cancelCount(@PathVariable String branch, @PathVariable String id) {
+        return ApiResponse.ok(tickets.cancelCount(branch, id));
     }
 
     @PostMapping("/branches/{branch}/stock-counts/{id}/submit")

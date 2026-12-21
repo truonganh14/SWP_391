@@ -93,7 +93,7 @@ class InventoryIntegrationTest {
         when(tenant.getCurrentRestaurantId()).thenReturn(restaurant);
         when(tenant.getCurrentUserId()).thenReturn("owner-1");
         when(tenant.requireBranchForUser(user, branch.getId())).thenReturn(branch);
-        catalog = new CatalogService(db, tenant, mock(DefaultMenuItemRepository.class));
+        catalog = new CatalogService(db, tenant, mock(DefaultMenuItemRepository.class), mock(ApplicationEventPublisher.class));
         ledger = new StockLedger(db, tenant, mock(AuditLogWriter.class), mock(ApplicationEventPublisher.class));
         tickets = new TicketService(db, ledger, tenant, catalog);
         Ingredient input = new Ingredient();
@@ -353,7 +353,7 @@ class InventoryIntegrationTest {
         DefaultMenuItemRepository menu = mock(DefaultMenuItemRepository.class);
         when(menu.findByIdAndRestaurantIdAndIsDeletedNot("dish", restaurant, true))
                 .thenReturn(java.util.Optional.of(new com.dineaura.menu.DefaultMenuItem()));
-        CatalogService recipes = new CatalogService(db, tenant, menu);
+        CatalogService recipes = new CatalogService(db, tenant, menu, mock(ApplicationEventPublisher.class));
         Recipe repeated = new Recipe();
         repeated.lines = List.of(input(1, 0).lines.get(0), input(2, 0).lines.get(0));
         fails("RECIPE_INVALID", 400, () -> recipes.saveRecipe("dish", repeated));
@@ -453,6 +453,98 @@ class InventoryIntegrationTest {
         assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("-10");
     }
 
+    private com.dineaura.order.Order openOrder(String dish, int quantity, String status) {
+        var order = new com.dineaura.order.Order();
+        order.setRestaurantId(restaurant);
+        order.setBranchId(branch.getId());
+        order.setTableId(new ObjectId().toHexString());
+        db.insert(order);
+        OrderItem portion = portion(dish, quantity);
+        portion.setOrderId(order.getId());
+        portion.setStatus(status);
+        portion.setNameSnapshot("Phở bò");
+        db.insert(portion);
+        return order;
+    }
+
+    /** BR5-27 (AC5-10): khach khong dat qua so phan con lai sau khi tru phan cac ban dang cho duyet. */
+    @Test
+    void guestsCannotOrderMorePortionsThanStockLeftAfterPendingOrders() {
+        tickets.opening(branch.getId(), input(100, 10));
+        InventoryService service = new InventoryService(db, ledger, tenant, mock(BranchMenuItemService.class),
+                mock(TaskNotifService.class));
+        String pho = new ObjectId().toHexString();
+        String steak = new ObjectId().toHexString();
+        recipe(pho, 5);
+        recipe(steak, 10);
+        assertThat(service.portions(restaurant, branch.getId())).containsEntry(pho, 20).containsEntry(steak, 10);
+
+        openOrder(pho, 15, "pending");
+        var paid = openOrder(pho, 50, "pending");
+        paid.setIsPaid(true);
+        db.save(paid);
+        openOrder(pho, 50, "cancelled");
+        assertThat(service.portions(restaurant, branch.getId())).containsEntry(pho, 5).containsEntry(steak, 2);
+        var names = java.util.Map.of(pho, "Phở bò", steak, "Bít tết");
+        assertThatThrownBy(() -> service.requireStock(restaurant, branch.getId(), java.util.Map.of(pho, 6), true, names))
+                .isInstanceOfSatisfying(ApiException.class, e -> {
+                    assertThat(e.getErrorCode()).isEqualTo("MENU_ITEM_INSUFFICIENT_STOCK");
+                    assertThat(e.getMessage()).contains("Phở bò").contains("5 phần");
+                });
+        service.requireStock(restaurant, branch.getId(), java.util.Map.of(pho, 5), true, names);
+        // Hai mon dung chung nguyen lieu: kiem tra tong (3 x 5 + 1 x 10 = 25 vua du, 4 x 5 + 10 thi thieu).
+        service.requireStock(restaurant, branch.getId(), java.util.Map.of(pho, 3, steak, 1), true, names);
+        assertThatThrownBy(() -> service.requireStock(restaurant, branch.getId(),
+                java.util.Map.of(pho, 4, steak, 1), true, names)).isInstanceOf(ApiException.class);
+        // Mon chua co dinh luong khong bi gioi han (BR5-11).
+        service.requireStock(restaurant, branch.getId(), java.util.Map.of("no-recipe", 99), true, names);
+        // Nhan vien duyet: khong tru phan cho duyet, chi so voi ton (BR5-28).
+        service.requireStock(restaurant, branch.getId(), java.util.Map.of(pho, 20), false, names);
+        assertThatThrownBy(() -> service.requireStock(restaurant, branch.getId(), java.util.Map.of(pho, 21), false, names))
+                .isInstanceOf(ApiException.class);
+    }
+
+    /** BR5-9, BR5-29, INV5-2 (AC5-11): duyet tru kho mot lan; giam hoac huy truoc khi nau thi cong tra dung phan bo. */
+    @Test
+    void confirmDeductsStockOnceRejectsShortageAndCancelReturnsIt() {
+        tickets.opening(branch.getId(), input(160, 10));
+        InventoryService service = new InventoryService(db, ledger, tenant, mock(BranchMenuItemService.class),
+                mock(TaskNotifService.class));
+        String pho = new ObjectId().toHexString();
+        recipe(pho, 80);
+        OrderItem portion = portion(pho, 2);
+        portion.setStatus("confirmed");
+        portion.setNameSnapshot("Phở bò");
+        db.insert(portion);
+
+        service.settle(branch, portion);
+        service.settle(branch, portion);
+        assertThat(ledger.balance(branch, item.id).quantity).isZero();
+        assertThatThrownBy(() -> service.requireStock(restaurant, branch.getId(), java.util.Map.of(pho, 1), false,
+                java.util.Map.of())).isInstanceOf(ApiException.class);
+
+        // Doi dinh luong sau khi duyet khong lam lech phan cong tra (BR5-15): mon giu dinh luong da chup.
+        portion.setStockPlan(java.util.Map.of(item.id, BigDecimal.valueOf(80)));
+        recipe(pho, 30);
+        portion.setQuantity(1);
+        service.settle(branch, portion);
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("80");
+        portion.setStatus("cancelled");
+        db.save(portion);
+        service.settle(branch, portion);
+        service.settle(branch, portion);
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("160");
+        assertThat(db.findAll(Movement.class).stream().filter(m -> portion.getId().equals(m.refId))
+                .map(m -> m.type).toList()).containsExactlyInAnyOrder("CONSUME", "RETURN", "RETURN");
+        var reports = new StockReports(db, catalog, ledger, tenant, service,
+                mock(com.dineaura.menu.DefaultMenuItemRepository.class), mock(com.dineaura.menu.BranchMenuItemRepository.class),
+                mock(com.dineaura.menu.service.MenuAvailabilityService.class));
+        var day = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Ho_Chi_Minh"));
+        var report = reports.report(branch.getId(), day, day).get(item.id);
+        assertThat(report.get("WASTE")).isEqualByComparingTo("0");
+        assertThat(report.get("end")).isEqualByComparingTo("160");
+    }
+
     /** BR5-16 (AC5-5), BR5-17, BR5-23. */
     @Test
     void lowStockAlertsOncePerDropAndEveryWriteIsAudited() {
@@ -504,6 +596,43 @@ class InventoryIntegrationTest {
         assertThat(tickets.submit(id, pending.id, true).approvedBy).isEqualTo(tenant.getCurrentUserId());
         assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("90");
         fails("COUNT_CLOSED", 400, () -> tickets.submit(id, pending.id, true));
+    }
+
+    @Test
+    void archivedNamesAreScopedAndExcludedFromActiveCatalog() {
+        Ingredient removed = catalog.saveIngredient(null, ingredient("Gừng", "1000", "0"));
+        catalog.removeIngredient(removed.id);
+        assertThat(catalog.archivedIngredients()).containsExactly(
+                new CatalogService.ArchivedIngredient(removed.id, removed.name, removed.baseUnit, removed.purchaseUnit));
+        assertThat(catalog.ingredients()).extracting(row -> row.id).contains(item.id).doesNotContain(removed.id);
+        when(tenant.getCurrentRestaurantId()).thenReturn(new ObjectId().toHexString());
+        assertThat(catalog.archivedIngredients()).isEmpty();
+    }
+
+    @Test
+    void cancelCountOnlyHidesDraftWithoutPostingStock() {
+        String id = branch.getId();
+        tickets.opening(id, input(100, 10));
+        Ticket draft = tickets.start(id);
+        fails("COUNT_ALREADY_OPEN", 409, () -> tickets.start(id));
+        assertThat(tickets.cancelCount(id, draft.id).status).isEqualTo("CANCELLED");
+        Ticket other = count(id, 100);
+        Ticket confirmed = count(id, 100);
+        Ticket pending = count(id, 50);
+        int before = db.findAll(Movement.class).size();
+        fails("COUNT_CLOSED", 400, () -> tickets.cancelCount(id, pending.id));
+        fails("COUNT_CLOSED", 400, () -> tickets.cancelCount(id, confirmed.id));
+        fails("COUNT_ALREADY_OPEN", 409, () -> tickets.start(id));
+        assertThat(db.findById(draft.id, Ticket.class, TicketService.COUNTS).status).isEqualTo("CANCELLED");
+        assertThat(tickets.list(id, TicketService.COUNTS)).extracting(t -> t.id)
+                .contains(other.id, pending.id, confirmed.id).doesNotContain(draft.id);
+        fails("COUNT_CLOSED", 400, () -> tickets.cancelCount(id, draft.id));
+        fails("COUNT_CLOSED", 400, () -> tickets.count(id, draft.id, input(10, 0)));
+        fails("COUNT_CLOSED", 400, () -> tickets.submit(id, draft.id, false));
+        assertThat(db.findAll(Movement.class)).hasSize(before);
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("100");
+        when(tenant.requireBranchForUser(user, id)).thenThrow(ApiException.forbidden("Denied"));
+        fails("BRANCH_NOT_FOUND", 404, () -> tickets.cancelCount(id, other.id));
     }
 
     private Ticket count(String id, int quantity) {
@@ -597,5 +726,126 @@ class InventoryIntegrationTest {
         assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("60");
         assertThat(ledger.balance(target, item.id).quantity).isEqualByComparingTo("35");
         assertThatThrownBy(() -> tickets.receive(ref, input(35, 0), false)).isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void wasteCannotExceedStock() {
+        String id = branch.getId();
+        tickets.opening(id, input(10, 1));
+        Ticket waste = input(11, 0);
+        waste.reason = "Hỏng";
+        fails("INVALID_FIELDS", 400, () -> tickets.waste(id, waste));
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("10");
+        waste.lines.get(0).quantity = BigDecimal.TEN;
+        tickets.waste(id, waste);
+        assertThat(ledger.balance(branch, item.id).quantity).isZero();
+    }
+
+    @Test
+    void receiptKeepsOriginalFactorAndPrice() {
+        String id = branch.getId();
+        Ticket input = input(2, 120000);
+        input.supplierId = supplier();
+        input.lines.get(0).purchaseFactor = BigDecimal.TEN;
+        String ref = tickets.receipt(id, null, input).id;
+        item.purchaseFactor = BigDecimal.valueOf(2000);
+        catalog.saveIngredient(item.id, item);
+        tickets.receipt(id, ref, input);
+        tickets.finishReceipt(id, ref, true);
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("2000");
+        assertThat(ledger.balance(branch, item.id).avgCost).isEqualTo(120);
+        assertThat(db.findById("IMPORT:" + ref + ":" + item.id, Movement.class).unitCost).isEqualTo(120);
+    }
+
+    @Test
+    void convertKeepsValueHistoryAndRecipe() {
+        String id = branch.getId();
+        tickets.opening(id, input(5000, 120));
+        Recipe used = recipe("rice", 150);
+        item.baseUnit = "kg";
+        fails("INVALID_FIELDS", 400, () -> catalog.saveIngredient(item.id, item));
+        fails("INVALID_FIELDS", 400, () -> catalog.convertUnit(item.id, "g", "l"));
+        Ingredient converted = catalog.convertUnit(item.id, "g", "kg");
+        assertThat(converted.minStock).isEqualByComparingTo("0.01");
+        assertThat(converted.purchaseFactor).isEqualByComparingTo("1");
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("5");
+        assertThat(ledger.balance(branch, item.id).avgCost).isEqualTo(120000);
+        assertThat(db.findById(used.id, Recipe.class).lines.get(0).quantity).isEqualByComparingTo("0.15");
+        var history = db.find(org.springframework.data.mongodb.core.query.Query.query(
+                org.springframework.data.mongodb.core.query.Criteria.where("ingredientId").is(item.id)), Movement.class);
+        StockUnits.normalizeHistory(db, restaurant, history);
+        assertThat(history.get(0).quantity).isEqualByComparingTo("5");
+        assertThat(db.findById(history.get(0).id, Movement.class).quantity).isEqualByComparingTo("5000");
+        tickets.start(id);
+        fails("INVALID_FIELDS", 400, () -> catalog.convertUnit(item.id, "kg", "g"));
+    }
+
+    @Test
+    void unpricedDifferenceRequiresOwner() {
+        tickets.opening(branch.getId(), input(10, 0));
+        assertThat(count(branch.getId(), 10).status).isEqualTo("CONFIRMED");
+        assertThat(count(branch.getId(), 9).status).isEqualTo("PENDING_APPROVAL");
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("10");
+    }
+
+    @Test
+    void catalogUniquenessAndOptionalIndexes() {
+        new StockIndexes(db).run(null);
+        Supplier supplier = new Supplier();
+        supplier.name = "ABC";
+        supplier.phone = "123-456";
+        Supplier saved = catalog.saveSupplier(null, supplier);
+        supplier.name = " abc ";
+        supplier.phone = "123456";
+        fails("INVALID_FIELDS", 400, () -> catalog.saveSupplier(null, supplier));
+        catalog.saveSupplier(saved.id, supplier);
+        supplier.phone = "999";
+        catalog.saveSupplier(null, supplier);
+        Ingredient other = ingredient("Bột", "1", "0");
+        other.key = item.key;
+        other.restaurantId = restaurant;
+        assertThatThrownBy(() -> db.insert(other)).isInstanceOf(org.springframework.dao.DuplicateKeyException.class);
+    }
+
+    @Test
+    void changedRecipeRecalculatesAvailability() {
+        BranchMenuItemService menu = mock(BranchMenuItemService.class);
+        InventoryService service = new InventoryService(db, ledger, tenant, menu, mock(TaskNotifService.class));
+        tickets.opening(branch.getId(), input(100, 1));
+        Recipe recipe = recipe("dish", 150);
+        service.recipeChanged(new RecipeChanged(recipe));
+        verify(menu).updateInventoryStatus(branch.getId(), "dish", true);
+        recipe.lines = List.of();
+        service.recipeChanged(new RecipeChanged(recipe));
+        verify(menu).updateInventoryStatus(branch.getId(), "dish", false);
+    }
+
+    @Test
+    void volumeAndLengthUseExactRatios() {
+        item.baseUnit = "ml";
+        item.purchaseUnit = "l";
+        item = catalog.saveIngredient(item.id, item);
+        tickets.opening(branch.getId(), input(750, 36));
+        catalog.convertUnit(item.id, "ml", "l");
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("0.75");
+        assertThat(ledger.balance(branch, item.id).avgCost).isEqualTo(36000);
+        Ingredient roll = ingredient("Roll", "1000", "150");
+        roll.baseUnit = "mm";
+        roll.purchaseUnit = "m";
+        String rollId = catalog.saveIngredient(null, roll).id;
+        assertThat(catalog.convertUnit(rollId, "mm", "m").minStock).isEqualByComparingTo("0.15");
+    }
+
+    @Test
+    void inexactSecondBranchRejectsEntireConversion() {
+        tickets.opening(branch.getId(), input(5000, 120));
+        var other = ledger.balance(branch, item.id);
+        other.id = null;
+        other.branchId = "other";
+        other.quantity = new BigDecimal("1.5");
+        db.insert(other);
+        fails("INVALID_FIELDS", 400, () -> catalog.convertUnit(item.id, "g", "kg"));
+        assertThat(ledger.balance(branch, item.id).quantity).isEqualByComparingTo("5000");
+        assertThat(db.findById(item.id, Ingredient.class).baseUnit).isEqualTo("g");
     }
 }

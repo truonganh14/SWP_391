@@ -64,7 +64,7 @@ Ký hiệu cột Quyền trong các spec WF: O = OWNER, M = MANAGER, S = STAFF, 
 | WF2 | Nhà hàng, chi nhánh, nhân sự, bàn | Tạo nhà hàng, chi nhánh, gán Manager/Staff/KDS, phòng, bàn, QR bàn, trạng thái bàn realtime | Đức |
 | WF3 | Thực đơn, thanh toán và doanh thu | Danh mục, món gốc, giá và ẩn món theo chi nhánh, báo hết món realtime, món bán chạy; hoá đơn theo phiên bàn, tiền mặt, VietQR, xác nhận chuyển khoản (thủ công hoặc Casso), in hoá đơn, báo cáo doanh thu | Tùng |
 | WF4 | Gọi món và bếp | Khách vào bàn, giỏ chung, đặt/sửa/huỷ món, nhân viên duyệt, màn bếp, lịch sử đơn, gọi nhân viên | Trường Anh |
-| WF5 | Quản lý kho nguyên liệu (**DRAFT, đã có code, chờ nghiệm thu**) | Nguyên liệu, nhà cung cấp, định lượng món, phiếu nhập, tự trừ kho khi bếp nấu, tự báo hết món, hủy hàng, kiểm kê, giá vốn món | Linh |
+| WF5 | Quản lý kho nguyên liệu (**DRAFT, đã có code, chờ nghiệm thu**) | Nguyên liệu, nhà cung cấp, định lượng món, phiếu nhập, trừ kho khi duyệt món, chặn đặt quá tồn, tự báo hết món, hủy hàng, kiểm kê, giá vốn món | Linh |
 
 > Từ 2026-12-16 (bản 1.3.0): thanh toán và doanh thu gộp vào **WF3**, **WF5 là Quản lý kho**. Luật thanh toán đổi số `BR5-1…17` → `BR3-17…33` (bảng tra ở spec WF3 mục 5). Trong code và tài liệu cũ (comment, class CSS `wf5-…`, biến `WF5_CASSO_ENABLED`, `docs/*_API.md`, ADR/RFC), chữ "WF5" vẫn có nghĩa là **thanh toán**; các tên đó giữ nguyên.
 
@@ -509,7 +509,7 @@ Mỗi WF ký thêm ở mục 5 trong spec của mình.
 | `AMOUNT_MISMATCH` | 409 | 3 | Tiền chuyển khoản không khớp |
 | `SESSION_ALREADY_PAID` / `PAYMENT_ALREADY_SETTLED` | 409 | 3 | Phiên / yêu cầu đã được thanh toán |
 | `BANK_NOT_CONFIGURED` | 409 | 3 | Chưa khai báo tài khoản nhận tiền |
-| `MENU_ITEM_INSUFFICIENT_STOCK` | 400 | 3/4 | Vượt số suất còn lại theo định mức |
+| `MENU_ITEM_INSUFFICIENT_STOCK` | 400 | 3/4/5 | Vượt số suất còn lại theo định mức, hoặc vượt số phần kho còn nấu được (BR5-27, BR5-28) |
 | `INVALID_MENU_QUOTA` | 400 | 3 | Định mức ngày / tuần / tháng không hợp lệ |
 | `SUBSCRIPTION_EXPIRED` | 409 | 1 | Gói hết hạn, OWNER và MANAGER không dùng được API quản lý |
 | `RESTAURANT_INACTIVE` | 409 | 1 | Nhà hàng bị ADMIN khoá |
