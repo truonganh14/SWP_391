@@ -1,24 +1,32 @@
+import { InventoryPicker } from "./InventoryPicker";
 import type { AdminSession } from "@/shared/auth";
-import { date, labels, manageable, movementLabels, number, tabs } from "./inventory";
+import { ingredientPage, date, labels, manageable, movementLabels, number, tabs, stockFilters, stockStatus } from "./inventory";
 import { useInventory, type Inventory } from "./useInventory";
-import { Catalog, Editor, ExcelTools, Tickets } from "./InventoryForms";
+import { IngredientPager, Catalog, Editor, ExcelTools, Tickets } from "./InventoryForms";
 import "./inventory.css";
 
 function StockTable({ vm }: { vm: Inventory }) {
+  const range = ingredientPage(vm.rows.length, vm.page);
   return <>
     <form onSubmit={e => e.preventDefault()}>
-      <label>Tìm nguyên liệu<input type="search" placeholder="Tên nguyên liệu" value={vm.search} onChange={e => vm.setSearch(e.target.value)} /></label>
-      <label><span><input type="checkbox" checked={vm.low} onChange={e => vm.setLow(e.target.checked)} /> Chỉ hiện tồn thấp</span></label>
+      <label>Tìm nguyên liệu<input type="search" placeholder="Tên nguyên liệu" value={vm.search} onChange={e => { vm.setSearch(e.target.value); vm.setPage(1); }} /></label>
+      <label>Trạng thái<select value={vm.stockFilter} onChange={e => {
+        vm.setStockFilter(stockFilters[e.target.selectedIndex]);
+        vm.setPage(1);
+      }}>
+        {stockFilters.map(status => <option key={status}>{status}</option>)}
+      </select></label>
     </form>
     <table><thead><tr><th>Nguyên liệu</th><th>Tồn thực tế</th><th>Tối thiểu</th>
       {manageable(vm.role) && <th>Giá vốn / đơn vị</th>}<th>Trạng thái</th>{manageable(vm.role) && <th>Điều chỉnh</th>}</tr></thead>
-      <tbody>{vm.rows.map(row => <tr key={row.ingredientId}><td>{vm.names.get(row.ingredientId)}</td>
+      <tbody>{vm.rows.slice(range.start, range.end).map(row => <tr key={row.ingredientId}><td>{vm.names.get(row.ingredientId)}</td>
         <td>{number(row.quantity)}</td><td>{number(vm.items.find(i => i.id === row.ingredientId)?.minStock)}</td>
         {manageable(vm.role) && <td>{number(row.avgCost)} ₫</td>}
-        <td><strong className={row.low ? "warn" : ""}>{row.quantity < 0 ? "Âm kho" : row.low ? "Tồn thấp" : "Đủ hàng"}</strong></td>
+        <td><strong className={row.quantity <= 0 ? "warn inv-empty" : row.low ? "warn" : ""}>{stockStatus(row)}</strong></td>
         {manageable(vm.role) && <td><button type="button" onClick={() => vm.openAdjustment(row.ingredientId)}>Tạo phiếu kiểm kê</button></td>}
       </tr>)}</tbody>
     </table>
+    <IngredientPager range={range} onChange={vm.setPage} />
     {!vm.rows.length && <p>Không có nguyên liệu phù hợp.{vm.owner && " Mở Nguyên liệu để thêm mới."}</p>}
   </>;
 }
@@ -26,36 +34,41 @@ function StockTable({ vm }: { vm: Inventory }) {
 function Reports({ vm }: { vm: Inventory }) {
   const today = new Date().toLocaleDateString("sv-SE");
   const summary = vm.tab === "report";
+  const dates = new URLSearchParams(vm.filter?.dates);
+  const entries = Object.entries(vm.report ?? {}).sort((a, b) => (a[1].WASTE || 0) - (b[1].WASTE || 0));
+  const range = ingredientPage(summary ? entries.length : vm.history?.length ?? 0, vm.page);
   return <>
-    <form onSubmit={vm.query}>
-      {!summary && <label>Nguyên liệu<select name="ingredient" required>{vm.items.map(i =>
-        <option key={i.id} value={i.id}>{vm.names.get(i.id)}</option>)}</select></label>}
-      <label>Từ ngày<input required name="from" type="date" defaultValue={today.slice(0, 8) + "01"} /></label>
-      <label>Đến ngày<input required name="to" type="date" defaultValue={today} /></label>
-      {summary && vm.owner && <label><span><input type="checkbox" name="chain" /> Toàn chuỗi</span></label>}
+    <form key={JSON.stringify(vm.filter)} onSubmit={vm.query}>
+      {!summary && <label>Nguyên liệu<InventoryPicker label="Nguyên liệu" name="ingredient"
+        value={vm.filter?.ingredient} options={Array.from(vm.names, ([id, name]) => ({ id, name }))} /></label>}
+      <label>Từ ngày<input required name="from" type="date" defaultValue={dates.get("from") ?? today.slice(0, 8) + "01"} /></label>
+      <label>Đến ngày<input required name="to" type="date" defaultValue={dates.get("to") ?? today} /></label>
+      {summary && vm.owner && <label><span><input type="checkbox" name="chain" defaultChecked={vm.filter?.chain} /> Toàn chuỗi</span></label>}
       <button className="primary">Xem dữ liệu</button>
     </form>
     {vm.report && <>
       <p>Sắp xếp theo số lượng hao hụt giảm dần. Số âm là xuất kho.</p>
       <table><thead><tr><th>Nguyên liệu</th>{Object.values(movementLabels).map(label => <th key={label}>{label}</th>)}</tr></thead>
-        <tbody>{Object.entries(vm.report).sort((a, b) => (a[1].WASTE || 0) - (b[1].WASTE || 0)).map(([id, row]) =>
+        <tbody>{entries.slice(range.start, range.end).map(([id, row]) =>
           <tr key={id}><td>{vm.names.get(id) || id}</td>{Object.keys(movementLabels).map(k => <td key={k}>{number(row[k] || 0)}</td>)}</tr>)}</tbody></table>
     </>}
     {vm.history && <table><thead><tr><th>Thời điểm</th><th>Loại</th><th>Số lượng</th><th>Giá vốn</th><th>Ghi chú</th></tr></thead>
-      <tbody>{vm.history.map(row => <tr key={row.id}><td>{date(row.createdAt)}</td><td>{movementLabels[row.type]}</td>
+      <tbody>{vm.history.slice(range.start, range.end).map(row => <tr key={row.id}><td>{date(row.createdAt)}</td><td>{movementLabels[row.type]}</td>
         <td>{number(row.quantity)}</td><td>{number(row.unitCost)} ₫</td><td>{row.reason}</td></tr>)}</tbody></table>}
-    {(vm.history?.length === 0 || (vm.report && !Object.keys(vm.report).length)) && <p>Không có giao dịch.</p>}
+    <IngredientPager range={range} onChange={vm.setPage} label={summary ? "nguyên liệu" : "giao dịch"} />
+    {(vm.history?.length === 0 || (vm.report && !entries.length)) && <p>Không có giao dịch.</p>}
   </>;
 }
 
 function Availability({ vm }: { vm: Inventory }) {
   const { dishes, availability } = vm.data!;
+  const range = ingredientPage(dishes.length, vm.page);
   return <div className="inv-costs">
     <p>Mỗi cột là số phần còn nấu được tại một chi nhánh. Các món có thể dùng chung nguyên liệu.</p>
     <table><thead><tr><th>Món ăn</th>
       {availability.map(({ location }) => <th key={location.id}>{location.name}</th>)}
       <th>Tổng số phần</th></tr></thead>
-      <tbody>{dishes.map(dish => {
+      <tbody>{dishes.slice(range.start, range.end).map(dish => {
         const counts = availability.map(a => a.portions?.[dish.id]);
         const complete = counts.every(n => n != null);
         return <tr key={dish.id}><td>{dish.name}</td>
@@ -72,30 +85,30 @@ function Availability({ vm }: { vm: Inventory }) {
 }
 
 function Dishes({ vm }: { vm: Inventory }) {
+  const range = ingredientPage(vm.data!.dishes.length, vm.page);
   return <>
     <section className="inv-recipes">
-    <div className="inv-scope"><h3>Định lượng món ăn</h3>
-    <strong>Áp dụng cho tất cả chi nhánh</strong></div>
-    {vm.owner && <p>Chọn một món để sửa riêng hoặc nhập Excel nhiều món. Lưu sẽ thay toàn bộ công thức của từng món trong tệp.</p>}
-    {vm.owner && <label>Món cần định lượng<select disabled={!!vm.batch} value={vm.draft.id || ""} onChange={e => vm.chooseRecipe(e.target.value)}>
-      <option value="">Nhập Excel nhiều món</option>{vm.data!.dishes.map(d => <option key={d.id} value={d.id}>{d.name}</option>)}
-    </select></label>}
-    {vm.owner && !vm.draft.id && <ExcelTools vm={vm} />}
-    <Editor vm={vm} />
+      <div className="inv-scope"><h3>Định lượng món ăn</h3>
+        <strong>Áp dụng cho tất cả chi nhánh</strong></div>
+      {vm.owner && <p>Chọn một món để sửa riêng hoặc nhập Excel nhiều món. Lưu sẽ thay toàn bộ công thức của từng món trong tệp.</p>}
+      {vm.owner && <label>Món cần định lượng<InventoryPicker label="Món cần định lượng" disabled={!!vm.batch}
+        value={vm.draft.id || ""} onPick={vm.chooseRecipe}
+        options={[{ id: "", name: "Nhập Excel nhiều món" }, ...vm.data!.dishes]} /></label>}
+      {vm.owner && !vm.draft.id && <ExcelTools vm={vm} />}
+      <Editor vm={vm} />
     </section>
     <header>
       <div><h3>{vm.allBranches ? "Khả năng phục vụ theo chi nhánh" : "Giá vốn chi nhánh"}</h3>
         <p>Chọn một chi nhánh để xem giá vốn và lãi gộp. Công thức vẫn dùng chung.</p></div>
       {vm.locations.length > 0 && <label>Chi nhánh xem tồn và giá vốn
-        <select value={vm.allBranches ? "all" : vm.branch} onChange={e => vm.selectScope(e.target.value)}>
-          <option value="all">Tất cả chi nhánh</option>
-          {vm.locations.filter(l => l.accessible).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </select>
+        <InventoryPicker label="Chi nhánh xem tồn và giá vốn" value={vm.allBranches ? "all" : vm.branch}
+          onPick={vm.selectScope} options={[{ id: "all", name: "Tất cả chi nhánh" }, ...vm.locations.filter(l => l.accessible)]} />
       </label>}
     </header>
     {vm.allBranches ? <Availability vm={vm} /> : <div className="inv-costs"><table><thead><tr><th>Món ăn</th><th>Còn nấu được</th><th>Giá bán (₫)</th><th>Giá vốn (₫)</th><th>Lãi gộp (₫)</th></tr></thead>
-      <tbody>{vm.data!.dishes.map(d => <tr key={d.id}><td>{d.name}</td><td>{number(vm.data!.stocks.portions[d.id])}</td>
+      <tbody>{vm.data!.dishes.slice(range.start, range.end).map(d => <tr key={d.id}><td>{d.name}</td><td>{number(vm.data!.stocks.portions[d.id])}</td>
         <td>{number(d.price)}</td><td>{d.cost == null ? <span className="inv-missing">Chưa định lượng</span> : number(d.cost)}</td><td>{d.margin == null ? "—" : <span className={d.margin < 0 ? "warn" : "inv-profit"}>{number(d.margin)}</span>}</td></tr>)}</tbody></table></div>}
+    <IngredientPager range={range} onChange={vm.setPage} label="món" />
   </>;
 }
 
@@ -124,9 +137,8 @@ export default function InventoryPage({ session }: { session: AdminSession }) {
   const { tab, data, navigate, branch, busy } = vm;
   return <section className="inventory">
     <header><div><h1>Kho nguyên liệu</h1><p>{tab === "recipes" ? "Menu gốc và giá vốn" : "Quản lý theo chi nhánh"}</p></div>
-      {tab !== "recipes" && vm.locations.length > 0 && <select aria-label="Chi nhánh" disabled={busy} value={branch} onChange={e => navigate(tab, e.target.value)}>
-        {vm.locations.filter(l => l.accessible).map(l => <option key={l.id} value={l.id}>{l.name}</option>)}
-      </select>}
+      {tab !== "recipes" && vm.locations.length > 0 && <InventoryPicker label="Chi nhánh" disabled={busy} value={branch}
+        onPick={id => navigate(tab, id)} options={vm.locations.filter(l => l.accessible)} />}
       <button disabled={busy} onClick={() => navigate(tab)}>Làm mới</button>
     </header>
     <nav>{tabs(vm.role).map(t => <button key={t} disabled={busy} aria-pressed={t === tab} onClick={() => navigate(t)}>
@@ -139,9 +151,9 @@ export default function InventoryPage({ session }: { session: AdminSession }) {
       <div className="inv-title"><h2>{labels[tab]}</h2><ExportTools vm={vm} /></div>
       {tab === "stocks" ? <StockTable vm={vm} /> :
         tab === "ingredients" || tab === "suppliers" ? <Catalog vm={vm} /> :
-        tab === "recipes" ? <Dishes vm={vm} /> :
-        tab === "history" || tab === "report" ? <Reports vm={vm} /> :
-        <><Editor vm={vm} />{!vm.batch && <Tickets vm={vm} />}</>}
+          tab === "recipes" ? <Dishes vm={vm} /> :
+            tab === "history" || tab === "report" ? <Reports vm={vm} /> :
+              <><Editor vm={vm} />{!vm.batch && <Tickets vm={vm} />}</>}
     </fieldset>}
   </section>;
 }

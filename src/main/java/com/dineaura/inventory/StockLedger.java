@@ -35,6 +35,12 @@ class StockLedger {
         }
     }
 
+    void auditCountCancellation(Ticket ticket) {
+        audit.record(tenant.resolveContextForUser(CurrentUser.require()), branch(ticket.branchId),
+                "inventory", "CANCEL_COUNT", "Hủy nháp kiểm kê", "stock_count", ticket.id, ticket.id,
+                Map.of("status", "DRAFT"), Map.of("status", ticket.status));
+    }
+
     Balance balance(Branch branch, String id) {
         String key = branch.getId() + ":" + id;
         Balance stock = db.findById(key, Balance.class);
@@ -65,8 +71,9 @@ class StockLedger {
         Movement entry = movement(stock, type, ref, delta, reason);
         if ("IMPORT".equals(type)) {
             entry.unitCost = BigDecimal.valueOf(line.unitPrice)
-                    .divide(item.purchaseFactor, 0, java.math.RoundingMode.HALF_UP).longValueExact();
+                    .divide(line.purchaseFactor, 0, java.math.RoundingMode.HALF_UP).longValueExact();
         }
+        entry.unit = item.baseUnit;
         db.insert(entry);
         boolean low = stock.quantity.compareTo(item.minStock) < 0;
         boolean notify = low && !stock.lowStockNotified;

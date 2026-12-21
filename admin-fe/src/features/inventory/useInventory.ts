@@ -1,12 +1,13 @@
+import { matchesStock, stockFilters, stockStatus, type StockFilterName } from "./inventory";
 import type { ExportMode } from "./inventoryExport";
 import { useEffect, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import type { AdminSession } from "@/shared/auth";
 import {
-  action, base, blank, inventoryParams, inventoryRoute, load, manageable, recipePath, request,
+  action, base, blank, ingredientPage, inventoryNames, inventoryParams, inventoryRoute, load, manageable, recipePath, request,
   type Data, type Draft, type Line, type Location, type Movement, type Report, type Tab,
 } from "./inventory";
-import { groupRecipes, unsavedRecipes, type RecipeGroup, readInventory, remainingRows, sheetFor, validateBatch, type Batch } from "./inventoryExcel";
+import { validConversion, groupRecipes, unsavedRecipes, type RecipeGroup, readInventory, remainingRows, sheetFor, validateBatch, type Batch } from "./inventoryExcel";
 
 const message = (error: unknown) => error instanceof Error ? error.message : "Không tải được kho.";
 
@@ -26,6 +27,8 @@ export function useStockBadge(profileId?: string) {
   return count;
 }
 
+type StockFilter = { dates: string; ingredient: string; chain: boolean };
+
 export function useInventory(session: AdminSession) {
   const token = session.accessToken;
   const role = session.profile.role;
@@ -41,11 +44,12 @@ export function useInventory(session: AdminSession) {
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
   const [version, refresh] = useState(0);
-  const [filter, setFilter] = useState<{ dates: string; ingredient: string; chain: boolean }>();
+  const [filter, setFilter] = useState<StockFilter>();
   const [report, setReport] = useState<Report>();
   const [history, setHistory] = useState<Movement[]>();
   const [search, setSearch] = useState("");
-  const [low, setLow] = useState(false);
+  const [page, setPage] = useState(1);
+  const [stockFilter, setStockFilter] = useState<StockFilterName>("Tất cả");
 
   useEffect(() => {
     if (!manageable(role)) return;
@@ -75,7 +79,14 @@ export function useInventory(session: AdminSession) {
       if (stored && navigation?.type === "reload") {
         const view = JSON.parse(stored);
         if (typeof view.search === "string") setSearch(view.search);
-        setLow(view.low === true);
+        setStockFilter(stockFilters.find(s => s === view.stockFilter) ?? "Tất cả");
+        if (Number.isSafeInteger(view.page) && view.page > 0) setPage(view.page);
+        const saved = view.filter;
+        if ((tab === "history" || tab === "report") && typeof saved?.dates === "string"
+          && /^\?from=\d{4}-\d{2}-\d{2}&to=\d{4}-\d{2}-\d{2}$/.test(saved.dates)
+          && (tab === "report" || inventoryNames(data.items, data.archived).has(saved.ingredient))) {
+          void loadPeriod({ dates: saved.dates, ingredient: saved.ingredient, chain: owner && saved.chain === true });
+        }
         frame = requestAnimationFrame(() => main?.scrollTo(0, Number(view.top) || 0));
       }
     } catch { /* Storage can be disabled. The URL still identifies the selected view. */ }
@@ -88,12 +99,12 @@ export function useInventory(session: AdminSession) {
     const main = document.getElementById("main-content");
     const save = () => {
       try {
-        sessionStorage.setItem(key, JSON.stringify({ top: main?.scrollTop, search, low }));
+        sessionStorage.setItem(key, JSON.stringify({ top: main?.scrollTop, search, stockFilter, page, filter }));
       } catch { /* Private browsing may disable storage. */ }
     };
     window.addEventListener("pagehide", save);
     return () => window.removeEventListener("pagehide", save);
-  }, [branch, tab, session.profile.id, data, search, low]);
+  }, [branch, tab, session.profile.id, data, search, stockFilter, page, filter]);
 
   useEffect(() => {
     if (!branch) return;
@@ -114,7 +125,9 @@ export function useInventory(session: AdminSession) {
     if (value === "all") next.set("scope", "all");
     else next.delete("scope");
     setError("");
+    setNotice("");
     setData(undefined);
+    setPage(1);
     setParams(next, { replace: true, preventScrollReset: true });
   }
 
@@ -122,12 +135,14 @@ export function useInventory(session: AdminSession) {
     setParams(inventoryParams(params, next, id), { replace: true });
     setData(undefined);
     if (next !== "recipes" || tab !== "recipes" || id === branch) setDraft(blank());
+    setFilter(undefined);
     setReport(undefined);
     setHistory(undefined);
     setNotice("");
     setError("");
+    setPage(1);
     setSearch("");
-    setLow(false);
+    setStockFilter("Tất cả");
     refresh(version + 1);
   }
 
@@ -139,11 +154,12 @@ export function useInventory(session: AdminSession) {
     try {
       const result = await request<Draft>(token, path, method, body);
       setDraft(tab === "counts" && path.endsWith("/stock-counts") ? result : blank());
-      setNotice("Đã cập nhật kho.");
+      setNotice(tab === "counts" && path.endsWith("/cancel")
+        ? "Đã xóa nháp kiểm kê. Tồn kho không thay đổi." : "Đã cập nhật kho.");
       refresh(version + 1);
     } catch (e) {
       setError(message(e));
-      if (!batch) refresh(version + 1);
+      if (!batch && body === undefined) refresh(version + 1);
     } finally {
       setBusy(false);
     }
@@ -167,8 +183,26 @@ export function useInventory(session: AdminSession) {
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
+    for (const field of ["name", "baseUnit", "purchaseUnit", "reason"]) {
+      if (form.has(field) && !String(form.get(field)).trim()) {
+        setNotice("");
+        setError("Tên, đơn vị hoặc lý do không được chỉ chứa khoảng trắng.");
+        return;
+      }
+    }
     if (batch && (!validated || validated.sheet !== "lines")) return;
     const current = validated?.sheet === "lines" ? { ...draft, lines: validated.lines } : draft;
+    if (tab === "receipts" && !batch) {
+      for (const line of current.lines) {
+        const item = data?.items.find(row => row.id === line.ingredientId);
+        const snapshot = data?.tickets.find(t => t.id === current.id)?.lines.find(l => l.ingredientId === line.ingredientId);
+        if (item && line.quantity != null && !validConversion(line.quantity, snapshot?.purchaseFactor ?? item.purchaseFactor)) {
+          setNotice("");
+          setError(item.name + ": sau quy đổi phải có tối đa 3 chữ số thập phân.");
+          return;
+        }
+      }
+    }
     if (tab === "recipes") {
       const dish = data?.dishes.find(d => d.id === current.id);
       const change = current.lines.length ? "Thay toàn bộ định lượng" : "Gỡ định lượng";
@@ -178,21 +212,27 @@ export function useInventory(session: AdminSession) {
     void run(command.path, command.method, command.body);
   }
 
-  async function query(event: FormEvent<HTMLFormElement>) {
+  function query(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const dates = "?from=" + form.get("from") + "&to=" + form.get("to");
-    setFilter({ dates, ingredient: String(form.get("ingredient") ?? ""), chain: form.has("chain") });
+    setPage(1);
+    void loadPeriod({ dates, ingredient: String(form.get("ingredient") ?? ""), chain: form.has("chain") });
+  }
+
+  async function loadPeriod(criteria: StockFilter) {
+    const { dates, ingredient, chain } = criteria;
+    setFilter(criteria);
     setBusy(true);
     setError("");
     setReport(undefined);
     setHistory(undefined);
     try {
       if (tab === "history") {
-        const path = base(branch) + "/stocks/" + form.get("ingredient") + "/movements";
+        const path = base(branch) + "/stocks/" + ingredient + "/movements";
         setHistory(await request<Movement[]>(token, path + dates));
       } else {
-        const path = form.has("chain") ? "" : base(branch);
+        const path = chain ? "" : base(branch);
         setReport(await request<Report>(token, path + "/inventory/report" + dates));
       }
     } catch (e) {
@@ -290,9 +330,10 @@ export function useInventory(session: AdminSession) {
       }));
       lines.sort((a, b) => Number(b.ingredientId === id) - Number(a.ingredientId === id));
       navigate("counts");
-      setDraft({ ...ticket, lines, reason: "Điều chỉnh tồn sau nhập Excel" });
+      setDraft({ ...ticket, lines, reason: "Kiểm kê từ màn hình tồn kho" });
       setNotice("Nhập số thực tế ở dòng đầu. Các dòng khác điền theo tồn sổ nếu không âm. Kiểm tra trước khi lưu và gửi kiểm kê.");
     } catch (e) {
+      if (e instanceof Error && e.name === "COUNT_ALREADY_OPEN") navigate("counts");
       setError(message(e));
     } finally {
       setBusy(false);
@@ -306,16 +347,27 @@ export function useInventory(session: AdminSession) {
   }
 
   const items = data?.items ?? [];
-  const names = new Map(items.map(i => [i.id, i.name + " (" + i.baseUnit + ")"]));
+  const names = inventoryNames(items, data?.archived);
   const balances = data?.stocks.rows ?? [];
-  const alerts = balances.filter(row => row.low).length;
+  const alerts = balances.filter(row => stockStatus(row) !== "Đủ hàng").length;
   useEffect(() => {
     if (!data) return;
     const detail = { profileId: session.profile.id, count: alerts };
     window.dispatchEvent(new CustomEvent(lowStockEvent, { detail }));
   }, [data, alerts, session.profile.id]);
-  const rows = balances.filter(row => (!low || row.low) &&
-    names.get(row.ingredientId)?.toLowerCase().includes(search.trim().toLowerCase()));
+  const rows = balances.filter(row => matchesStock(row, names.get(row.ingredientId) ?? row.ingredientId, search, stockFilter));
+  const total = tab === "history" ? history?.length
+    : tab === "report" ? report && Object.keys(report).length
+    : tab === "stocks" ? rows.length
+    : tab === "ingredients" ? items.length
+    : tab === "suppliers" ? data?.suppliers.length
+    : tab === "recipes" ? data?.dishes.length
+    : data?.tickets.length;
+  const currentPage = total == null ? page : ingredientPage(total, page).page;
+  useEffect(() => {
+    if (data && page !== currentPage) setPage(currentPage);
+  }, [data, page, currentPage]);
+
   async function exportFile(mode: ExportMode) {
     if (busy || !data) return;
     setBusy(true);
@@ -323,7 +375,7 @@ export function useInventory(session: AdminSession) {
     setNotice("Đang tạo tệp Excel…");
     try {
       const { exportExcel } = await import("./inventoryExport");
-      const size = await exportExcel({ token, role, branch, tab, locations, data, names, low, search,
+      const size = await exportExcel({ token, role, branch, tab, locations, data, names, stockFilter, search,
         allBranches, report, history, filter }, mode);
       setNotice("Đã xuất " + size + " dòng dữ liệu đã lưu.");
     } catch (error) {
@@ -335,8 +387,8 @@ export function useInventory(session: AdminSession) {
   }
 
   const root = base(branch) + "/stock-" + tab;
-  return { exportFile, filter, role, owner, locations, branch, allBranches, selectScope, tab, data, draft, setDraft, error, notice, busy, report,
-    history, search, setSearch, low, setLow, navigate, run, chooseRecipe, submit, query, upload, edit,
+  return { page, setPage, exportFile, filter, role, owner, locations, branch, allBranches, selectScope, tab, data, draft, setDraft, error, notice, busy, report,
+    history, search, setSearch, stockFilter, setStockFilter, navigate, run, chooseRecipe, submit, query, upload, edit,
     items, names, balances, alerts, rows, root, version, batch, setBatch, saveBatch, saveRecipes, groups, batchError, targets: validated?.sheet === "lines" ? undefined : validated?.targets, openAdjustment };
 }
 

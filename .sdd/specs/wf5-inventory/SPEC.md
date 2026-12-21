@@ -91,7 +91,7 @@ Không thêm vai trò mới.
 ### 4.4 Máy trạng thái phiếu
 
 - Phiếu nhập: `DRAFT` → `CONFIRMED`; `DRAFT` → `CANCELLED`.
-- Kiểm kê: `DRAFT` → `CONFIRMED` khi lệch trong ngưỡng; `DRAFT` → `PENDING_APPROVAL` → `CONFIRMED` khi lệch lớn và OWNER duyệt.
+- Kiểm kê: `DRAFT` → `CONFIRMED` khi lệch trong ngưỡng; `DRAFT` → `PENDING_APPROVAL` → `CONFIRMED` khi lệch lớn và OWNER duyệt. Hủy nháp chuyển `DRAFT` → `CANCELLED`.
 - Chuyển kho: `IN_TRANSIT` → `RECEIVED`; `IN_TRANSIT` → `CANCELLED` (hoàn lại bên gửi).
 
 ## 5. Yêu cầu
@@ -99,6 +99,7 @@ Không thêm vai trò mới.
 | Method | Đường dẫn | Quyền | Chức năng |
 |---|---|---|---|
 | GET | `/api/ingredients` | O, M, S, K | Danh sách nguyên liệu |
+| GET | `/api/ingredients/archived` | O, M | Tên lịch sử của nguyên liệu đã xóa mềm trong nhà hàng hiện tại, chỉ trả id, name, baseUnit, purchaseUnit |
 | POST / PUT / DELETE | `/api/ingredients/**` | O | Quản lý nguyên liệu (xoá mềm) |
 | GET / POST / PUT / DELETE | `/api/suppliers/**` | O (GET: O, M) | Nhà cung cấp |
 | GET / PUT | `/api/default-menu-items/{id}/recipe` | GET: O, M, K · PUT: O | Định lượng món |
@@ -111,6 +112,7 @@ Không thêm vai trò mới.
 | POST | `/api/branches/{branchId}/stock-wastes` | O, M, K | Ghi hủy hàng |
 | POST | `/api/branches/{branchId}/stock-counts` | O, M | Bắt đầu kiểm kê |
 | PUT | `/api/branches/{branchId}/stock-counts/{id}` | O, M | Nhập số đếm |
+| POST | `/api/branches/{branchId}/stock-counts/{id}/cancel` | O, M | Hủy nháp, giữ chứng từ và ẩn khỏi danh sách kiểm kê |
 | POST | `/api/branches/{branchId}/stock-counts/{id}/submit` | O, M | Gửi kiểm kê |
 | POST | `/api/branches/{branchId}/stock-counts/{id}/approve` | O | Duyệt kiểm kê lệch lớn |
 | POST | `/api/branches/{branchId}/stock-transfers` | O, M | Tạo phiếu chuyển kho |
@@ -171,7 +173,15 @@ Quy ước triển khai theo [ADR-006](../../rfcs/ADR-006-inventory.md)
 - **BR5-25 [U]:** THE giá vốn món SHALL bằng Σ (định lượng × `avgCost`) làm tròn VND; lãi gộp = giá hiệu lực của món (BR3-1) − giá vốn.
 - **BR5-26 [X]:** IF khoảng ngày sai định dạng hoặc ngày bắt đầu sau ngày kết thúc, THEN THE hệ thống SHALL trả 400.
 
-### 5.6 Mã lỗi mới
+### 5.6 Phân trang và hủy nháp kiểm kê
+
+- **BR5-27 [U]:** Các bảng Tồn kho, Nguyên liệu, Nhà cung cấp, Định lượng & giá vốn, Báo cáo kho, Thẻ kho, danh sách phiếu, chi tiết phiếu, các dòng nhập và xem trước Excel hiển thị 10 dòng mỗi trang, trang cuối có thể ít hơn. Phân trang sau khi lọc, hiển thị trang hiện tại và tổng số trang, có nút số trang trực tiếp, Trước và Sau. Phạm vi xuất Excel và số cảnh báo không phụ thuộc trang đang xem.
+
+- **BR5-28 [E]:** OWNER hoặc MANAGER có quyền tại chi nhánh được xác nhận xóa nháp kiểm kê. Chỉ cho phép hủy phiếu DRAFT. Giữ bản ghi CANCELLED, ẩn khỏi danh sách, không thay đổi tồn và không tạo biến động kho. Phiếu sai trạng thái trả COUNT_CLOSED, sai phạm vi trả 404.
+
+- **BR5-29 [U]:** Báo cáo, phiếu và Excel tra tên nguyên liệu đã xóa theo ID trong cùng nhà hàng, đánh dấu đã xóa. Không khôi phục nguyên liệu vào danh mục đang sử dụng.
+
+### 5.7 Mã lỗi mới
 
 > Bản 0.1.0 đề xuất 409 cho các lỗi xung đột trạng thái; code đang trả 400. Bảng dưới ghi theo code. Muốn đổi thành 409 cho khớp quy ước ở system-arch mục 6.2 thì làm task T509.
 
@@ -179,13 +189,26 @@ Quy ước triển khai theo [ADR-006](../../rfcs/ADR-006-inventory.md)
 |---|---|---|
 | `STOCK_NOT_FOUND` | 404 | Nguyên liệu, nhà cung cấp, món hoặc phiếu không có hoặc khác nhà hàng |
 | `INGREDIENT_DUPLICATE` | 400 | BR5-2, trùng tên |
-| `COUNT_CLOSED` | 400 | Nhập số đếm, gửi hoặc duyệt phiếu kiểm kê không còn ở trạng thái cho phép |
+| `COUNT_CLOSED` | 400 | Nhập số đếm, hủy, gửi hoặc duyệt phiếu kiểm kê không còn ở trạng thái cho phép |
 | `INGREDIENT_IN_USE` | 400 | BR5-4 |
 | `RECIPE_INVALID` | 400 | BR5-3 |
 | `OPENING_ALREADY_SET` | 400 | BR5-5 |
 | `RECEIPT_ALREADY_CONFIRMED` | 400 | BR5-7 |
 | `STOCK_COUNT_NEEDS_APPROVAL` | 409 | BR5-20; phiếu đã được lưu ở `PENDING_APPROVAL` |
 | `TRANSFER_NOT_IN_TRANSIT` | 400 | BR5-22 |
+
+- **BR5-30 [U]:** Trong kho, cho gõ một phần tên có dấu hoặc không dấu để chọn nguyên liệu, món, nhà cung cấp và chi nhánh. Giữ đúng phạm vi, đơn vị, quy tắc chống trùng và các dòng khóa khi kiểm kê hoặc nhận hàng. Chỉ dùng ID đã chọn hợp lệ. Cho tìm theo tên trong phiếu kiểm kê.
+
+- **BR5-31 [U]:** Bảng tồn kho và Excel hiển thị Âm kho khi tồn âm, Hết hàng khi tồn bằng 0 kể cả khi mức tối thiểu bằng 0, Tồn thấp khi tồn dương dưới mức tối thiểu, Đủ hàng khi tồn dương đạt hoặc vượt mức tối thiểu. Cho lọc riêng từng trạng thái hoặc xem tất cả. Số đếm cảnh báo bao gồm cả ba trạng thái thiếu hàng. Giữ nguyên thông báo BR5-16.
+
+### Rà soát trước bảo vệ 20/12
+
+- **BR5-32** Chặn cả phiếu hủy nếu có lượng vượt tồn, trả INVALID_FIELDS. Không thay đổi quy tắc tiêu hao khi nấu.
+- **BR5-33** Ngoại trừ quy trình BR5-37, không đổi đơn vị gốc khi có sổ, phiếu hoặc công thức liên quan. Phiếu nhập lưu purchaseFactor theo từng dòng từ server lúc lập, bảo toàn khi sửa dòng cũ và khi xác nhận. Phiếu cũ thiếu hệ số phải được kiểm tra và lưu lại trước khi xác nhận.
+- **BR5-34** Mỗi chi nhánh chỉ có một kiểm kê DRAFT hoặc PENDING_APPROVAL. Mở trùng báo COUNT_ALREADY_OPEN và chỉ dẫn tới phiếu hiện có. Giữ BR5-20, so với 5% trị tuyệt đối của tổng giá trị sổ có dấu. Đúng 5% không vượt ngưỡng. Ngoài ra cần duyệt khi có dòng lệch giá vốn 0.
+- **BR5-35** Bảo vệ tên nguyên liệu đang dùng bằng unique index từng nhà hàng. Với nhà cung cấp chặn cùng tên chuẩn hóa và cùng điện thoại chuẩn hóa (kể cả hai cùng trống), cho phép khác điện thoại. Đối chiếu cả dữ liệu cũ. Không tự sửa dữ liệu cũ hay tạo index trên Atlas trong đợt này.
+- **BR5-36** Sau thay đổi hoặc gỡ công thức, tính lại hết món theo từng chi nhánh đang hoạt động có gán món qua WF3. Giữ trạng thái thủ công. Không sửa định lượng đã chụp cho đơn cũ.
+- **BR5-37** Owner xác nhận quy đổi đơn vị gốc riêng qua POST /api/ingredients/{id}/convert-unit với fromUnit và toUnit. Chỉ đổi cùng nhóm khối lượng (mg, g, kg, tấn), thể tích (ml, cl, dl, l), chiều dài (mm, cm, m). Quy đổi đồng bộ mọi chi nhánh, ngưỡng, hệ số, giá vốn và định lượng. Giữ chứng từ cũ theo đơn vị lịch sử, chuẩn hóa dữ liệu đọc cho báo cáo. Chặn khi có phiếu liên quan đang mở, bếp chờ ghi kho, hoặc sai độ chính xác (INVALID_FIELDS). Không tự suy đoán quy cách đóng gói.
 
 ## 6. Yêu cầu phi chức năng
 
@@ -203,6 +226,21 @@ Quy ước triển khai theo [ADR-006](../../rfcs/ADR-006-inventory.md)
 - **AC5-6** (BR5-20): **Given** tồn sổ trị giá 10.000.000đ, **When** gửi kiểm kê lệch 800.000đ, **Then** nhận `STOCK_COUNT_NEEDS_APPROVAL`, tồn chưa đổi cho tới khi OWNER duyệt.
 - **AC5-7** (BR5-25): **Given** món giá 65.000đ, giá vốn nguyên liệu 24.000đ, **When** xem báo cáo giá vốn, **Then** lãi gộp 41.000đ.
 - **AC5-8** (BR5-1): **Given** hai OWNER của hai nhà hàng, **When** OWNER A đọc tồn chi nhánh của B, **Then** nhận 404.
+
+- **AC5-9** (BR5-27): **Given** 21 nguyên liệu, **When** chọn trực tiếp số trang hoặc dùng Trước và Sau để mở ba trang ở mỗi bảng, **Then** thấy 10, 10 và 1 dòng, không trùng hoặc mất dòng. Đổi bộ lọc tồn kho hoặc chi nhánh về trang 1. Xóa dòng cuối cùng của trang 3 thì hiển thị trang 2. Báo cáo sắp xếp theo hao hụt trước khi chia trang. Thẻ kho phân trang theo giao dịch, giữ thứ tự API. Bấm Xem dữ liệu về trang 1, F5 khôi phục truy vấn và trang hợp lệ. Đổi trang giữ các dòng đang sửa. Lưu và xuất Excel vẫn lấy toàn bộ kết quả phù hợp.
+
+- **AC5-10** (BR5-28): Hủy hộp thoại giữ nguyên nháp. Xác nhận xóa thì đóng nháp đang mở, tải lại không thấy phiếu và không thể sửa hoặc gửi lại. Không cho hủy phiếu chờ duyệt, đã duyệt hay thuộc chi nhánh ngoài quyền.
+
+- **AC5-11** (BR5-29): Khi xem phiếu, báo cáo và tệp xuất có nguyên liệu đã xóa, hiển thị tên và đơn vị cũ thay cho chuỗi mã. Không cho chọn nguyên liệu này để nhập mới, không lộ tên của nhà hàng khác.
+
+- **AC5-12** (BR5-30): Gõ “uc ga” thấy “Ức gà” kèm đơn vị, chọn bằng chuột hoặc phím mũi tên và Enter. Khi sửa chữ chưa chọn lại, không gửi nhầm ID cũ. Báo khi không có kết quả. Giữ lựa chọn qua phân trang, không đưa nguyên liệu đã xóa vào phiếu mới. Tìm dòng kiểm kê vẫn giữ số đã nhập.
+
+- **AC5-13** (BR5-31): Với mức tối thiểu 500, các mức tồn -1, 0, 1, 500 lần lượt hiển thị Âm kho, Hết hàng, Tồn thấp, Đủ hàng. Lọc từng trạng thái chỉ còn đúng một dòng, số cảnh báo bằng 3 và Excel khớp màn hình. Tồn 0 với mức tối thiểu 0 vẫn hiện Hết hàng và thuộc nhóm cảnh báo.
+
+- **AC5-14** (BR5-32,33): Hủy 11 khi còn 10 không ghi gì, hủy đúng 10 được. Chặn sửa trực tiếp g thành kg sau phát sinh. Nháp 2 thùng hệ số 12 vẫn cộng 24 nếu danh mục đổi thành 24.
+- **AC5-15** (BR5-34): Hai người cùng mở chỉ có một phiếu hoạt động, hủy hoặc xác nhận mới mở tiếp. Sổ +100 và −90 cùng giá 1 có ngưỡng 0,5. Lệch dòng giá 0 cần Owner duyệt.
+- **AC5-16** (BR5-35,36): Tạo đồng thời cùng tên nguyên liệu chỉ thành công một lần khi đã áp dụng index. Kiểm tra nhà cung cấp trùng, sửa chính mình và tách nhà hàng. Với tồn 100, thay định lượng 50 thành 150 làm hết món, giảm lại tự mở nếu hết do kho.
+- **AC5-17** (BR5-37): 5.000 g giá 120 đ/g thành 5 kg giá 120.000 đ/kg. 750 ml thành 0,75 l. Không đổi kg thành l hoặc hộp thành cái. Không thay đổi dữ liệu nếu một dòng không thể quy đổi chính xác.
 
 ## 8. Truy vết
 
@@ -223,6 +261,20 @@ Test backend ở `src/test/java/com/dineaura/inventory/InventoryIntegrationTest.
 | BR5-19, BR5-20 | `countWithinFivePercentIsConfirmedWithoutApproval`, `countingPreservesConcurrentSalesAndNeedsApproval` (AC5-6) |
 | BR5-21, BR5-22 | `transferChecksCurrentBalanceAndAllowsExactlyWhatRemains`, `transferDoesNotDeductShortageTwice`, `cancelledTransferReturnsEverythingAndForeignTargetIsNotFound` |
 | BR5-24 → BR5-26 | `ownerCanRecordOpeningAndReadStockThroughHttp` (tồn cuối, giá vốn, lãi gộp, khoảng ngày đảo); múi giờ chờ T511 |
+| BR5-27 | `inventoryViews.test.mjs` (AC5-9) |
+| BR5-28 | `cancelCountOnlyHidesDraftWithoutPostingStock` (AC5-10) |
+| BR5-29 | `archivedNamesAreScopedAndExcludedFromActiveCatalog`, `inventoryViews.test.mjs` (AC5-11) |
+| BR5-30 | `inventoryViews.test.mjs`, kiểm tra gợi ý và lưu phiếu trên trình duyệt (AC5-12) |
+| BR5-31 | `inventoryViews.test.mjs` (AC5-13) |
+| BR5-32, BR5-33 | InventoryIntegrationTest (AC5-14) |
+| BR5-34 | InventoryIntegrationTest (AC5-15) |
+| BR5-35, BR5-36 | InventoryIntegrationTest (AC5-16) |
+| BR5-37 | InventoryIntegrationTest (AC5-17) |
+
+### Vận hành quy đổi và chống trùng
+POST /api/ingredients/{id}/convert-unit nhận fromUnit và toUnit, trả nguyên liệu đã đổi. Owner xác nhận riêng. Số lượng và hệ số tối đa 3 chữ số thập phân, đơn giá nguyên đồng. Ingredient.originalUnit giúp đọc lịch sử trước khi có Movement.unit và Line.unit. Line.purchaseFactor giữ hệ số mua đã chốt. Supplier.supplierKey dùng để nhận diện trùng.
+Khóa trong tiến trình chỉ bảo vệ một instance. Trước khi bật dineaura.inventory.create-indexes=true cần rà bản ghi cũ, bổ sung khóa còn thiếu và xử lý trùng có phê duyệt. Không tự di trú dữ liệu cũ.
+
 
 ### Kiểm thử nhập Excel trên admin-fe
 

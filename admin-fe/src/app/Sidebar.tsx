@@ -59,7 +59,7 @@ export default function Sidebar({ profile, dashboardPath, settingsPath, collapse
                 <Icon size={18} aria-hidden="true" />
                 <span className="sidebar-label">{label}</span>
                 {path === "/inventory" && stockBadge > 0 && !collapsed &&
-                  <b className="inventory-badge" title="Tồn thấp ở chi nhánh vừa xem">{stockBadge}</b>}
+                  <b className="inventory-badge" title="Hết hàng, tồn thấp hoặc âm kho ở chi nhánh vừa xem">{stockBadge}</b>}
               </NavLink>
             ))}
           </div>

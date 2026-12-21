@@ -46,15 +46,21 @@
 .inventory :is(input:not([type=checkbox]), select, button) { border: 1px solid #cfdad5; font: inherit; background: white; padding: 9px 12px; border-radius: 9px; color: inherit; max-width: 100%; }
 .inventory input[type=number] { width: 145px; }
 .inventory button { cursor: pointer; margin-right: 3px; }
+.inventory button.inv-cancel-count { color: #a42c20; border-color: #e0a69e; }
 .inventory button:hover { border-color: #20684c; }
 .inventory button:disabled { opacity: .6; cursor: default; }
 .inventory nav { gap: 6px; }
+.inventory .inv-pager { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 16px; }
+.inventory .inv-pager > span:first-child { margin-right: auto; font-size: 14px; color: #50685e; }
+.inventory .inv-pager button { min-width: 38px; margin: 0; }
 .inventory button:is(.primary, [aria-pressed=true]) { background: #175c45; border-color: #175c45; color: white; }
 .inventory table { width: 100%; border-collapse: collapse; white-space: nowrap; }
 .inventory :is(th,td) { padding: 14px 12px; text-align: left; border-bottom: 1px solid #edf1ee; }
 .inventory th { background: #f4f7f5; color: #4a6157; }
 .inventory strong, .inventory [role=status] { color: #176847; }
 .inventory :is(.warn, [role=alert], b) { background: #ffebd9; color: #983e0b; padding: 5px 9px; border-radius: 8px; }
+.inventory .inv-line[hidden] { display: none; }
+.inventory form > .inv-pager { width: 100%; }
 .inventory .inv-line { width: 100%; margin: 4px 0; }
 .inventory article { justify-content: space-between; border-top: 1px solid #dde5e0; padding-top: 18px; line-height: 1.6; }
 .inventory form { margin: 15px 0 24px; }
@@ -63,3 +69,11 @@
   .inventory nav { flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; }
   .inventory label { max-width: 100%; }
 }
+.inventory .inv-picker { position: relative; display: block; min-width: 0; }
+.inventory .inv-picker > input[role=combobox] { width: 100%; box-sizing: border-box; padding-right: 28px; }
+.inventory .inv-picker::after { content: "▾"; position: absolute; right: 10px; top: 50%; transform: translateY(-50%); pointer-events: none; }
+.inventory .inv-options { position: absolute; top: calc(100% + 4px); left: 0; z-index: 20; width: 100%; max-height: 220px; overflow: auto; background: white; border: 1px solid #bddbce; border-radius: 9px; box-shadow: 0 6px 18px #19362c20; }
+.inventory .inv-options.above { top: auto; bottom: calc(100% + 4px); }
+.inventory .inv-options > span { display: block; padding: 10px 12px; overflow-wrap: anywhere; cursor: pointer; }
+.inventory .inv-options > :is([aria-selected=true], :hover) { background: #e2f4eb; color: #175c45; }
+.inventory .warn.inv-empty { background: #fee2e2; color: #991b1b; }

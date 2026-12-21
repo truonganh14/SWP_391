@@ -48,7 +48,7 @@ function startLoading(run, token, branch, setAccount) {
 }
 
 async function saveAccount(token, branch, fields, setAccount, form, onSaved) {
-  if (!fields.cassoSecretToken) delete fields.cassoSecretToken;
+  if (!fields.cassoSecretToken?.trim()) delete fields.cassoSecretToken;
   const config = branch && await branchBankAccountService.update(token, AbortSignal.timeout(15000), branch, fields);
   const account = config ? config.customAccount : await api(bankPath, token, "PUT", fields);
   form.reset();
@@ -59,6 +59,7 @@ async function saveAccount(token, branch, fields, setAccount, form, onSaved) {
 function submitAccount(run, token, branch, setAccount, bank, onSaved, event) {
   const fields = formValues(event);
   if (!bank) return;
+  fields.accountName = fields.accountName.trim();
   fields.bankName = bank.shortName;
   fields.bankPin = bank.bin;
   return run(saveAccount, token, branch, fields, setAccount, event.currentTarget, onSaved);
@@ -74,7 +75,7 @@ async function lookupName(token, bankPin, accountNumber, setName, setMessage, si
   } catch (error) {
     if (signal.aborted) return;
     setMessage(error.code === "NOT_FOUND"
-      ? "Backend chưa có API tra cứu. Hãy khởi động lại backend từ code hiện tại."
+      ? "Chưa tra cứu được tên. Bạn có thể nhập tên chủ tài khoản thủ công."
       : error.message || "Chưa tra cứu được tên. Bạn có thể nhập thủ công.");
   }
 }
@@ -85,7 +86,12 @@ function cancelLookup(timer, controller) {
 }
 
 function scheduleLookup(token, bankPin, number, manual, setName, setMessage) {
-  if (manual || !bankPin || !/^[0-9]{6,19}$/.test(number)) return;
+  if (manual) return;
+  if (number.length === 20) {
+    setMessage("Tra cứu hỗ trợ 6–19 chữ số. Với tài khoản 20 chữ số, hãy nhập tên thủ công.");
+    return;
+  }
+  if (!bankPin || !/^[0-9]{6,19}$/.test(number)) return;
   const controller = new AbortController();
   const timer = setTimeout(lookupName.bind(null, token, bankPin, number, setName, setMessage, controller.signal), 700);
   return cancelLookup.bind(null, timer, controller);
@@ -119,7 +125,7 @@ function clearSavedNumber(setNumber, setName, setMessage, name) {
   setMessage("");
 }
 
-function BankForm({ token, account, banks, busy, onSave }) {
+function BankForm({ token, account, banks, busy, onSave, onEdit }) {
   const [code, setCode] = useState(findSavedBank(account, banks));
   const [accountNumber, setNumber] = useState("");
   const [accountName, setName] = useState(account?.accountName ?? "");
@@ -138,20 +144,22 @@ function BankForm({ token, account, banks, busy, onSave }) {
     value: accountName, onChange: editName.bind(null, setName, setManual, setLookupMessage),
     "aria-describedby": "wf5-bank-lookup-status" });
   const number = h(Field, { label: "Số tài khoản", name: "accountNumber", required: true,
-    pattern: "[0-9]{6,20}", inputMode: "numeric", value: accountNumber,
+    pattern: "[0-9]{6,20}", title: "Nhập từ 6 đến 20 chữ số", inputMode: "numeric", value: accountNumber,
     onChange: changeNumber.bind(null, setNumber, reset) });
   const secret = h(Field, { label: "Khóa ký Casso (tùy chọn)", name: "cassoSecretToken", type: "password",
     maxLength: 4096, autoComplete: "new-password" });
   const onSaved = clearSavedNumber.bind(null, setNumber, setName, setLookupMessage);
-  return h("form", { className: "wf5-bank-form", onSubmit: onSave.bind(null, selected, onSaved) },
-    h("fieldset", { className: "wf5-bank-details" }, h("legend", null, "Tài khoản nhận tiền"),
+  return h("form", { className: "wf5-bank-form", onChange: onEdit, onSubmit: onSave.bind(null, selected, onSaved) },
+    h("fieldset", { disabled: busy, className: "wf5-bank-details" }, h("legend", null, "Tài khoản nhận tiền"),
       h("div", { className: "wf5-bank-grid" }, bank, bin, number, name),
       h("p", { id: "wf5-bank-lookup-status", role: "status" }, lookupMessage
         || "Tên chủ tài khoản tự tra cứu khi bạn dừng nhập. Bạn cũng có thể nhập tên thủ công.")),
-    h("fieldset", { className: "wf5-bank-casso" }, h("legend", null, "Xác nhận chuyển khoản qua Casso"),
+    h("fieldset", { disabled: busy, className: "wf5-bank-casso" }, h("legend", null, "Xác nhận chuyển khoản qua Casso"),
       secret, h("p", null, "Để trống để giữ khóa hiện tại.")),
+    accountName && accountName.trim().length < 2 && h("p", { role: "alert" }, "Tên chủ tài khoản cần ít nhất 2 ký tự sau khi bỏ khoảng trắng hai đầu."),
+    accountNumber && !/^[0-9]{6,20}$/.test(accountNumber) && h("p", { role: "alert" }, "Số tài khoản phải gồm 6 đến 20 chữ số."),
     h("div", { className: "wf5-bank-actions" },
-      h(Button, { type: "submit", disabled: busy || !selected }, busy ? "Đang lưu…" : "Lưu tài khoản")));
+      h(Button, { type: "submit", disabled: busy || !selected || accountName.trim().length < 2 || !/^[0-9]{6,20}$/.test(accountNumber) }, busy ? "Đang lưu…" : "Lưu tài khoản")));
 }
 
 function BankSummary({ account, inherited }) {
@@ -178,6 +186,7 @@ export function DefaultBankSettings({ token, branch }) {
   const account = data?.account;
   const effective = data?.config ? data.config.effectiveAccount : account;
   const form = data && banks && h(BankForm, { token, account, banks, busy,
+    onEdit: data.saved ? () => setAccount({ ...data, saved: false }) : undefined,
     onSave: submitAccount.bind(null, run, token, branch, setAccount) });
   return h("section", { className: "wf5-card wf5-bank-settings" },
     h("h2", null, branch ? "Tài khoản và Casso chi nhánh" : "Tài khoản mặc định"),
@@ -189,6 +198,6 @@ export function DefaultBankSettings({ token, branch }) {
     catalog.busy && h("p", { role: "status" }, "Đang tải danh sách ngân hàng VietQR…"),
     h(ErrorMessage, { message: catalog.error }),
     catalog.error && h(Button, { onClick: startCatalog.bind(null, catalog.run, setBanks) }, "Tải lại danh sách ngân hàng"),
-    data?.saved && h("p", { className: "wf5-bank-saved", role: "status" }, "Đã lưu tài khoản."),
+    data?.saved && !error && !busy && h("p", { className: "wf5-bank-saved", role: "status" }, "Đã lưu tài khoản."),
     h(ErrorMessage, { message: error }), form);
 }
