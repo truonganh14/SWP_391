@@ -48,7 +48,8 @@
     "cancelOrder": "Cancel Order",
     "placedSuccess": "Order placed successfully!",
     "placeError": "Could not place order. Please try again.",
-    "itemSoldOut": "This item just sold out and was removed from the cart.",
+    "itemSoldOut": "This item just sold out and cannot be added.",
+    "removeSoldOut": "An item just sold out. Remove it to place your order.",
     "syncError": "Could not update the shared cart. Please try again."
   },
   "orders": {

@@ -28,7 +28,7 @@
     "goBack": "Quay lại",
     "whatsInside": "Thành phần",
     "taxRate": "Thuế {{rate}}%",
-    "soldOut": "Sold out",
+    "soldOut": "Hết món",
     "soldOutCannotOrder": "{{name}} đã hết hàng, không thể đặt.",
     "searchPlaceholder": "Tìm món..."
   },
@@ -48,7 +48,8 @@
     "cancelOrder": "Hủy đơn",
     "placedSuccess": "Đặt món thành công!",
     "placeError": "Không thể đặt món. Vui lòng thử lại.",
-    "itemSoldOut": "Món này vừa hết hàng, đã bỏ khỏi giỏ.",
+    "itemSoldOut": "Món này vừa hết, không thêm được.",
+    "removeSoldOut": "Có món vừa hết. Bỏ món đó ra để đặt món.",
     "syncError": "Không cập nhật được giỏ hàng chung. Vui lòng thử lại."
   },
   "orders": {

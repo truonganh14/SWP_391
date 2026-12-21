@@ -6,6 +6,7 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { URL } from "@/shared/constants";
 import { useHomeFeature } from "@/shared/useHomeFeature";
 import { createCustomerOrder } from "@/features/orders/order.service";
+import { getCartErrorCode } from "./cart.service";
 
 /** Dat mon (WF4): nut "Dat mon" o trang Gio hang. Xong thi tai lai thuc don, gio, don va sang trang Don hang. */
 export const usePlaceOrder = () => {
@@ -44,7 +45,13 @@ export const usePlaceOrder = () => {
       navigate({ pathname: URL.Orders, search: location.search });
     } catch (error) {
       console.warn("Failed to place customer order", error);
-      toast.error(t("cart.placeError"));
+      if (getCartErrorCode(error) === "MENU_ITEM_SOLD_OUT") {
+        // Co mon vua het: tai lai thuc don de gio hien chu "Het mon" o dung mon do.
+        toast.error(t("cart.removeSoldOut"));
+        menu.refresh();
+      } else {
+        toast.error(t("cart.placeError"));
+      }
     } finally {
       setPlacingOrder(false);
     }

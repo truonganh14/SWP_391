@@ -14,6 +14,8 @@ export default function CartPage() {
   const { t } = useTranslation();
   const { cart: { cart, totalPrice, updateQuantity, clearCart } } = useHomeFeature();
   const { placingOrder, placeOrder } = usePlaceOrder();
+  // Mon vua bi bao het sau khi da bo vao gio: khong cho dat cho toi khi bo ra (BR3-7).
+  const hasSoldOut = cart.some(({ item }) => item.isSoldOut);
   const [note, setNote] = useState("");
 
   return (
@@ -24,7 +26,7 @@ export default function CartPage() {
         {cart.length === 0 && <p className="py-20 text-center text-sm text-stone-500">{t("cart.empty")}</p>}
 
         {cart.map(({ item, quantity }) => (
-          <article key={item.id} className="flex items-center gap-3 rounded-[8px] border border-border/60 bg-card p-3">
+          <article key={item.id} className={"flex items-center gap-3 rounded-[8px] border bg-card p-3 " + (item.isSoldOut ? "border-red-300" : "border-border/60")}>
             <img
               src={item.image}
               alt={item.name}
@@ -33,14 +35,16 @@ export default function CartPage() {
             />
             <div className="min-w-0 flex-1">
               <h3 className="line-clamp-2 text-sm font-extrabold text-stone-950">{item.name}</h3>
-              <p className="mt-1 text-xs font-extrabold text-primary">{formatCurrency(item.price)}</p>
+              {item.isSoldOut
+                ? <p className="mt-1 text-xs font-extrabold text-red-600">{t("menu.soldOut")}</p>
+                : <p className="mt-1 text-xs font-extrabold text-primary">{formatCurrency(item.price)}</p>}
             </div>
             <div className="flex items-center gap-2 rounded-full bg-app-muted p-1">
               <button type="button" onClick={() => updateQuantity(item.id, -1)} aria-label={t("cart.removeOne", { name: item.name })} className="flex h-8 w-8 items-center justify-center rounded-full bg-white">
                 <Minus className="h-3.5 w-3.5" />
               </button>
               <span className="min-w-5 text-center text-xs font-extrabold">{quantity}</span>
-              <button type="button" onClick={() => updateQuantity(item.id, 1)} aria-label={t("cart.addOne", { name: item.name })} className="flex h-8 w-8 items-center justify-center rounded-full bg-white">
+              <button type="button" onClick={() => updateQuantity(item.id, 1)} disabled={item.isSoldOut} aria-label={t("cart.addOne", { name: item.name })} className="flex h-8 w-8 items-center justify-center rounded-full bg-white disabled:opacity-30">
                 <Plus className="h-3.5 w-3.5" />
               </button>
             </div>
@@ -58,11 +62,12 @@ export default function CartPage() {
               placeholder={t("cart.notePlaceholder")}
               className="resize-none rounded-[8px] border border-border bg-white p-3 text-sm outline-none focus:border-primary"
             />
+            {hasSoldOut && <p className="text-center text-sm font-bold text-red-600">{t("cart.removeSoldOut")}</p>}
             <button
               type="button"
               onClick={() => placeOrder(note)}
-              disabled={placingOrder}
-              className="mx-auto flex h-[52px] w-full max-w-sm items-center justify-center gap-2 rounded-2xl bg-primary text-sm font-bold text-primary-foreground disabled:opacity-70"
+              disabled={placingOrder || hasSoldOut}
+              className="mx-auto flex h-[52px] w-full max-w-sm items-center justify-center gap-2 rounded-2xl bg-primary text-sm font-bold text-primary-foreground disabled:opacity-50"
             >
               {placingOrder && <Loader2 className="h-4 w-4 animate-spin" />}
               {placingOrder ? t("cart.placingOrder") : t("cart.placeOrder", { total: formatCurrency(totalPrice) })}
