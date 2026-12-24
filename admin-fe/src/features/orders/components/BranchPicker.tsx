@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import type { AdminSession } from "@/shared/auth";
 import { branchService } from "@/features/branches/branch";
 
+// Hook lấy chi nhánh làm việc hiện tại cho nhân viên hoặc chủ nhà hàng
 export function useWorkingBranch(session: AdminSession) {
   const assigned = session.profile.branchId || "";
   const [branchId, setBranchId] = useState(assigned);
@@ -31,6 +32,7 @@ interface Props {
   onChange: (branchId: string) => void;
 }
 
+// Component ô chọn chi nhánh dành cho chủ nhà hàng
 export function BranchPicker({ branchId, branches, onChange }: Props) {
   if (branches.length === 0) return null;
   return (

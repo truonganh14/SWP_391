@@ -113,15 +113,18 @@ public class RestaurantService {
         return billing.begin(currentRestaurant(ownerId()), planId, months);
     }
 
+    // Lấy thông tin tài khoản ngân hàng mặc định đã che số của nhà hàng hiện tại
     public DefaultBankAccountResponse defaultBankAccount() {
         return DefaultBankAccountResponse.from(currentRestaurant(ownerId()).getDefaultBankAccount());
     }
 
+    // Gọi dịch vụ tra cứu tên chủ tài khoản ngân hàng cho chủ nhà hàng
     public String lookupBankAccountName(String bankPin, String accountNumber) {
         currentRestaurant(ownerId());
         return bankLookup.lookup(bankPin, accountNumber);
     }
 
+    // Cập nhật tài khoản ngân hàng mặc định và mã hóa token Casso cho nhà hàng
     public DefaultBankAccountResponse updateDefaultBankAccount(DefaultBankAccountRequest request) {
         String ownerId = ownerId();
         Restaurant current = currentRestaurant(ownerId);

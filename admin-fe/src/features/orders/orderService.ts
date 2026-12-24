@@ -78,9 +78,12 @@ export const statusLabels: Record<ItemStatus, string> = {
   cancelled: "Đã hủy",
 };
 
+// Định dạng số tiền VND theo chuẩn tiếng Việt
 export const money = (value: number) => value.toLocaleString("vi-VN") + "đ";
+// Định dạng chuỗi thời gian ISO sang giờ phút
 export const time = (iso: string) => new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" });
 
+// Gửi yêu cầu HTTP có xác thực tới API đơn hàng và trả về toàn bộ JSON phản hồi
 /** Goi API, tra ve ca body { data, pagination... }; loi thi nem Error voi message tu backend. */
 async function request(token: string, path: string, method = "GET", body?: unknown) {
   const response = await authenticatedRequest(path, token, {
@@ -92,10 +95,12 @@ async function request(token: string, path: string, method = "GET", body?: unkno
   return json;
 }
 
+// Gọi API đơn hàng và chỉ trích xuất trường data từ phản hồi
 /** Chi lay phan "data" cua body. */
 const call = async <T>(token: string, path: string, method = "GET", body?: unknown): Promise<T> =>
   (await request(token, path, method, body)).data as T;
 
+// Tạo tiền tố đường dẫn API đơn hàng theo mã chi nhánh
 const orders = (branchId: string) => `/api/branches/${branchId}/orders`;
 const kitchen = (branchId: string) => `/api/branches/${branchId}/kitchen`;
 
@@ -111,6 +116,7 @@ export const orderService = {
     call<OrderCard>(token, `${orders(branchId)}/items/${itemId}/cancel`, "PUT"),
 
   // --- Man "Lich su don" ---
+  // Lấy danh sách lịch sử đơn có lọc theo ngày, bàn, thanh toán, tên khách và phân trang
   async history(token: string, branchId: string, date: string, page: number,
     filter: HistoryFilter = {}): Promise<HistoryPage> {
     const query = new URLSearchParams({ date, page: String(page), limit: "20" });
@@ -120,8 +126,10 @@ export const orderService = {
     const json = await request(token, `${orders(branchId)}?${query}`);
     return { orders: json.data, totalPages: json.pagination.totalPages };
   },
+  // Lấy thông tin chi tiết một đơn hàng trong lịch sử đơn
   detail: (token: string, branchId: string, orderId: string) =>
     call<OrderDetail>(token, `${orders(branchId)}/${orderId}`),
+  // Lấy danh sách bàn của chi nhánh để phục vụ ô lọc lịch sử đơn
   /** Danh sach ban cua chi nhanh cho o loc (API cua WF2: GET /api/tables/?branchId=). */
   async tables(token: string, branchId: string): Promise<TableOption[]> {
     const groups = await call<{ tables: { id?: string; _id?: string; name: string }[] }[]>(

@@ -26,6 +26,7 @@ class StockLedger {
     private final AuditLogWriter audit;
     private final ApplicationEventPublisher events;
 
+    // Xác thực quyền truy cập chi nhánh và trả về thông tin chi nhánh
     Branch branch(String id) {
         try {
             return tenant.requireBranchForUser(CurrentUser.require(), id);
@@ -35,12 +36,14 @@ class StockLedger {
         }
     }
 
+    // Ghi nhật ký hệ thống khi hủy phiếu kiểm kê nháp
     void auditCountCancellation(Ticket ticket) {
         audit.record(tenant.resolveContextForUser(CurrentUser.require()), branch(ticket.branchId),
                 "inventory", "CANCEL_COUNT", "Hủy nháp kiểm kê", "stock_count", ticket.id, ticket.id,
                 Map.of("status", "DRAFT"), Map.of("status", ticket.status));
     }
 
+    // Lấy bản ghi tồn kho hiện tại của nguyên liệu tại chi nhánh hoặc khởi tạo mặc định
     Balance balance(Branch branch, String id) {
         String key = branch.getId() + ":" + id;
         Balance stock = db.findById(key, Balance.class);
@@ -53,6 +56,7 @@ class StockLedger {
         return stock;
     }
 
+    // Ghi bút toán sổ kho, cập nhật tồn, giá vốn bình quân, cảnh báo và nhật ký
     void post(Branch branch, String type, String ref, Line line, BigDecimal delta, String reason) {
         Ingredient item = required(db.findOne(query(where("restaurantId").is(branch.getRestaurantId())
                 .and("id").is(line.ingredientId).and("isDeleted").is(false)), Ingredient.class));
@@ -84,6 +88,7 @@ class StockLedger {
         events.publishEvent(new StockChange(stock, item.name, notify));
     }
 
+    // Tạo đối tượng biến động sổ kho từ thông tin tồn và giao dịch
     private Movement movement(Balance stock, String type, String ref, BigDecimal delta, String reason) {
         Movement entry = new Movement();
         entry.id = type + ":" + ref + ":" + stock.ingredientId;

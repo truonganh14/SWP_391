@@ -28,6 +28,7 @@ class TicketService {
     private final TenantService tenant;
     private final CatalogService catalog;
 
+    // Lấy danh sách phiếu kho của chi nhánh theo loại chứng từ
     List<Ticket> list(String branch, String collection) {
         Branch own = ledger.branch(branch);
         Criteria filter = where("restaurantId").is(own.getRestaurantId());
@@ -40,6 +41,7 @@ class TicketService {
         return result;
     }
 
+    // Khởi tạo phiếu kho mới cho chi nhánh với trạng thái ban đầu
     private Ticket create(Branch branch, String status) {
         Ticket ticket = new Ticket();
         ticket.id = UUID.randomUUID().toString();
@@ -50,6 +52,7 @@ class TicketService {
         return ticket;
     }
 
+    // Tìm phiếu kho theo chi nhánh, id và kiểm tra đúng trạng thái yêu cầu
     private Ticket find(String branch, String id, String collection, String status, String error) {
         Branch own = ledger.branch(branch);
         Ticket ticket = required(db.findOne(query(where("restaurantId").is(own.getRestaurantId())
@@ -58,6 +61,7 @@ class TicketService {
         return ticket;
     }
 
+    // Kiểm tra danh sách dòng nguyên liệu và đơn giá không âm hợp lệ
     private void priced(List<Line> lines) {
         validate(lines, "INVALID_FIELDS");
         for (Line line : lines) {
@@ -66,6 +70,7 @@ class TicketService {
         }
     }
 
+    // Ghi nhận tồn đầu kỳ cho các nguyên liệu tại chi nhánh
     public String opening(String id, Ticket input) {
         StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Branch branch = ledger.branch(id);
@@ -77,6 +82,7 @@ class TicketService {
         return ref;
     }
 
+    // Ghi phiếu hủy hàng và trừ tồn kho khi lượng hủy không vượt tồn hiện tại
     public String waste(String id, Ticket input) {
         StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Branch branch = ledger.branch(id);
@@ -96,10 +102,12 @@ class TicketService {
         return ref;
     }
 
+    // Tìm phiếu nhập kho đang ở trạng thái nháp của chi nhánh
     private Ticket draft(String branch, String id) {
         return find(branch, id, RECEIPTS, "DRAFT", "RECEIPT_ALREADY_CONFIRMED");
     }
 
+    // Tạo hoặc cập nhật phiếu nhập kho nháp và giữ hệ số quy đổi theo từng dòng
     public Ticket receipt(String branch, String id, Ticket input) {
         StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Ticket ticket = id == null ? create(ledger.branch(branch), "DRAFT") : draft(branch, id);
@@ -120,6 +128,7 @@ class TicketService {
         return db.save(ticket, RECEIPTS);
     }
 
+    // Xác nhận nhập kho vào sổ hoặc hủy phiếu nhập nháp
     public Ticket finishReceipt(String id, String ref, boolean confirm) {
         StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Ticket ticket = draft(id, ref);
@@ -137,6 +146,7 @@ class TicketService {
         return db.save(ticket, RECEIPTS);
     }
 
+    // Tạo phiếu kiểm kê mới chụp tồn sổ và giá vốn hiện tại của tất cả nguyên liệu
     public synchronized Ticket start(String id) {
         StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Branch branch = ledger.branch(id);
@@ -162,10 +172,12 @@ class TicketService {
         }
     }
 
+    // Tạo lỗi xung đột khi chi nhánh đã có phiếu kiểm kê đang mở
     private ApiException openCount() {
         return ApiException.conflict("COUNT_ALREADY_OPEN", "Chi nhánh đã có phiếu đang kiểm kê hoặc chờ duyệt. Mở mục Kiểm kê để xử lý phiếu hiện có.");
     }
 
+    // Cập nhật số lượng thực đếm và lý do cho phiếu kiểm kê nháp
     public Ticket count(String id, String ref, Ticket input) {
         StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Ticket ticket = find(id, ref, COUNTS, "DRAFT", "COUNT_CLOSED");
@@ -183,6 +195,7 @@ class TicketService {
         return db.save(ticket, COUNTS);
     }
 
+    // Chuyển phiếu kiểm kê nháp sang trạng thái đã hủy và ghi nhật ký
     public Ticket cancelCount(String id, String ref) {
         StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Ticket ticket = find(id, ref, COUNTS, "DRAFT", "COUNT_CLOSED");
@@ -192,6 +205,7 @@ class TicketService {
         return ticket;
     }
 
+    // Gửi hoặc duyệt phiếu kiểm kê để chốt điều chỉnh tồn kho
     public Ticket submit(String id, String ref, boolean approve) {
         StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Ticket ticket = find(id, ref, COUNTS, approve ? "PENDING_APPROVAL" : "DRAFT", "COUNT_CLOSED");
@@ -221,6 +235,7 @@ class TicketService {
         return db.save(ticket, COUNTS);
     }
 
+    // Tạo phiếu chuyển kho và trừ tồn tại chi nhánh gửi
     public Ticket transfer(String id, Ticket input) {
         StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         Branch branch = ledger.branch(id);
@@ -246,6 +261,7 @@ class TicketService {
         return db.insert(ticket, TRANSFERS);
     }
 
+    // Xác nhận nhận hàng chuyển kho hoặc hủy phiếu để hoàn tồn về nơi gửi
     public Ticket receive(String ref, Ticket input, boolean cancel) {
         StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         String own = tenant.getCurrentRestaurantId();

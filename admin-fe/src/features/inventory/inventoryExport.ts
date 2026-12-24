@@ -11,9 +11,12 @@ type Context = {
   report?: Report; history?: Movement[]; filter?: { dates: string; ingredient: string; chain: boolean };
 };
 type Stocks = Data["stocks"];
+// Lấy ngày hiện tại theo múi giờ Việt Nam định dạng yyyy-MM-dd
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Asia/Ho_Chi_Minh" });
+// Tìm tên hiển thị của chi nhánh theo id
 const branchName = (ctx: Context, id: string) => ctx.locations.find(l => l.id === id)?.name ?? id;
 
+// Gọi bất đồng bộ theo từng nhóm 4 phần tử và gộp tất cả các dòng kết quả
 async function collect<T>(values: T[], read: (value: T) => Promise<Cell[][]>) {
   const rows: Cell[][] = [];
   for (let i = 0; i < values.length; i += 4) {
@@ -23,6 +26,7 @@ async function collect<T>(values: T[], read: (value: T) => Promise<Cell[][]>) {
   return rows;
 }
 
+// Tạo bảng dữ liệu xuất Excel cho công thức định lượng của các món ăn
 async function formulas(ctx: Context): Promise<Table> {
   const dishes = ctx.data.dishes.filter(d => d.cost != null);
   const rows = await collect(dishes, async dish => {
@@ -36,6 +40,7 @@ async function formulas(ctx: Context): Promise<Table> {
   return { headers: columns.menuRecipes, rows };
 }
 
+// Tạo bảng số phần món ăn còn nấu được tại từng chi nhánh để xuất Excel
 function availability(ctx: Context): Table {
   const list = ctx.data.availability;
   if (!list.length || list.some(a => !a.portions)) throw new Error("Chưa tải đủ tồn kho. Hãy làm mới trước khi xuất.");
@@ -49,11 +54,13 @@ function availability(ctx: Context): Table {
   };
 }
 
+// Lấy dữ liệu tồn kho của một chi nhánh từ cache hiện tại hoặc gọi API
 async function stocks(ctx: Context, id: string) {
   if (id === ctx.branch) return ctx.data.stocks;
   return request<Stocks>(ctx.token, base(id) + "/stocks");
 }
 
+// Tạo bảng tồn kho đã lọc kèm giá vốn và giá trị tồn để xuất Excel
 function balances(ctx: Context, stock: Stocks): Table {
   const financial = manageable(ctx.role);
   const headers = ["Nguyên liệu", "Tồn thực tế", "Tối thiểu", "Trạng thái"];
@@ -70,6 +77,7 @@ function balances(ctx: Context, stock: Stocks): Table {
   return { headers, rows };
 }
 
+// Tạo bảng giá vốn và lãi gộp các món ăn tại một chi nhánh để xuất Excel
 async function costs(ctx: Context, id: string): Promise<Table> {
   const dishes = id === ctx.branch ? ctx.data.dishes :
     await request<Dish[]>(ctx.token, "/inventory/menu-costs?branchId=" + id);
@@ -80,6 +88,7 @@ async function costs(ctx: Context, id: string): Promise<Table> {
   };
 }
 
+// Tạo bảng chi tiết các phiếu nhập, kiểm kê hoặc chuyển kho để xuất Excel
 async function tickets(ctx: Context, id: string, seen: Set<string>): Promise<Table> {
   const list = id === ctx.branch ? ctx.data.tickets :
     await request<Ticket[]>(ctx.token, base(id) + "/stock-" + ctx.tab);
@@ -105,6 +114,7 @@ async function tickets(ctx: Context, id: string, seen: Set<string>): Promise<Tab
   return { headers, rows };
 }
 
+// Tạo bảng lịch sử biến động thẻ kho hoặc phát sinh tồn đầu, hủy hàng để xuất Excel
 async function ledger(ctx: Context, id: string): Promise<Table> {
   const history = ctx.tab === "history";
   const type = ctx.tab === "opening" ? "OPENING" : "WASTE";
@@ -121,6 +131,7 @@ async function ledger(ctx: Context, id: string): Promise<Table> {
   return { headers: ["Thời điểm", "Nguyên liệu", "Loại", "Số lượng", "Đơn giá gốc (₫)", "Lý do", "Mã tham chiếu"], rows };
 }
 
+// Tạo bảng tổng hợp báo cáo nhập xuất tồn của một chi nhánh để xuất Excel
 async function summary(ctx: Context, id: string): Promise<Table> {
   const current = id === ctx.branch && !ctx.filter?.chain;
   const totals = current ? ctx.report! : await request<Report>(ctx.token, base(id) + "/inventory/report" + ctx.filter!.dates);
@@ -133,6 +144,7 @@ async function summary(ctx: Context, id: string): Promise<Table> {
   return { headers: ["Nguyên liệu", ...Object.values(movementLabels), "Giá vốn hiện tại (₫)", "Ước tính tồn cuối theo giá hiện tại (₫)"], rows };
 }
 
+// Chọn hàm tạo bảng dữ liệu xuất Excel tương ứng với tab kho đang chọn
 async function branchTable(ctx: Context, id: string, seen: Set<string>) {
   switch (ctx.tab) {
     case "stocks": return balances(ctx, await stocks(ctx, id));
@@ -143,6 +155,7 @@ async function branchTable(ctx: Context, id: string, seen: Set<string>) {
   }
 }
 
+// Tổng hợp bảng dữ liệu xuất Excel theo tab và chế độ xuất chi nhánh hoặc toàn chuỗi
 export async function exportTable(ctx: Context, mode: ExportMode): Promise<Table> {
   if (!tabs(ctx.role).includes(ctx.tab) || (ctx.tab === "wastes" && !manageable(ctx.role))) throw new Error("Không có quyền xuất.");
   if (ctx.tab === "ingredients") return { headers: columns.ingredients,
@@ -185,6 +198,7 @@ export async function exportTable(ctx: Context, mode: ExportMode): Promise<Table
   return result;
 }
 
+// Tạo tệp Excel theo dữ liệu kho đã chọn và kích hoạt tải về trình duyệt
 export async function exportExcel(ctx: Context, mode: ExportMode) {
   const table = await exportTable(ctx, mode);
   if (!table.rows.length) throw new Error("Không có dữ liệu để xuất.");

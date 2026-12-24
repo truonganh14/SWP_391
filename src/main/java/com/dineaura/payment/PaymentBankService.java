@@ -14,6 +14,7 @@ class PaymentBankService {
     private final BranchBankAccountService banks;
     private final CassoTokenEncryptionService encryption;
 
+    // Lấy tài khoản nhận tiền hiệu lực của chi nhánh hoặc nhà hàng và kiểm tra hợp lệ
     BankAccount receivingAccount(Payment payment) {
         BankAccount account = banks.resolveEffective(payment.getRestaurantId(), payment.getBranchId()).account();
         if (account == null || !account.hasBankPin() || !account.getBankPin().matches("[a-zA-Z0-9]{2,20}")
@@ -23,10 +24,12 @@ class PaymentBankService {
         return account;
     }
 
+    // Giải mã khóa bí mật Casso của tài khoản nhận tiền
     String secret(BankAccount account) {
         return encryption.decrypt(account);
     }
 
+    // Tạo đường dẫn ảnh mã VietQR thanh toán theo số tiền và nội dung chuyển khoản
     String qr(Payment payment, BankAccount account) {
         return UriComponentsBuilder.fromUriString("https://img.vietqr.io/image")
                 .pathSegment(account.getBankPin() + "-" + account.getAccountNumber() + "-compact2.svg")

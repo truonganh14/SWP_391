@@ -166,6 +166,7 @@ public class RestaurantController {
         return ApiResponse.ok(restaurants.update(request));
     }
 
+    // Lấy tài khoản ngân hàng mặc định đã che số của nhà hàng
     @Operation(summary = "Get the owned restaurant's default bank account",
             description = "Owner only. Returns masked account details, or null if unconfigured.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200", description = "Default bank account",
@@ -182,6 +183,7 @@ public class RestaurantController {
     record BankLookupRequest(@NotNull @Pattern(regexp = "[0-9]{6}") String bankPin,
                              @NotNull @Pattern(regexp = "[0-9]{6,19}") String accountNumber) {}
 
+    // Tra cứu tên chủ tài khoản ngân hàng qua dịch vụ Casso từ mã BIN và số tài khoản
     @PreAuthorize("hasRole('OWNER')")
     @RateLimit(limit = 20, windowSeconds = 60)
     @PostMapping("/bank-account/lookup")
@@ -191,6 +193,7 @@ public class RestaurantController {
                 .body(ApiResponse.body(HttpStatus.OK, "Success", Map.of("accountName", name)));
     }
 
+    // Cập nhật tài khoản ngân hàng mặc định và khóa Casso cho nhà hàng
     @Operation(summary = "Replace default bank account details for the owned restaurant",
             description = "Owner only. An optional Casso token is write-only and encrypted before storage. Omitting it preserves the existing token.",
             requestBody = @io.swagger.v3.oas.annotations.parameters.RequestBody(required = true,
@@ -213,6 +216,7 @@ public class RestaurantController {
         return bankResponse(restaurants.updateDefaultBankAccount(request));
     }
 
+    // Trả về phản hồi tài khoản ngân hàng mặc định kèm header không lưu cache
     private static ResponseEntity<Map<String, Object>> bankResponse(DefaultBankAccountResponse account) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(ApiResponse.body(HttpStatus.OK, "Success", account));
     }

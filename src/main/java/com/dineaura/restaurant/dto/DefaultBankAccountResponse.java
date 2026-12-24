@@ -9,6 +9,7 @@ public record DefaultBankAccountResponse(String bankName, String accountName, St
         @Schema(description = "Recognized encrypted token is present. Does not validate the token with Casso.")
         boolean cassoConfigured) {
 
+    // Chuyển tài khoản ngân hàng mặc định sang phản hồi đã che số tài khoản và ẩn token Casso
     public static DefaultBankAccountResponse from(DefaultBankAccount account) {
         if (account == null) return null;
         String number = account.getAccountNumber();

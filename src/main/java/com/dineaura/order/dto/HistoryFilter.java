@@ -11,10 +11,12 @@ import java.util.Locale;
 public record HistoryFilter(String tableId, Boolean paid, String guest) {
     public static final HistoryFilter NONE = new HistoryFilter(null, null, null);
 
+    // Kiểm tra bộ lọc lịch sử đơn có đang để trống tất cả tiêu chí hay không
     public boolean isEmpty() {
         return blank(tableId) && paid == null && blank(guest);
     }
 
+    // Kiểm tra một đơn hàng có thỏa mãn các điều kiện lọc bàn, thanh toán và tên khách không
     public boolean matches(OrderCard order) {
         if (!blank(tableId) && !tableId.equals(order.tableId())) return false;
         if (paid != null && paid != Boolean.TRUE.equals(order.isPaid())) return false;
@@ -26,6 +28,7 @@ public record HistoryFilter(String tableId, Boolean paid, String guest) {
         return true;
     }
 
+    // Kiểm tra chuỗi có null hoặc chỉ chứa khoảng trắng hay không
     private static boolean blank(String s) {
         return s == null || s.isBlank();
     }

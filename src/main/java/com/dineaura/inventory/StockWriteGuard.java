@@ -11,6 +11,7 @@ final class StockWriteGuard {
         for (int i = 0; i < locks.length; i++) locks[i] = new ReentrantLock();
     }
 
+    // Khóa tuần tự theo nhà hàng trong suốt giao dịch ghi kho để tránh xung đột
     static void lock(String restaurant) {
         if (!TransactionSynchronizationManager.isSynchronizationActive()) return;
         ReentrantLock lock = locks[Math.floorMod(restaurant.hashCode(), locks.length)];
@@ -19,6 +20,7 @@ final class StockWriteGuard {
     }
 
     private record Release(ReentrantLock lock) implements TransactionSynchronization {
+        // Mở khóa nhà hàng sau khi giao dịch kết thúc
         @Override
         public void afterCompletion(int status) {
             lock.unlock();

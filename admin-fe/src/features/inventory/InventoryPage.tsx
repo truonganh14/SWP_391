@@ -5,6 +5,7 @@ import { useInventory, type Inventory } from "./useInventory";
 import { IngredientPager, Catalog, Editor, ExcelTools, Tickets } from "./InventoryForms";
 import "./inventory.css";
 
+// Hiển thị bảng tồn kho nguyên liệu kèm tìm kiếm, lọc trạng thái và tạo kiểm kê
 function StockTable({ vm }: { vm: Inventory }) {
   const range = ingredientPage(vm.rows.length, vm.page);
   return <>
@@ -31,6 +32,7 @@ function StockTable({ vm }: { vm: Inventory }) {
   </>;
 }
 
+// Hiển thị báo cáo nhập xuất tồn hoặc thẻ kho lịch sử biến động theo khoảng ngày
 function Reports({ vm }: { vm: Inventory }) {
   const today = new Date().toLocaleDateString("sv-SE");
   const summary = vm.tab === "report";
@@ -60,6 +62,7 @@ function Reports({ vm }: { vm: Inventory }) {
   </>;
 }
 
+// Hiển thị bảng so sánh số phần món còn nấu được giữa tất cả chi nhánh
 function Availability({ vm }: { vm: Inventory }) {
   const { dishes, availability } = vm.data!;
   const range = ingredientPage(dishes.length, vm.page);
@@ -84,6 +87,7 @@ function Availability({ vm }: { vm: Inventory }) {
   </div>;
 }
 
+// Hiển thị khu vực định lượng món ăn, giá vốn và lãi gộp theo chi nhánh
 function Dishes({ vm }: { vm: Inventory }) {
   const range = ingredientPage(vm.data!.dishes.length, vm.page);
   return <>
@@ -112,6 +116,7 @@ function Dishes({ vm }: { vm: Inventory }) {
   </>;
 }
 
+// Hiển thị các nút xuất dữ liệu Excel theo tab và quyền người dùng
 function ExportTools({ vm }: { vm: Inventory }) {
   const { tab, owner, allBranches, exportFile } = vm;
   if (tab === "wastes" && !manageable(vm.role)) return null;
@@ -132,6 +137,7 @@ function ExportTools({ vm }: { vm: Inventory }) {
   </div>;
 }
 
+// Trang chính quản lý kho nguyên liệu với thanh tab nghiệp vụ và bộ lọc chi nhánh
 export default function InventoryPage({ session }: { session: AdminSession }) {
   const vm = useInventory(session);
   const { tab, data, navigate, branch, busy } = vm;

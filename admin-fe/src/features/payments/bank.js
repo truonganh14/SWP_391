@@ -6,15 +6,18 @@ import { api, Button, ErrorMessage, Field, formValues, h, Select, useAction } fr
 const bankPath = "/api/restaurants/bank-account";
 const bankCatalogUrl = "https://api.vietqr.io/v3/banks";
 
+// Chuẩn hóa tên ngân hàng về chữ thường không dấu để so khớp
 function bankNameKey(name) {
   return (name ?? "").normalize("NFD").replace(/\p{M}/gu, "").trim().toLowerCase();
 }
 
+// Kiểm tra ngân hàng có hỗ trợ chuyển khoản VietQR hợp lệ không
 function supportsVietQr(bank) {
   return bank.transferSupported === true && /^[0-9]{6}$/.test(bank.bin)
     && bank.code && bank.shortName && /\b(ngan hang|bank|banking)\b/.test(bankNameKey(bank.name));
 }
 
+// Tải danh sách ngân hàng hỗ trợ VietQR từ API VietQR
 async function loadCatalog(setBanks) {
   const response = await fetch(bankCatalogUrl, { signal: AbortSignal.timeout(8000) }).catch(() => null);
   const result = response?.ok && await response.json().catch(() => null);
@@ -23,30 +26,36 @@ async function loadCatalog(setBanks) {
   setBanks(banks);
 }
 
+// Khởi chạy việc tải danh sách ngân hàng VietQR
 function startCatalog(run, setBanks) {
   void run(loadCatalog, setBanks);
 }
 
+// Tìm mã ngân hàng trong danh mục VietQR khớp với tài khoản đã lưu
 function findSavedBank(account, banks) {
   if (account?.bankPin) return banks.find(bank => bank.bin === account.bankPin)?.code ?? "";
   const name = bankNameKey(account?.bankName);
   return banks.find(bank => [bank.name, bank.shortName].some(label => bankNameKey(label) === name))?.code ?? "";
 }
 
+// Chuyển đổi thông tin ngân hàng thành lựa chọn cho ô Select
 function bankOption(bank) {
   return { id: bank.code, name: bank.shortName + " — " + bank.name };
 }
 
+// Tải cấu hình tài khoản ngân hàng mặc định của nhà hàng hoặc riêng của chi nhánh
 async function loadBank(token, branch, setAccount) {
   const config = branch && await branchBankAccountService.get(token, AbortSignal.timeout(15000), branch);
   const account = config ? config.customAccount : await api(bankPath, token);
   setAccount({ account, config });
 }
 
+// Khởi chạy việc tải thông tin tài khoản ngân hàng đã cấu hình
 function startLoading(run, token, branch, setAccount) {
   void run(loadBank, token, branch, setAccount);
 }
 
+// Gửi yêu cầu lưu cấu hình tài khoản ngân hàng và mã hóa token Casso nếu có
 async function saveAccount(token, branch, fields, setAccount, form, onSaved) {
   if (!fields.cassoSecretToken?.trim()) delete fields.cassoSecretToken;
   const config = branch && await branchBankAccountService.update(token, AbortSignal.timeout(15000), branch, fields);
@@ -56,6 +65,7 @@ async function saveAccount(token, branch, fields, setAccount, form, onSaved) {
   setAccount({ account, config, saved: true });
 }
 
+// Thu thập dữ liệu form tài khoản ngân hàng và gọi lưu cấu hình
 function submitAccount(run, token, branch, setAccount, bank, onSaved, event) {
   const fields = formValues(event);
   if (!bank) return;
@@ -65,6 +75,7 @@ function submitAccount(run, token, branch, setAccount, bank, onSaved, event) {
   return run(saveAccount, token, branch, fields, setAccount, event.currentTarget, onSaved);
 }
 
+// Gọi API tra cứu tên chủ tài khoản từ mã BIN và số tài khoản
 async function lookupName(token, bankPin, accountNumber, setName, setMessage, signal) {
   setMessage("Đang tra cứu tên chủ tài khoản…");
   try {
@@ -80,11 +91,13 @@ async function lookupName(token, bankPin, accountNumber, setName, setMessage, si
   }
 }
 
+// Hủy bỏ hẹn giờ và yêu cầu tra cứu tên chủ tài khoản đang chờ
 function cancelLookup(timer, controller) {
   clearTimeout(timer);
   controller.abort();
 }
 
+// Lên lịch tự động tra cứu tên chủ tài khoản sau khi người dùng ngừng nhập
 function scheduleLookup(token, bankPin, number, manual, setName, setMessage) {
   if (manual) return;
   if (number.length === 20) {
@@ -97,34 +110,40 @@ function scheduleLookup(token, bankPin, number, manual, setName, setMessage) {
   return cancelLookup.bind(null, timer, controller);
 }
 
+// Đặt lại tên chủ tài khoản và trạng thái tra cứu về mặc định
 function resetLookup(setName, setManual, setMessage) {
   setName("");
   setManual(false);
   setMessage("");
 }
 
+// Cập nhật ngân hàng được chọn và xóa kết quả tra cứu cũ
 function changeBank(setCode, reset, code) {
   setCode(code);
   reset();
 }
 
+// Cập nhật số tài khoản đang nhập và đặt lại trạng thái tra cứu
 function changeNumber(setNumber, reset, event) {
   setNumber(event.target.value);
   reset();
 }
 
+// Ghi nhận tên chủ tài khoản do người dùng nhập thủ công
 function editName(setName, setManual, setMessage, event) {
   setName(event.target.value);
   setManual(true);
   setMessage("");
 }
 
+// Xóa số tài khoản trên form sau khi lưu thành công để giữ bảo mật
 function clearSavedNumber(setNumber, setName, setMessage, name) {
   setNumber("");
   setName(name);
   setMessage("");
 }
 
+// Hiển thị biểu mẫu nhập tài khoản ngân hàng và khóa ký Casso
 function BankForm({ token, account, banks, busy, onSave, onEdit }) {
   const [code, setCode] = useState(findSavedBank(account, banks));
   const [accountNumber, setNumber] = useState("");
@@ -162,6 +181,7 @@ function BankForm({ token, account, banks, busy, onSave, onEdit }) {
       h(Button, { type: "submit", disabled: busy || !selected || accountName.trim().length < 2 || !/^[0-9]{6,20}$/.test(accountNumber) }, busy ? "Đang lưu…" : "Lưu tài khoản")));
 }
 
+// Hiển thị tóm tắt tài khoản ngân hàng và trạng thái cấu hình Casso hiện tại
 function BankSummary({ account, inherited }) {
   return h("div", { className: "wf5-bank-summary" },
     h("span", { className: "wf5-bank-icon" }, h(Landmark, { size: 22, "aria-hidden": true })),
@@ -175,6 +195,7 @@ function BankSummary({ account, inherited }) {
       account?.cassoConfigured ? "Đã cấu hình Casso" : "Chưa cấu hình Casso"));
 }
 
+// Giao diện thiết lập tài khoản ngân hàng mặc định của nhà hàng hoặc chi nhánh
 export function DefaultBankSettings({ token, branch }) {
   const [data, setAccount] = useState(null);
   const [banks, setBanks] = useState(null);

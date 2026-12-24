@@ -6,12 +6,15 @@ import { columns, editCell, hints, sheetFor } from "./inventoryExcel";
 import type { InvalidEvent, ClipboardEvent, DragEvent, KeyboardEvent } from "react";
 
 const nonNegative = {
+  // Chặn nhập dấu trừ, cộng hoặc ký tự e trên ô nhập số không âm
   onKeyDown(event: KeyboardEvent<HTMLInputElement>) {
     if (["-", "−", "+", "e", "E"].includes(event.key)) event.preventDefault();
   },
+  // Chặn dán chuỗi có chứa dấu âm, cộng hoặc ký tự e vào ô nhập số
   onPaste(event: ClipboardEvent<HTMLInputElement>) {
     if (/[-−+eE]/.test(event.clipboardData.getData("text"))) event.preventDefault();
   },
+  // Chặn kéo thả chuỗi có chứa dấu âm, cộng hoặc ký tự e vào ô nhập số
   onDrop(event: DragEvent<HTMLInputElement>) {
     if (/[-−+eE]/.test(event.dataTransfer.getData("text"))) event.preventDefault();
   },
@@ -22,6 +25,7 @@ const numericColumns: Record<keyof typeof columns, number[]> = {
   receipts: [1, 2], wastes: [1], counts: [1], transfers: [1], receive: [1],
 };
 
+// Hiển thị số lượng tồn kho hiện có của nguyên liệu khi xem trước phiếu chuyển kho
 function transferStock(vm: Inventory, name: string) {
   const item = vm.items.find(i => i.name.trim().normalize().toLowerCase() === name.trim().normalize().toLowerCase());
   if (!item) return null;
@@ -29,6 +33,7 @@ function transferStock(vm: Inventory, name: string) {
   return <small>Hiện có: {number(stock?.quantity ?? 0)} {item.baseUnit}</small>;
 }
 
+// Hiển thị hành động thêm mới hoặc ghi đè cho một dòng danh mục từ Excel
 function CatalogAction({ item }: { item?: import("./inventory").Ingredient | import("./inventory").Supplier }) {
   if (!item) return <>Thêm mới</>;
   return <><strong>Ghi đè</strong><br />{"minStock" in item
@@ -36,6 +41,7 @@ function CatalogAction({ item }: { item?: import("./inventory").Ingredient | imp
     : [item.phone, item.address].filter(Boolean).join(" · ")}</>;
 }
 
+// Hiển thị bảng xem trước và cho phép sửa trực tiếp dữ liệu nhập từ Excel
 function EditablePreview({ vm }: { vm: Inventory }) {
   const [page, setPage] = useState(1);
   const { batch, batchError, setBatch } = vm;
@@ -111,6 +117,7 @@ function EditablePreview({ vm }: { vm: Inventory }) {
   </>;
 }
 
+// Hiển thị nút tải mẫu Excel, chọn tệp nhập và bảng xem trước
 export function ExcelTools({ vm }: { vm: Inventory }) {
   const sheet = sheetFor(vm.tab, vm.draft);
   return <div className="inv-excel">
@@ -130,6 +137,7 @@ export function ExcelTools({ vm }: { vm: Inventory }) {
   </div>;
 }
 
+// Hiển thị thanh phân trang 10 dòng cho các bảng và danh sách kho
 export function IngredientPager({ range, onChange, label = "nguyên liệu" }: {
   label?: string;
   range: ReturnType<typeof ingredientPage>;
@@ -160,6 +168,7 @@ const unitGroups = [
   { mm: 1, cm: 10, m: 1000 },
 ] as Record<string, number>[];
 
+// Hiển thị biểu mẫu quy đổi đơn vị gốc cho nguyên liệu đang chọn sửa
 function ConvertUnit({ vm, item }: { vm: Inventory; item: import("./inventory").Ingredient }) {
   const [unit, setUnit] = useState("");
   const from = item.baseUnit.trim().toLowerCase();
@@ -187,6 +196,7 @@ function ConvertUnit({ vm, item }: { vm: Inventory; item: import("./inventory").
   </form>;
 }
 
+// Hiển thị giao diện quản lý danh mục nguyên liệu hoặc nhà cung cấp
 export function Catalog({ vm }: { vm: Inventory }) {
   const { tab, data, draft, items, owner, run, setDraft, submit } = vm;
   const ingredients = tab === "ingredients";
@@ -226,10 +236,12 @@ export function Catalog({ vm }: { vm: Inventory }) {
   </>;
 }
 
+// Bọc component nhập liệu phiếu kho với key reset theo tab và phiếu đang sửa
 export function Editor({ vm }: { vm: Inventory }) {
   return <LineEditor key={vm.tab + vm.draft.id + vm.version} vm={vm} />;
 }
 
+// Hiển thị biểu mẫu nhập các dòng nguyên liệu cho định lượng và các loại phiếu kho
 function LineEditor({ vm }: { vm: Inventory }) {
   const [page, setPage] = useState(1);
   const [filter, setFilter] = useState("");
@@ -254,6 +266,7 @@ function LineEditor({ vm }: { vm: Inventory }) {
   </div>;
   if (count && !draft.id) return <button className="primary" onClick={() => vm.run(vm.root)}>Bắt đầu kiểm kê</button>;
   if (tab === "recipes" && (!draft.id || !vm.owner)) return null;
+  // Tự động mở trang chứa dòng lỗi đầu tiên khi trình duyệt kiểm tra hợp lệ form
   // Keep every field mounted for native validation, then reveal the first invalid line.
   function showInvalid(event: InvalidEvent<HTMLFormElement>) {
     const first = event.currentTarget.querySelector<HTMLElement>(":invalid");
@@ -332,6 +345,7 @@ function LineEditor({ vm }: { vm: Inventory }) {
   </form>;
 }
 
+// Hiển thị danh sách dòng nguyên liệu đã phân trang bên trong một phiếu kho
 function TicketLines({ vm, t }: { vm: Inventory; t: Ticket }) {
   const { data, tab } = vm;
   const [page, setPage] = useState(1);
@@ -345,6 +359,7 @@ function TicketLines({ vm, t }: { vm: Inventory; t: Ticket }) {
   </>;
 }
 
+// Hiển thị nút xóa nháp cho phiếu kiểm kê đang ở trạng thái nháp
 function CancelCount({ vm, id }: { vm: Inventory; id: string }) {
   if (!manageable(vm.role)) return null;
   const otherOpen = !!vm.draft.id && vm.draft.id !== id;
@@ -360,6 +375,7 @@ function CancelCount({ vm, id }: { vm: Inventory; id: string }) {
     }}>Xóa nháp</button>;
 }
 
+// Hiển thị danh sách các phiếu nhập, kiểm kê hoặc chuyển kho kèm nút thao tác
 export function Tickets({ vm }: { vm: Inventory }) {
   const { data, tab, branch, root, locations, run, setDraft } = vm;
   const range = ingredientPage(data!.tickets.length, vm.page);

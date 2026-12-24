@@ -99,10 +99,12 @@ public class OrderService {
                 item -> item.setStatus(OrderItemStatus.CANCELLED));
     }
 
+    // Lấy lịch sử đơn theo ngày không áp dụng bộ lọc phụ
     public PageResult<OrderCard> history(AuthUser me, String branchId, LocalDate date, Integer page, Integer limit) {
         return history(me, branchId, date, HistoryFilter.NONE, page, limit);
     }
 
+    // Lấy lịch sử đơn của chi nhánh theo ngày, lọc theo bàn, thanh toán, tên khách và phân trang
     /** Lich su theo ngay; co loc (ban / da tra / ten khach) thi loc tren ca ngay roi moi phan trang (BR4-20). */
     public PageResult<OrderCard> history(AuthUser me, String branchId, LocalDate date, HistoryFilter filter,
                                          Integer page, Integer limit) {
@@ -125,6 +127,7 @@ public class OrderService {
         return new PageResult<>(matched.subList(start, Math.min(start + l, matched.size())), matched.size(), p, l);
     }
 
+    // Lấy thông tin chi tiết một đơn hàng kèm danh sách món, khách đặt và tiền thuế
     /** Chi tiet 1 don cua chi nhanh: mon, nguoi dat, tien truoc thue, thue (BR4-20). */
     public OrderDetail detail(AuthUser me, String branchId, String orderId) {
         branchAccess.check(me, branchId);
@@ -203,6 +206,7 @@ public class OrderService {
                 .orElseThrow(() -> ApiException.notFound("ORDER_ITEM_NOT_FOUND", "Order item not found"));
     }
 
+    // Tìm đơn hàng theo mã đơn và kiểm tra đơn thuộc đúng chi nhánh
     private Order findOrder(String branchId, String orderId) {
         return orderRepository.findById(orderId)
                 .filter(o -> branchId.equals(o.getBranchId()))
@@ -218,6 +222,7 @@ public class OrderService {
         return order;
     }
 
+    // Chuyển danh sách đơn hàng sang dạng OrderCard kèm món ăn và tên bàn
     /** Don + mon + ten ban, gom 1 lan query cho moi loai. */
     private List<OrderCard> toCards(List<Order> orders) {
         if (orders.isEmpty()) return List.of();
@@ -229,6 +234,7 @@ public class OrderService {
                 .toList();
     }
 
+    // Lấy bản đồ tên bàn theo danh sách mã bàn của các đơn hàng
     private Map<String, String> tableNames(List<Order> orders) {
         return tableRepository.findAllById(orders.stream().map(Order::getTableId).distinct().toList()).stream()
                 .collect(Collectors.toMap(Table::getId, Table::getName));

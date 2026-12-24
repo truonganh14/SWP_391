@@ -32,22 +32,26 @@ class CatalogService {
         this.events = events;
     }
 
+    // Quy đổi đơn vị gốc của nguyên liệu đồng bộ trên toàn nhà hàng
     @Transactional
     public Ingredient convertUnit(String id, String from, String to) {
         StockWriteGuard.lock(tenant.getCurrentRestaurantId());
         return StockUnits.convert(db, ingredient(id), name(from), name(to));
     }
 
+    // Tạo truy vấn lọc các bản ghi thuộc nhà hàng hiện tại chưa bị xóa mềm
     Query active() {
         return query(where("restaurantId").is(tenant.getCurrentRestaurantId()).and("isDeleted").is(false));
     }
 
+    // Lấy danh sách tất cả nguyên liệu đang hoạt động của nhà hàng
     List<Ingredient> ingredients() {
         return db.find(active(), Ingredient.class);
     }
 
     record ArchivedIngredient(String id, String name, String baseUnit, String purchaseUnit) {}
 
+    // Lấy danh sách tên và đơn vị của nguyên liệu đã xóa mềm
     List<ArchivedIngredient> archivedIngredients() {
         Query archived = query(where("restaurantId").is(tenant.getCurrentRestaurantId()).and("isDeleted").is(true));
         archived.fields().include("name", "baseUnit", "purchaseUnit");
@@ -58,18 +62,22 @@ class CatalogService {
         return result;
     }
 
+    // Tìm một nguyên liệu đang hoạt động theo id
     Ingredient ingredient(String id) {
         return required(db.findOne(active().addCriteria(where("id").is(id)), Ingredient.class));
     }
 
+    // Lấy danh sách tất cả nhà cung cấp đang hoạt động của nhà hàng
     List<Supplier> suppliers() {
         return db.find(active(), Supplier.class);
     }
 
+    // Tìm một nhà cung cấp đang hoạt động theo id
     Supplier supplier(String id) {
         return required(db.findOne(active().addCriteria(where("id").is(id)), Supplier.class));
     }
 
+    // Tạo mới hoặc cập nhật nguyên liệu và kiểm tra trùng tên, thông số hợp lệ
     @Transactional
     public Ingredient saveIngredient(String id, Ingredient input) {
         StockWriteGuard.lock(tenant.getCurrentRestaurantId());
@@ -93,6 +101,7 @@ class CatalogService {
         }
     }
 
+    // Xóa mềm nguyên liệu nếu không nằm trong công thức và không còn tồn kho
     @Transactional
     public Ingredient removeIngredient(String id) {
         StockWriteGuard.lock(tenant.getCurrentRestaurantId());
@@ -108,6 +117,7 @@ class CatalogService {
         return db.save(item);
     }
 
+    // Tạo mới hoặc cập nhật nhà cung cấp và kiểm tra trùng tên kèm số điện thoại
     @Transactional
     public Supplier saveSupplier(String id, Supplier input) {
         StockWriteGuard.lock(tenant.getCurrentRestaurantId());
@@ -127,15 +137,18 @@ class CatalogService {
         }
     }
 
+    // Tạo khóa chuẩn hóa từ tên và số điện thoại để kiểm tra trùng nhà cung cấp
     private String supplierKey(Supplier supplier) {
         String phone = Objects.toString(supplier.phone, "").replaceAll("[^0-9]", "");
         return Objects.toString(supplier.name, "").strip().toLowerCase(Locale.ROOT) + ":" + phone;
     }
 
+    // Tạo lỗi khi nhà cung cấp bị trùng tên và số điện thoại
     private ApiException duplicateSupplier() {
         return ApiException.badRequest("INVALID_FIELDS", "Nhà cung cấp đã có cùng tên và số điện thoại.");
     }
 
+    // Xóa mềm nhà cung cấp theo id
     @Transactional
     public Supplier removeSupplier(String id) {
         StockWriteGuard.lock(tenant.getCurrentRestaurantId());
@@ -144,6 +157,7 @@ class CatalogService {
         return db.save(item);
     }
 
+    // Lấy định lượng của món ăn hoặc trả về định lượng rỗng nếu chưa thiết lập
     Recipe recipe(String menuId) {
         String restaurant = tenant.getCurrentRestaurantId();
         required(menu.findByIdAndRestaurantIdAndIsDeletedNot(menuId, restaurant, true).orElse(null));
@@ -157,6 +171,7 @@ class CatalogService {
         return recipe;
     }
 
+    // Lưu định lượng nguyên liệu cho món ăn và phát sự kiện cập nhật trạng thái món
     @Transactional
     public Recipe saveRecipe(String menuId, Recipe input) {
         StockWriteGuard.lock(tenant.getCurrentRestaurantId());
