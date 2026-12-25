@@ -193,6 +193,7 @@ public class BranchController {
         return ApiResponse.message(request.isActive() ? "Branch activated successfully!" : "Branch deactivated successfully!");
     }
 
+    // Lấy cấu hình tài khoản ngân hàng và trạng thái kế thừa của chi nhánh
     @GetMapping("/{branchId}/bank-account")
     @PreAuthorize(OWNED_OR_ASSIGNED)
     @Operation(summary = "Get branch bank account configuration",
@@ -204,6 +205,7 @@ public class BranchController {
         return bankAccountResponse(bankAccounts.get(branchId));
     }
 
+    // Cấu hình hoặc cập nhật tài khoản ngân hàng riêng cho chi nhánh
     @PutMapping(value = "/{branchId}/bank-account", consumes = APPLICATION_JSON_VALUE)
     @PreAuthorize(OWNER)
     @Operation(summary = "Configure or update branch custom bank account",
@@ -223,6 +225,7 @@ public class BranchController {
         return bankAccountResponse(bankAccounts.update(branchId, request));
     }
 
+    // Xóa tài khoản ngân hàng riêng của chi nhánh để quay về kế thừa mặc định nhà hàng
     @DeleteMapping("/{branchId}/bank-account")
     @PreAuthorize(OWNER)
     @Operation(summary = "Remove branch custom bank account and revert to restaurant default",
@@ -234,6 +237,7 @@ public class BranchController {
         return bankAccountResponse(bankAccounts.clear(branchId));
     }
 
+    // Trả về phản hồi cấu hình ngân hàng chi nhánh kèm header không lưu cache
     private static ResponseEntity<Map<String, Object>> bankAccountResponse(BranchBankAccountResponse account) {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(ApiResponse.body(HttpStatus.OK, "Success", account));

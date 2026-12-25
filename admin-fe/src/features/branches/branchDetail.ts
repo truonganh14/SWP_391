@@ -117,6 +117,7 @@ export interface BranchBankAccountPayload {
   cassoSecretToken?: string;
 }
 
+// Khởi tạo dữ liệu nháp cho form cấu hình tài khoản ngân hàng chi nhánh
 export function branchBankAccountDraft(account?: MaskedBankAccountSummary | null): BranchBankAccountDraft {
   return {
     bankName: account?.bankName ?? "",
@@ -127,6 +128,7 @@ export function branchBankAccountDraft(account?: MaskedBankAccountSummary | null
   };
 }
 
+// Kiểm tra hợp lệ và chuẩn hóa dữ liệu payload tài khoản ngân hàng chi nhánh
 export function prepareBranchBankAccount(draft: BranchBankAccountDraft) {
   const errors: Partial<Record<keyof BranchBankAccountDraft, string>> = {};
   const bankName = draft.bankName.trim();
@@ -169,6 +171,7 @@ export function prepareBranchBankAccount(draft: BranchBankAccountDraft) {
   return { payload, errors, valid: Object.keys(errors).length === 0 };
 }
 
+// Gửi yêu cầu HTTP thao tác với cấu hình tài khoản ngân hàng chi nhánh
 async function bankRequest<T>(
   token: string, signal: AbortSignal, branchId: string, method: "GET" | "PUT" | "DELETE" = "GET",
   body?: BranchBankAccountPayload,
@@ -190,10 +193,13 @@ async function bankRequest<T>(
 }
 
 export const branchBankAccountService = {
+  // Lấy cấu hình tài khoản ngân hàng hiện tại của chi nhánh
   get: (token: string, signal: AbortSignal, branchId: string) =>
     bankRequest<BranchBankAccountConfig>(token, signal, branchId, "GET"),
+  // Cập nhật tài khoản ngân hàng riêng và token Casso cho chi nhánh
   update: (token: string, signal: AbortSignal, branchId: string, body: BranchBankAccountPayload) =>
     bankRequest<BranchBankAccountConfig>(token, signal, branchId, "PUT", body),
+  // Gỡ tài khoản ngân hàng riêng của chi nhánh để kế thừa mặc định của nhà hàng
   clear: (token: string, signal: AbortSignal, branchId: string) =>
     bankRequest<BranchBankAccountConfig>(token, signal, branchId, "DELETE"),
 };

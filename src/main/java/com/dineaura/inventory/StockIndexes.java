@@ -19,6 +19,7 @@ class StockIndexes implements ApplicationRunner {
         this.db = db;
     }
 
+    // Tạo các chỉ mục duy nhất cho dữ liệu kho khi bật cờ tạo index
     public void run(ApplicationArguments args) {
         catalog("ingredients", "key");
         catalog("suppliers", "supplierKey");
@@ -27,6 +28,7 @@ class StockIndexes implements ApplicationRunner {
                 new IndexOptions().name("one_open_stock_count").unique(true).partialFilterExpression(open));
     }
 
+    // Tạo partial unique index theo nhà hàng cho bảng danh mục đang hoạt động
     private void catalog(String collection, String field) {
         var active = new Document("isDeleted", false).append(field, new Document("$type", "string"));
         db.getCollection(collection).createIndex(new Document("restaurantId", 1).append(field, 1),

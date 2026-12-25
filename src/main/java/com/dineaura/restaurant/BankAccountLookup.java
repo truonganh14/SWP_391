@@ -45,6 +45,7 @@ class BankAccountLookup {
         this.appSecret = appSecret;
     }
 
+    // Tra cứu tên chủ tài khoản ngân hàng qua Casso từ mã BIN và số tài khoản
     String lookup(String bankPin, String accountNumber) {
         if (appId.isBlank() || appSecret.isBlank()) {
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "BANK_LOOKUP_NOT_CONFIGURED",
@@ -69,6 +70,7 @@ class BankAccountLookup {
         }
     }
 
+    // Lấy hoặc dùng lại access token Casso còn hạn để gọi API tra cứu
     private AccessToken accessToken(long deadline) throws IOException, ExecutionException, InterruptedException, TimeoutException {
         var token = cachedToken;
         if (token != null && token.refreshAt().isAfter(Instant.now())) return token;
@@ -86,6 +88,7 @@ class BankAccountLookup {
         return token;
     }
 
+    // Đọc và kiểm tra tên chủ tài khoản từ phản hồi HTTP của Casso
     private String readAccountName(HttpResponse<String> response) throws IOException {
         if (response.statusCode() != 200) throw unavailable();
         var payload = json.readTree(response.body());
@@ -101,11 +104,13 @@ class BankAccountLookup {
         return name.asText().strip();
     }
 
+    // Tạo HTTP POST request kèm nội dung JSON tới dịch vụ Casso
     private HttpRequest.Builder post(URI uri, Map<String, ?> body) throws IOException {
         return HttpRequest.newBuilder(uri).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(body)));
     }
 
+    // Gửi HTTP request bất đồng bộ với giới hạn thời gian chờ còn lại
     private HttpResponse<String> send(HttpRequest request, long deadline)
             throws InterruptedException, ExecutionException, TimeoutException {
         long remaining = deadline - System.nanoTime();
@@ -119,6 +124,7 @@ class BankAccountLookup {
         }
     }
 
+    // Tạo ngoại lệ thông báo dịch vụ tra cứu tên tài khoản tạm thời không khả dụng
     private static ApiException unavailable() {
         return new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "BANK_LOOKUP_UNAVAILABLE",
                 "Chưa tra cứu được tên. Bạn có thể nhập tên chủ tài khoản.");

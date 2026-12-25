@@ -40,6 +40,7 @@ public class BranchBankAccountService {
         this(mongo, tenants, casso, new AuditLogWriter(null));
     }
 
+    // Lấy cấu hình tài khoản ngân hàng của chi nhánh và tài khoản mặc định nhà hàng
     public BranchBankAccountResponse get(String branchId) {
         TenantContext tenant = tenants.currentContext();
         if (tenant.role() != Role.OWNER && tenant.role() != Role.MANAGER) {
@@ -51,6 +52,7 @@ public class BranchBankAccountService {
                 restaurant.getDefaultBankAccount());
     }
 
+    // Cập nhật tài khoản ngân hàng riêng của chi nhánh và mã hóa token Casso nếu có
     public BranchBankAccountResponse update(String branchId, BranchBankAccountRequest request) {
         TenantContext tenant = requireOwner();
         Branch branch = requireBranch(branchId);
@@ -83,6 +85,7 @@ public class BranchBankAccountService {
                 restaurant.getDefaultBankAccount());
     }
 
+    // Xóa tài khoản ngân hàng riêng của chi nhánh để quay về dùng tài khoản mặc định
     public BranchBankAccountResponse clear(String branchId) {
         TenantContext tenant = requireOwner();
         Branch branch = requireBranch(branchId);
@@ -103,6 +106,7 @@ public class BranchBankAccountService {
      * Verifies the Restaurant -> Branch relationship and resolves the effective bank account
      * without decrypting any Casso token.
      */
+    // Xác định tài khoản ngân hàng thực tế đang áp dụng cho chi nhánh khi thanh toán
     public EffectiveBankAccount resolveEffective(String restaurantId, String branchId) {
         String validRestaurantId = Ids.require(restaurantId, "restaurantId");
         String validBranchId = Ids.require(branchId, "branchId");
@@ -128,6 +132,7 @@ public class BranchBankAccountService {
      * Internal backend handoff for WF5. Decrypts the Casso token only when payment integration requires it.
      * Never expose the returned value via API responses, DTOs, or logs.
      */
+    // Giải mã token Casso từ tài khoản ngân hàng hiệu lực để đối soát thanh toán
     public Optional<String> decryptEffectiveCassoToken(EffectiveBankAccount effective) {
         if (effective == null || effective.account() == null
                 || !CassoTokenEncryptionService.hasEncryptedToken(effective.account())) {
@@ -136,11 +141,13 @@ public class BranchBankAccountService {
         return Optional.of(casso.decrypt(effective.account()));
     }
 
+    // Kiểm tra tài khoản ngân hàng đã được cấu hình tối thiểu một trường thông tin chưa
     public static boolean isConfigured(BankAccount account) {
         return account != null && (hasText(account.getBankName()) || hasText(account.getAccountName())
                 || hasText(account.getAccountNumber()) || hasText(account.getBankPin()));
     }
 
+    // Xác thực người gọi có vai trò chủ nhà hàng OWNER
     private TenantContext requireOwner() {
         TenantContext tenant = tenants.currentContext();
         if (tenant.role() != Role.OWNER) {
@@ -149,6 +156,7 @@ public class BranchBankAccountService {
         return tenant;
     }
 
+    // Xác thực chi nhánh hợp lệ thuộc phạm vi quản lý của người dùng
     private Branch requireBranch(String branchId) {
         String validId = Ids.require(branchId, "branchId");
         try {
@@ -161,6 +169,7 @@ public class BranchBankAccountService {
         }
     }
 
+    // Cập nhật thông tin tài khoản ngân hàng trên document chi nhánh theo phạm vi tenant
     private Branch modifyBranch(TenantContext tenant, String branchId, AggregationUpdate update) {
         Query scope = query(where("id").is(branchId)
                 .and("restaurantId").is(tenant.restaurantId())
@@ -173,6 +182,7 @@ public class BranchBankAccountService {
         return updated;
     }
 
+    // Tải tài khoản ngân hàng mặc định từ document nhà hàng
     private Restaurant loadRestaurantBank(String restaurantId) {
         Query filter = query(where("id").is(restaurantId));
         filter.fields().include("defaultBankAccount");
@@ -183,10 +193,12 @@ public class BranchBankAccountService {
         return restaurant;
     }
 
+    // Kiểm tra chuỗi khác null và không chỉ chứa khoảng trắng
     private static boolean hasText(String value) {
         return value != null && !value.isBlank();
     }
 
+    // Tạo bản chụp thông tin tài khoản đã che số để ghi nhật ký hoạt động
     static Map<String, Object> bankSnapshot(BankAccount account) {
         Map<String, Object> snapshot = new LinkedHashMap<>();
         snapshot.put("Ngân hàng", account == null ? null : account.getBankName());
@@ -197,18 +209,21 @@ public class BranchBankAccountService {
         return snapshot;
     }
 
+    // Che số tài khoản chỉ giữ lại 4 chữ số cuối
     private static String maskedAccountNumber(String number) {
         if (number == null || number.isBlank()) return null;
         String digits = number.replaceAll("\\s+", "");
         return "••••" + digits.substring(Math.max(0, digits.length() - 4));
     }
 
+    // Tạo ngoại lệ không tìm thấy chi nhánh
     private static ApiException branchNotFound() {
         return ApiException.notFound("BRANCH_NOT_FOUND", "The branch was not found.");
     }
 
     public record EffectiveBankAccount(String restaurantId, String branchId, BankAccountSource source,
                                        BankAccount account) {
+        // Trả về chuỗi mô tả thông tin ngân hàng hiệu lực mà không lộ dữ liệu nhạy cảm
         @Override
         public String toString() {
             return "EffectiveBankAccount[restaurantId=" + restaurantId + ", branchId=" + branchId

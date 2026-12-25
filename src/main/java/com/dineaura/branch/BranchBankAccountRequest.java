@@ -27,10 +27,12 @@ public record BranchBankAccountRequest(
         cassoSecretToken = strip(cassoSecretToken);
     }
 
+    // Cắt khoảng trắng hai đầu chuỗi nếu giá trị khác null
     private static String strip(String value) {
         return value == null ? null : value.strip();
     }
 
+    // Ẩn dữ liệu nhạy cảm khi in chuỗi đại diện của request tài khoản chi nhánh
     @Override
     public String toString() {
         return "BranchBankAccountRequest[redacted]";

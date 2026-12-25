@@ -14,6 +14,7 @@ public record BranchBankAccountResponse(
         AccountSummary customAccount,
         AccountSummary defaultAccount) {
 
+    // Tạo phản hồi tổng hợp tài khoản riêng, mặc định và nguồn áp dụng cho chi nhánh
     public static BranchBankAccountResponse of(String branchId, BankAccount custom, BankAccount restaurantDefault) {
         AccountSummary customSummary = AccountSummary.from(custom);
         AccountSummary defaultSummary = AccountSummary.from(restaurantDefault);
@@ -43,6 +44,7 @@ public record BranchBankAccountResponse(
             @Schema(description = "Recognized encrypted Casso token is present. Does not validate with Casso.")
             boolean cassoConfigured) {
 
+        // Chuyển tài khoản ngân hàng sang bản tóm tắt đã che số tài khoản và ẩn token Casso
         static AccountSummary from(BankAccount account) {
             if (!BranchBankAccountService.isConfigured(account)) {
                 return null;

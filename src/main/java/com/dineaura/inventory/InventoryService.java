@@ -31,6 +31,7 @@ public class InventoryService {
     private final BranchMenuItemService menu;
     private final TaskNotifService notifications;
 
+    // Lấy bản đồ định lượng nguyên liệu theo mã món ăn của nhà hàng
     public Map<String, BigDecimal> plan(String restaurant, String menuId) {
         Recipe recipe = db.findOne(query(where("restaurantId").is(restaurant)
                 .and("menuItemId").is(menuId)), Recipe.class);
@@ -40,6 +41,7 @@ public class InventoryService {
         return plan;
     }
 
+    // Trừ kho nguyên liệu khi bếp bắt đầu nấu một món trong đơn
     @Transactional
     public void consumeFor(Branch branch, OrderItem item) {
         StockWriteGuard.lock(branch.getRestaurantId());
@@ -55,6 +57,7 @@ public class InventoryService {
         }
     }
 
+    // Tính số phần món ăn tối đa còn nấu được dựa trên tồn kho chi nhánh
     int servings(Branch branch, Recipe recipe) {
         int portions = Integer.MAX_VALUE;
         for (Line line : recipe.lines) {
@@ -66,6 +69,7 @@ public class InventoryService {
         return portions;
     }
 
+    // Cập nhật trạng thái hết món theo kho tại các chi nhánh khi định lượng thay đổi
     @TransactionalEventListener
     public void recipeChanged(RecipeChanged change) {
         Recipe recipe = change.recipe();
@@ -76,6 +80,7 @@ public class InventoryService {
         }
     }
 
+    // Gửi cảnh báo tồn thấp và cập nhật trạng thái hết món khi tồn kho thay đổi
     @TransactionalEventListener
     public void changed(StockChange change) {
         Balance stock = change.balance();

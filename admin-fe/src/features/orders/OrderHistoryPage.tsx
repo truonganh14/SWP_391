@@ -11,11 +11,14 @@ import type { HistoryFilter, OrderCard, OrderDetail, TableOption } from "./order
 import "./orders.css";
 
 const timeZone = "Asia/Ho_Chi_Minh";
+// Lấy ngày hiện tại theo múi giờ Việt Nam định dạng yyyy-MM-dd
 const today = () => new Date().toLocaleDateString("sv-SE", { timeZone });
+// Định dạng thời gian ISO sang giờ phút theo múi giờ Việt Nam
 const time = (iso: string) => new Date(iso).toLocaleTimeString("vi-VN", {
   timeZone, hour: "2-digit", minute: "2-digit",
 });
 
+// Trang xem và lọc lịch sử đơn hàng theo ngày, bàn, trạng thái thanh toán và tên khách
 export default function OrderHistoryPage({ session }: { session: AdminSession }) {
   const token = session.accessToken;
   const { branchId, setBranchId, branches } = useWorkingBranch(session);
@@ -33,6 +36,7 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
   const [selectedId, setSelectedId] = useState("");
   const [error, setError] = useState("");
 
+  // Cập nhật bộ lọc lịch sử đơn và đưa trang hiện tại về trang 1
   const changeFilter = (next: HistoryFilter) => { setFilter(next); setPage(1); };
 
   // Danh sach ban cho o loc; doi chi nhanh thi bo loc ban cu.
@@ -98,6 +102,7 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
     return () => { active = false; };
   }, [token, branchId, selectedId]);
 
+  // Đổi chi nhánh đang xem lịch sử đơn và xóa chi tiết cùng bộ lọc bàn cũ
   function changeBranch(id: string) {
     setSelectedId("");
     setDetail(null);
@@ -197,8 +202,10 @@ export default function OrderHistoryPage({ session }: { session: AdminSession })
   );
 }
 
+// Định dạng mốc thời gian thành giờ phút hoặc dấu gạch ngang nếu rỗng
 const clock = (iso?: string | null) => iso ? time(iso) : "–";
 
+// Hộp thoại hiển thị chi tiết từng món, người đặt, người sửa và tổng tiền của một đơn
 /** Hop thoai chi tiet don: tung mon, ai dat, ai sua, khach da nhan chua, tien truoc thue / thue / tong. */
 function OrderDetailDialog({ detail, onClose }: { detail: OrderDetail; onClose: () => void }) {
   useEffect(() => {

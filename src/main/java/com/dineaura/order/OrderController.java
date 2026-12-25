@@ -75,6 +75,7 @@ public class OrderController {
         return ApiResponse.ok(service.cancelItem(me, branchId, itemId), "Da huy mon.");
     }
 
+    // Lấy danh sách lịch sử đơn của chi nhánh theo ngày và bộ lọc có phân trang
     @Operation(summary = "Lich su don theo ngay (yyyy-MM-dd, mac dinh hom nay); loc them tableId, paid, guest")
     @PreAuthorize(FLOOR)
     @GetMapping("/orders")
@@ -91,6 +92,7 @@ public class OrderController {
                 page, limit));
     }
 
+    // Lấy chi tiết một đơn hàng thuộc chi nhánh bao gồm từng món, thuế và khách đặt
     @Operation(summary = "Chi tiet 1 don: mon, nguoi dat, tien truoc thue, thue, tong")
     @PreAuthorize(FLOOR)
     @GetMapping("/orders/{orderId}")

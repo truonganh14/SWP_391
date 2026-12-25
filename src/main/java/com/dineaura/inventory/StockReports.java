@@ -37,6 +37,7 @@ class StockReports {
 
     record Location(String id, String name, boolean accessible) {}
 
+    // Lấy danh sách chi nhánh của nhà hàng kèm cờ quyền truy cập
     List<Location> locations() {
         Set<String> allowed = tenant.getAccessibleBranchIds();
         var criteria = where("restaurantId").is(tenant.getCurrentRestaurantId())
@@ -48,6 +49,7 @@ class StockReports {
         return result;
     }
 
+    // Lấy bảng tồn kho nguyên liệu và số phần món còn nấu được tại chi nhánh
     Map<String, Object> stocks(String id, boolean lowOnly) {
         Branch branch = ledger.branch(id);
         List<Map<String, Object>> rows = new ArrayList<>();
@@ -73,6 +75,7 @@ class StockReports {
 
     record MenuCost(String id, String name, double price, Long cost, Double margin) {}
 
+    // Tính giá vốn và lãi gộp cho tất cả món đang bán tại chi nhánh
     List<MenuCost> costs(String id) {
         Branch branch = ledger.branch(id);
         String own = branch.getRestaurantId();
@@ -92,10 +95,12 @@ class StockReports {
         return result;
     }
 
+    // Chuyển ngày sang thời điểm bắt đầu ngày theo giờ Việt Nam
     private Instant start(LocalDate date) {
         return date.atStartOfDay(ZoneId.of("Asia/Ho_Chi_Minh")).toInstant();
     }
 
+    // Lấy danh sách biến động kho đã chuẩn hóa đơn vị theo chi nhánh và khoảng ngày
     List<Movement> movements(String branch, String ingredient, LocalDate from, LocalDate to) {
         check(!from.isAfter(to), "INVALID_FIELDS");
         String own = ledger.branch(branch).getRestaurantId();
@@ -107,6 +112,7 @@ class StockReports {
         return rows;
     }
 
+    // Tổng hợp báo cáo nhập xuất tồn hao hụt theo khoảng ngày cho chi nhánh hoặc toàn chuỗi
     Map<String, Map<String, BigDecimal>> report(String id, LocalDate from, LocalDate to) {
         Map<String, Map<String, BigDecimal>> result = new LinkedHashMap<>();
         Instant boundary = start(from);
@@ -130,6 +136,7 @@ class StockReports {
         return result;
     }
 
+    // Kiểm tra món ăn trong đơn đã bị hủy sau khi trừ kho hay chưa
     private boolean cancelled(String id) {
         return db.exists(query(where("id").is(id).and("status").is(OrderItemStatus.CANCELLED)), OrderItem.class);
     }

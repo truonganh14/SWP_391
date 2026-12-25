@@ -7,17 +7,20 @@ const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships
 const pkg = "http://schemas.openxmlformats.org/package/2006/relationships";
 const mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
 
+// Loại bỏ ký tự điều khiển và mã hóa các ký tự đặc biệt trong XML
 function xml(value: string) {
   return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, "")
     .replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
+// Chuyển chỉ số cột bắt đầu từ 0 thành tên cột Excel (A, B, ..., AA)
 function column(index: number) {
   let label = "";
   for (let n = index + 1; n; n = Math.floor((n - 1) / 26)) label = String.fromCharCode(65 + (n - 1) % 26) + label;
   return label;
 }
 
+// Tạo chuỗi XML cho một ô dữ liệu trong trang tính Excel
 function cell(value: Cell, index: number, row: number) {
   const ref = column(index) + row;
   if (typeof value === "number" && Number.isFinite(value)) return '<c r="' + ref + '"><v>' + value + '</v></c>';
@@ -27,6 +30,7 @@ function cell(value: Cell, index: number, row: number) {
     + xml(String(value)) + '</t></is></c>';
 }
 
+// Tạo nội dung XML cho sheet dữ liệu kèm độ rộng cột và bộ lọc tự động
 function worksheet({ headers, rows }: Table) {
   if (rows.length >= 1048576 || headers.length > 16384) throw new Error("Dữ liệu vượt giới hạn Excel. Hãy thu hẹp bộ lọc.");
   const widths = headers.map((header, i) => {
@@ -40,6 +44,7 @@ function worksheet({ headers, rows }: Table) {
     + '<autoFilter ref="A1:' + column(headers.length - 1) + (rows.length + 1) + '"/></worksheet>';
 }
 
+// Nén các tệp XML cấu trúc thành dữ liệu nhị phân của tệp Excel .xlsx
 export function workbook(table: Table) {
   const types = "application/vnd.openxmlformats-officedocument.spreadsheetml.";
   return zipSync({
@@ -66,6 +71,7 @@ export function workbook(table: Table) {
   });
 }
 
+// Tạo Blob tệp .xlsx và kích hoạt tải xuống trên trình duyệt
 export function download(table: Table, name: string) {
   const blob = new Blob([new Uint8Array(workbook(table))], { type: mime + "sheet" });
   const url = URL.createObjectURL(blob);

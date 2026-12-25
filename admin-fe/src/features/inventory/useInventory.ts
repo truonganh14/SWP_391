@@ -9,10 +9,12 @@ import {
 } from "./inventory";
 import { validConversion, groupRecipes, unsavedRecipes, type RecipeGroup, readInventory, remainingRows, sheetFor, validateBatch, type Batch } from "./inventoryExcel";
 
+// Lấy thông báo lỗi dễ đọc từ đối tượng lỗi bắt được
 const message = (error: unknown) => error instanceof Error ? error.message : "Không tải được kho.";
 
 const lowStockEvent = "dineaura:inventory-balance";
 
+// Theo dõi số lượng nguyên liệu cần cảnh báo tồn kho qua sự kiện cửa sổ
 export function useStockBadge(profileId?: string) {
   const [count, setCount] = useState(0);
   useEffect(() => {
@@ -29,6 +31,7 @@ export function useStockBadge(profileId?: string) {
 
 type StockFilter = { dates: string; ingredient: string; chain: boolean };
 
+// Hook quản lý toàn bộ trạng thái, dữ liệu và thao tác nghiệp vụ của màn kho
 export function useInventory(session: AdminSession) {
   const token = session.accessToken;
   const role = session.profile.role;
@@ -115,11 +118,13 @@ export function useInventory(session: AdminSession) {
     return () => { active = false; };
   }, [branch, session, tab, version, allBranches, locations]);
 
+  // Cập nhật bản nháp phiếu kho và xóa trạng thái xem trước Excel hiện tại
   function setDraft(next: Draft) {
     setBatch(undefined);
     updateDraft(next);
   }
 
+  // Chuyển phạm vi xem giá vốn giữa một chi nhánh hoặc tất cả chi nhánh
   function selectScope(value: string) {
     const next = inventoryParams(params, "recipes", value === "all" ? branch : value);
     if (value === "all") next.set("scope", "all");
@@ -131,6 +136,7 @@ export function useInventory(session: AdminSession) {
     setParams(next, { replace: true, preventScrollReset: true });
   }
 
+  // Chuyển tab nghiệp vụ hoặc chi nhánh kho và đặt lại trạng thái tìm kiếm
   function navigate(next: Tab, id = branch) {
     setParams(inventoryParams(params, next, id), { replace: true });
     setData(undefined);
@@ -146,6 +152,7 @@ export function useInventory(session: AdminSession) {
     refresh(version + 1);
   }
 
+  // Thực thi lệnh cập nhật kho qua API và tải lại dữ liệu
   async function run(path: string, method = "POST", body?: unknown) {
     if (busy) return;
     setBusy(true);
@@ -165,6 +172,7 @@ export function useInventory(session: AdminSession) {
     }
   }
 
+  // Tải công thức định lượng của món ăn được chọn để chỉnh sửa
   async function chooseRecipe(id: string) {
     setDraft(blank());
     if (!id) return;
@@ -180,6 +188,7 @@ export function useInventory(session: AdminSession) {
     }
   }
 
+  // Kiểm tra dữ liệu form và gửi yêu cầu lưu danh mục hoặc phiếu kho
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -212,6 +221,7 @@ export function useInventory(session: AdminSession) {
     void run(command.path, command.method, command.body);
   }
 
+  // Lấy tham số bộ lọc từ form và gọi tải dữ liệu báo cáo hoặc thẻ kho
   function query(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
@@ -220,6 +230,7 @@ export function useInventory(session: AdminSession) {
     void loadPeriod({ dates, ingredient: String(form.get("ingredient") ?? ""), chain: form.has("chain") });
   }
 
+  // Gọi API tải báo cáo nhập xuất tồn hoặc thẻ kho theo kỳ đã chọn
   async function loadPeriod(criteria: StockFilter) {
     const { dates, ingredient, chain } = criteria;
     setFilter(criteria);
@@ -242,6 +253,7 @@ export function useInventory(session: AdminSession) {
     }
   }
 
+  // Đọc tệp Excel được tải lên và đưa vào bảng xem trước
   async function upload(file?: File) {
     if (!file || !data || busy) return;
     setError("");
@@ -268,6 +280,7 @@ export function useInventory(session: AdminSession) {
     }
   }
 
+  // Lưu hàng loạt công thức định lượng nhiều món ăn từ tệp Excel
   async function saveRecipes() {
     if (!owner || busy || tab !== "recipes" || batch?.sheet !== "menuRecipes" || !groups.length) return;
     const count = groups.filter(group => group.existing).length;
@@ -293,6 +306,7 @@ export function useInventory(session: AdminSession) {
     }
   }
 
+  // Lưu hàng loạt danh mục nguyên liệu hoặc nhà cung cấp từ tệp Excel
   async function saveBatch() {
     if (!owner || busy || !batch || !validated || validated.sheet === "lines" || validated.sheet !== tab) return;
     const records = validated.records;
@@ -319,6 +333,7 @@ export function useInventory(session: AdminSession) {
     }
   }
 
+  // Mở nhanh phiếu kiểm kê và ưu tiên đưa nguyên liệu đang chọn lên đầu
   async function openAdjustment(id: string) {
     if (!manageable(role) || busy) return;
     setBusy(true);
@@ -340,6 +355,7 @@ export function useInventory(session: AdminSession) {
     }
   }
 
+  // Cập nhật dữ liệu một dòng trong bản nháp phiếu kho
   function edit(index: number, patch: Partial<Line>) {
     const lines = draft.lines.slice();
     lines[index] = { ...lines[index], ...patch };
@@ -368,6 +384,7 @@ export function useInventory(session: AdminSession) {
     if (data && page !== currentPage) setPage(currentPage);
   }, [data, page, currentPage]);
 
+  // Xuất dữ liệu kho đang xem hoặc toàn chuỗi ra tệp Excel
   async function exportFile(mode: ExportMode) {
     if (busy || !data) return;
     setBusy(true);

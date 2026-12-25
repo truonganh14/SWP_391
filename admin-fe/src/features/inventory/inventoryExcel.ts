@@ -17,6 +17,7 @@ export type CatalogRow = Omit<Ingredient, "id"> | Omit<Supplier, "id">;
 export type Batch = { sheet: Sheet; rows: string[][]; overwrite?: boolean };
 type Result = { sheet: "ingredients" | "suppliers"; records: CatalogRow[]; targets: (Ingredient | Supplier | undefined)[] } | { sheet: "lines"; lines: Line[] };
 
+// Xác định loại mẫu Excel tương ứng với tab và trạng thái phiếu hiện tại
 export function sheetFor(tab: Tab, draft: Draft): Sheet {
   if (tab === "recipes" && !draft.id) return "menuRecipes";
   if (tab === "transfers" && draft.id) return "receive";
@@ -37,9 +38,12 @@ export const hints: Record<Sheet, string> = {
   wastes: "Dùng đơn vị gốc. Điền lý do hủy trên phiếu.",
 };
 
+// Chuyển giá trị ô Excel sang chuỗi đã cắt khoảng trắng hai đầu
 const text = (v: unknown) => String(v ?? "").trim();
+// Chuẩn hóa chuỗi để so khớp tên không phân biệt hoa thường và chuẩn Unicode
 const key = (v: unknown) => text(v).normalize("NFC").toLowerCase();
 
+// Kiểm tra và chuyển đổi giá trị số từ ô Excel theo giới hạn và số lẻ cho phép
 function numeric(value: unknown, label: string, min: number, integer = false) {
   const raw = text(value).replace(",", ".");
   const n = Number(raw);
@@ -51,6 +55,7 @@ function numeric(value: unknown, label: string, min: number, integer = false) {
   return n;
 }
 
+// Kiểm tra và chuẩn hóa hạn sử dụng từ ô Excel về định dạng YYYY-MM-DD
 function expiry(value: unknown) {
   if (!text(value)) return undefined;
   if (value instanceof Date) return value.toISOString().slice(0, 10);
@@ -62,6 +67,7 @@ function expiry(value: unknown) {
   return raw;
 }
 
+// Chuyển một dòng Excel thành đối tượng nguyên liệu hoặc nhà cung cấp
 function catalogRow(sheet: Sheet, row: unknown[]): CatalogRow {
   const name = text(row[0]);
 
@@ -73,11 +79,13 @@ function catalogRow(sheet: Sheet, row: unknown[]): CatalogRow {
     purchaseFactor: numeric(row[3], "Hệ số quy đổi", 0.001), minStock: numeric(row[4], "Tồn tối thiểu", 0) };
 }
 
+// Kiểm tra số lượng nhân hệ số quy đổi có giữ tối đa 3 chữ số thập phân không
 export function validConversion(quantity: number, factor: number) {
   const scaled = quantity * factor * 1000;
   return Math.abs(scaled - Math.round(scaled)) <= 1e-7;
 }
 
+// Phân tích một dòng Excel thành dòng dữ liệu cho phiếu kho
 function parseLine(sheet: Sheet, row: unknown[], item?: Ingredient): Line {
   if (!item) throw new Error("Chưa có nguyên liệu trong danh mục: " + text(row[0]));
   if (sheet === "counts" && !text(row[1])) return { ingredientId: item.id };
@@ -91,6 +99,7 @@ function parseLine(sheet: Sheet, row: unknown[], item?: Ingredient): Line {
   return line;
 }
 
+// Đối chiếu các dòng Excel nhập vào với danh sách nguyên liệu gốc của phiếu kiểm kê hoặc nhận hàng
 function matchTicket(lines: Line[], draft: Draft, sheet: Sheet, items: Ingredient[]) {
   const input = new Map(lines.map(line => [line.ingredientId, line.quantity]));
   if (!draft.id || lines.length !== draft.lines.length) throw new Error("Cần nhập đúng và đủ các nguyên liệu trên phiếu.");
@@ -107,6 +116,7 @@ function matchTicket(lines: Line[], draft: Draft, sheet: Sheet, items: Ingredien
   });
 }
 
+// Kiểm tra hàng tiêu đề và giới hạn số dòng của tệp Excel nhập vào
 function checkHeader(rows: unknown[][], sheet: Sheet) {
   const header = columns[sheet];
   if (!rows.length || header.some((s, i) => key(rows[0][i]) !== key(s)) || rows[0].slice(header.length).some(text)) {
@@ -117,6 +127,7 @@ function checkHeader(rows: unknown[][], sheet: Sheet) {
 
 export type RecipeGroup = { id: string; name: string; lines: Line[]; existing: boolean };
 
+// Gom các dòng Excel định lượng thành nhóm công thức theo từng món ăn
 export function groupRecipes(batch: Batch, data: Data) {
   const groups = new Map<string, RecipeGroup>();
   for (const [i, row] of batch.rows.entries()) {
@@ -139,11 +150,13 @@ export function groupRecipes(batch: Batch, data: Data) {
   return [...groups.values()];
 }
 
+// Loại bỏ các dòng định lượng thuộc những món ăn đã lưu thành công
 export function unsavedRecipes(batch: Batch, saved: RecipeGroup[]) {
   const names = new Set(saved.map(group => key(group.name)));
   return { ...batch, rows: batch.rows.filter(row => !names.has(key(row[0]))) };
 }
 
+// Kiểm tra và chuyển đổi toàn bộ bảng dữ liệu Excel thành danh sách bản ghi hoặc dòng phiếu
 export function parseRows(rows: unknown[][], sheet: Sheet, data: Data, draft: Draft, overwrite = false): Result {
   checkHeader(rows, sheet);
   const byName = new Map(data.items.map(item => [key(item.name), item]));
@@ -197,6 +210,7 @@ export function parseRows(rows: unknown[][], sheet: Sheet, data: Data, draft: Dr
   return { sheet: "lines", lines };
 }
 
+// Tạo dữ liệu xem trước dạng chuỗi từ các dòng đọc được trong tệp Excel
 export function previewRows(rows: unknown[][], sheet: Sheet): Batch {
   checkHeader(rows, sheet);
   const width = columns[sheet].length;
@@ -215,6 +229,7 @@ export function previewRows(rows: unknown[][], sheet: Sheet): Batch {
   return { sheet, rows: result };
 }
 
+// Cập nhật giá trị một ô trong bảng xem trước Excel mà không làm biến đổi mảng gốc
 export function editCell(batch: Batch, row: number, col: number, value: string): Batch {
   const rows = batch.rows.slice();
   rows[row] = rows[row].slice();
@@ -222,6 +237,7 @@ export function editCell(batch: Batch, row: number, col: number, value: string):
   return { ...batch, rows };
 }
 
+// Kiểm tra lại toàn bộ dữ liệu đang xem trước trước khi gửi lên máy chủ
 export function validateBatch(batch: Batch, data: Data, draft: Draft) {
   const empty = batch.rows.findIndex(row => !row.some(text));
   if (empty !== -1) throw new Error("Dòng " + (empty + 2) + ": Điền dữ liệu hoặc bỏ dòng trống.");
@@ -229,10 +245,12 @@ export function validateBatch(batch: Batch, data: Data, draft: Draft) {
   return parseRows([columns[batch.sheet], ...batch.rows], batch.sheet, data, original, batch.overwrite);
 }
 
+// Trả về phần dữ liệu xem trước còn lại sau khi đã lưu được một số dòng
 export function remainingRows(batch: Batch, saved: number): Batch {
   return { ...batch, rows: batch.rows.slice(saved) };
 }
 
+// Đọc tệp Excel .xlsx từ trình duyệt và tạo bảng xem trước dữ liệu nhập kho
 export async function readInventory(file: File, sheet: Sheet) {
   if (!/\.xlsx$/i.test(file.name) || file.size > 5 * 1024 * 1024) throw new Error("Chọn tệp .xlsx tối đa 5 MB.");
   const { readSheet } = await import("read-excel-file/browser");

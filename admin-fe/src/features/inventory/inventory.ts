@@ -5,12 +5,14 @@ export interface Ingredient {
 }
 type ArchivedIngredient = Pick<Ingredient, "id" | "name" | "baseUnit" | "purchaseUnit">;
 
+// Tạo bản đồ tên nguyên liệu kèm đơn vị, bao gồm cả nguyên liệu đã xóa mềm
 export function inventoryNames(items: Ingredient[], archived: ArchivedIngredient[] = []) {
   const names = new Map(items.map(item => [item.id, item.name + " (" + item.baseUnit + ")"]));
   for (const item of archived) names.set(item.id, item.name + " (" + item.baseUnit + ") · Đã xóa");
   return names;
 }
 
+// Lấy tên và đơn vị hiển thị cho nguyên liệu trên dòng phiếu kho
 export function ticketName(data: Data, id: string, purchase: boolean, savedUnit?: string) {
   const active = data.items.find(item => item.id === id);
   const item = active ?? data.archived?.find(entry => entry.id === id);
@@ -36,12 +38,14 @@ interface Stock { ingredientId: string; quantity: number; avgCost?: number; low:
 export const stockFilters = ["Tất cả", "Hết hàng", "Tồn thấp", "Âm kho", "Đủ hàng"] as const;
 export type StockFilterName = typeof stockFilters[number];
 
+// Xác định nhãn trạng thái tồn kho dựa trên số lượng và mức tối thiểu
 export function stockStatus(row: Stock) {
   if (row.quantity < 0) return "Âm kho";
   if (row.quantity === 0) return "Hết hàng";
   return row.low ? "Tồn thấp" : "Đủ hàng";
 }
 
+// Kiểm tra dòng tồn kho có khớp từ khóa tìm kiếm và bộ lọc trạng thái không
 export function matchesStock(row: Stock, name: string, search: string, status: StockFilterName = "Tất cả") {
   return (status === "Tất cả" || stockStatus(row) === status)
     && name.toLowerCase().includes(search.trim().toLowerCase());
@@ -62,12 +66,18 @@ export const statuses: Record<string, string> = {
   DRAFT: "Nháp", CONFIRMED: "Đã xác nhận", IN_TRANSIT: "Đang chuyển", PENDING_APPROVAL: "Chờ duyệt",
   CANCELLED: "Đã hủy", RECEIVED: "Đã nhận",
 };
+// Định dạng số theo chuẩn tiếng Việt hoặc trả về dấu gạch ngang nếu rỗng
 export const number = (n?: number) => n == null ? "—" : n.toLocaleString("vi-VN");
+// Định dạng chuỗi thời gian ISO sang ngày giờ hiển thị tiếng Việt
 export const date = (s: string) => new Date(s).toLocaleString("vi-VN");
+// Tạo đường dẫn API định lượng cho một món ăn
 export const recipePath = (id: string) => "/default-menu-items/" + id + "/recipe";
+// Tạo tiền tố đường dẫn API kho theo mã chi nhánh
 export const base = (id: string) => "/branches/" + id;
+// Kiểm tra vai trò có quyền quản lý nghiệp vụ kho không
 export const manageable = (role?: string) => role === "OWNER" || role === "MANAGER";
 
+// Trả về danh sách tab chức năng kho mà vai trò hiện tại được phép truy cập
 export function tabs(role?: string) {
   const result: Tab[] = ["stocks"];
   if (role === "KDS") result.push("wastes");
@@ -79,6 +89,7 @@ export function tabs(role?: string) {
 
 export const ingredientPageSize = 10;
 
+// Tính thông tin phân trang gồm trang hiện tại, tổng trang và chỉ số cắt mảng
 export function ingredientPage(total: number, requested = 1) {
   const pages = Math.max(1, Math.ceil(total / ingredientPageSize));
   const page = Math.min(pages, Math.max(1, requested));
@@ -86,6 +97,7 @@ export function ingredientPage(total: number, requested = 1) {
   return { page, pages, start, end: Math.min(start + ingredientPageSize, total), total };
 }
 
+// Xác định tab và chi nhánh hợp lệ từ URL và quyền người dùng
 export function inventoryRoute(params: URLSearchParams, role: string, assigned: string, locations: Location[]) {
   const tab = tabs(role).find(t => t === params.get("tab")) ?? "stocks";
   if (!manageable(role)) return { tab, branch: assigned };
@@ -94,6 +106,7 @@ export function inventoryRoute(params: URLSearchParams, role: string, assigned: 
   return { tab, branch: selected?.id ?? allowed[0]?.id ?? "" };
 }
 
+// Cập nhật tham số tab và chi nhánh trên URL query string
 export function inventoryParams(params: URLSearchParams, tab: Tab, branch: string) {
   const next = new URLSearchParams(params);
   next.set("tab", tab);
@@ -102,6 +115,7 @@ export function inventoryParams(params: URLSearchParams, tab: Tab, branch: strin
   return next;
 }
 
+// Gửi yêu cầu HTTP có xác thực tới API kho và trả về phần data
 export async function request<T>(token: string, path: string, method = "GET", body?: unknown): Promise<T> {
   const response = await authenticatedRequest("/api" + path, token, { method, body: JSON.stringify(body) });
   const json = await response.json();
@@ -113,6 +127,7 @@ export async function request<T>(token: string, path: string, method = "GET", bo
   return json.data;
 }
 
+// Tải toàn bộ dữ liệu cần thiết cho tab và chi nhánh kho đang mở
 export async function load(session: AdminSession, branch: string, tab: Tab, compare: Location[] = []) {
   const token = session.accessToken;
   const root = base(branch);
@@ -142,8 +157,10 @@ export type Data = Awaited<ReturnType<typeof load>>;
 export interface Draft {
   id?: string; lines: Line[]; reason?: string; supplierId?: string; toBranchId?: string;
 }
+// Tạo bản nháp phiếu kho rỗng mặc định với một dòng nguyên liệu
 export const blank = (): Draft => ({ lines: [{ ingredientId: "" }] });
 
+// Chuyển đổi dữ liệu nháp và form thành thông tin gọi API tương ứng với từng tab
 export function action(tab: Tab, branch: string, draft: Draft, form: FormData) {
   const root = base(branch);
   const suffix = draft.id ? "/" + draft.id : "";

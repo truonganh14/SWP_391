@@ -41,6 +41,7 @@ public class CassoTokenEncryptionService {
         }
     }
 
+    // Mã hóa token Casso bằng thuật toán AES-GCM trước khi lưu vào cơ sở dữ liệu
     public EncryptedToken encrypt(String token) {
         if (token == null || token.isBlank() || token.length() > 4096
                 || token.codePoints().anyMatch(Character::isISOControl)) {
@@ -60,6 +61,7 @@ public class CassoTokenEncryptionService {
         }
     }
 
+    // Giải mã token Casso đã lưu từ tài khoản ngân hàng
     // Internal use only. The caller must resolve and validate the tenant before loading this account.
     public String decrypt(BankAccount account) {
         requireKey();
@@ -80,6 +82,7 @@ public class CassoTokenEncryptionService {
         }
     }
 
+    // Kiểm tra tài khoản ngân hàng đã có đủ dữ liệu token Casso mã hóa hợp lệ chưa
     public static boolean hasEncryptedToken(BankAccount account) {
         return account != null && (account.getCassoEncryptionVersion() == null
                 || account.getCassoEncryptionVersion() == FORMAT_VERSION)
@@ -88,32 +91,38 @@ public class CassoTokenEncryptionService {
                 && isHex(account.getCassoSecretToken(), account.getCassoSecretToken().length());
     }
 
+    // Kiểm tra chuỗi có phải là chuỗi hex đúng độ dài chẵn cho trước không
     private static boolean isHex(String value, int length) {
         return value != null && value.length() == length && length % 2 == 0
                 && value.chars().allMatch(c -> c <= 127 && Character.digit(c, 16) >= 0);
     }
 
+    // Khởi tạo đối tượng Cipher AES/GCM/NoPadding theo chế độ mã hóa hoặc giải mã
     private Cipher cipher(int mode, byte[] iv) throws GeneralSecurityException {
         Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
         cipher.init(mode, key, new GCMParameterSpec(TAG_BYTES * 8, iv));
         return cipher;
     }
 
+    // Kiểm tra khóa chủ Casso đã được cấu hình hay chưa
     private void requireKey() {
         if (key == null) throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "CASSO_KEY_UNAVAILABLE",
                 "Casso token operations are unavailable.");
     }
 
+    // Tạo lỗi cấu hình khi khóa chủ Casso không đủ 64 ký tự hex
     private static IllegalStateException invalidKey() {
         return new IllegalStateException("CASSO_MASTER_KEY must contain exactly 64 hexadecimal characters.");
     }
 
+    // Tạo lỗi hệ thống khi mã hóa hoặc giải mã token Casso thất bại
     private static ApiException cryptoError() {
         return new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "CASSO_TOKEN_CRYPTO_ERROR",
                 "Unable to process the stored Casso token.");
     }
 
     public record EncryptedToken(String ciphertext, String iv, String authTag) {
+        // Ẩn thông tin token đã mã hóa khi chuyển sang chuỗi
         @Override public String toString() { return "EncryptedToken[redacted]"; }
     }
 }

@@ -38,6 +38,7 @@ function resolveWard(draft: BranchDraft, wards: AdminWard[]): BranchDraft {
   return ward ? { ...draft, wardCode: String(ward.code), wardName: ward.name } : draft;
 }
 
+// Hiển thị thông tin chi tiết tóm tắt của một tài khoản ngân hàng đã che số
 function BankSummaryDetails({ account, emptyText }: { account: MaskedBankAccountSummary | null; emptyText: string }) {
   if (!account) return <p className="restaurant-muted">{emptyText}</p>;
   return (
@@ -220,6 +221,7 @@ export default function BranchSettingsPage() {
     setSettingsDraft(undefined);
   }
 
+  // Mở biểu mẫu chỉnh sửa tài khoản ngân hàng riêng cho chi nhánh
   function openBankEditor() {
     setBankDraft(branchBankAccountDraft(bankConfig?.customAccount));
     setBankAttempted(false);
@@ -250,6 +252,7 @@ export default function BranchSettingsPage() {
     return () => { active = false; };
   }, [editingBank, bankCatalogAttempt, branch.id]);
 
+  // Kiểm tra và gửi lưu cấu hình tài khoản ngân hàng riêng của chi nhánh
   async function saveBankAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setBankAttempted(true);
@@ -351,6 +354,7 @@ export default function BranchSettingsPage() {
     );
   }
 
+  // Tạo trường nhập liệu cho biểu mẫu cấu hình ngân hàng chi nhánh
   function bankField(
     key: Exclude<keyof BranchBankAccountDraft, "bankName">, label: string, type = "text", placeholder?: string,
   ) {

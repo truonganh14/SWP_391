@@ -7,16 +7,19 @@ import "./payment.css";
 
 const branchLabels = { checkout: "Chọn chi nhánh", revenue: "Toàn chuỗi" };
 
+// Tải danh sách chi nhánh từ context thanh toán và tự chọn chi nhánh đầu tiên nếu không phải owner
 async function loadBranches(token, owner, setBranches, setBranch) {
   const { branches } = await api("/api/payments/context", token);
   setBranches(branches);
   if (!owner) setBranch(branches[0]?.id || "");
 }
 
+// Kích hoạt tải danh sách chi nhánh thông qua hàm run quản lý trạng thái
 function startLoading(run, token, owner, setBranches, setBranch) {
   void run(loadBranches, token, owner, setBranches, setBranch);
 }
 
+// Hiển thị thanh tab điều hướng giữa các màn hình cấu hình thanh toán và thu tiền
 function PaymentNavigation({ view, setView, owner, canReport }) {
   const checkout = h(Button, { onClick: setView.bind(null, "checkout"), disabled: view === "checkout" }, "Thu tiền");
   const report = h(Button, { onClick: setView.bind(null, "revenue"), disabled: view === "revenue" }, "Doanh thu");
@@ -26,6 +29,7 @@ function PaymentNavigation({ view, setView, owner, canReport }) {
     !owner && checkout, canReport && report, owner && bank, owner && branchBank);
 }
 
+// Chọn và hiển thị màn hình con tương ứng với tab thanh toán đang mở
 function PaymentScreen({ view, token, branch, owner }) {
   if (view === "bank") return h(DefaultBankSettings, { token });
   if (view === "branchBank" && branch) return h(DefaultBankSettings, { key: branch, token, branch });
@@ -35,6 +39,7 @@ function PaymentScreen({ view, token, branch, owner }) {
   return h("p", null, "Chọn chi nhánh để xem bàn.");
 }
 
+// Trang chính cấu hình thanh toán cho owner và thu tiền cho nhân viên
 export default function PaymentsPage({ session }) {
   const owner = session.profile.role === "OWNER";
   const [view, setView] = useState(owner ? "bank" : "checkout");

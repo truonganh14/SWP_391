@@ -11,11 +11,13 @@ type Props = {
   onPick?: (id: string) => void;
 };
 
+// Chuẩn hóa chuỗi tìm kiếm thành chữ thường không dấu để so khớp gợi ý
 export function searchKey(text: string) {
   return text.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
     .replace(/đ/g, "d").trim().replace(/\s+/g, " ");
 }
 
+// Ô chọn gợi ý có tìm kiếm bằng chữ có dấu hoặc không dấu và điều hướng bàn phím
 export function InventoryPicker({ label, options, value, name, required = !!name, disabled, onPick }: Props) {
   const list = useId();
   const [local, setLocal] = useState(value ?? "");
@@ -29,6 +31,7 @@ export function InventoryPicker({ label, options, value, name, required = !!name
   const active = matches[index];
   const valid = query === undefined && !!selected;
 
+  // Chọn một mục từ danh sách gợi ý và đóng hộp chọn
   function pick(option: Choice) {
     setLocal(option.id);
     setQuery(undefined);
@@ -36,6 +39,7 @@ export function InventoryPicker({ label, options, value, name, required = !!name
     onPick?.(option.id);
   }
 
+  // Di chuyển chỉ số mục đang chọn và cuộn mục đó vào vùng nhìn thấy
   function move(next: number) {
     setIndex(next);
     requestAnimationFrame(() => document.getElementById(list + "-" + next)?.scrollIntoView({ block: "nearest" }));

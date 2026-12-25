@@ -27,6 +27,7 @@ public class BankAccount {
     @JsonIgnore
     private Integer cassoEncryptionVersion;
 
+    // Kiểm tra tài khoản ngân hàng đã có mã BIN VietQR hay chưa
     public boolean hasBankPin() {
         return bankPin != null && !bankPin.isBlank();
     }
